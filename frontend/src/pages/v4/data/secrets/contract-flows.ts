@@ -36,12 +36,18 @@ import type {
   SecretV3RawSanitized,
   SecretVersions,
   TGetSecretAccessListDTO,
+  TGetSecretVersionDiffDTO,
   TGetSecretVersionValue,
   TCreateCommitResponse,
   TCreateSecretBatchDTO,
   TGetProjectSecretsDTO,
   TMoveSecretsDTO,
-  TUpdateSecretBatchDTO
+  TRollbackSecretVersionDTO,
+  TRollbackSecretVersionResponse,
+  TSecretVersionDiff,
+  TSecretVersionRetentionPolicy,
+  TUpdateSecretBatchDTO,
+  TUpsertSecretVersionRetentionPolicyDTO
 } from "@app/hooks/api/secrets/types";
 import type {
   TCreatedSharedSecret,
@@ -95,7 +101,23 @@ export type SecretsFlowsAdapter = SecretsManagedAdapter &
       dto: TGetSecretVersionValue,
       options?: { enabled?: boolean }
     ) => V4QueryResult<string> & { refetch: () => Promise<unknown> };
+    useSecretVersionDiff: (
+      dto: TGetSecretVersionDiffDTO,
+      options?: { enabled?: boolean }
+    ) => V4QueryResult<TSecretVersionDiff>;
+    useRollbackSecretVersion: V4Mutation<
+      TRollbackSecretVersionDTO,
+      TRollbackSecretVersionResponse
+    >;
     useRedactSecretVersion: V4Mutation<{ versionId: string; secretId: string }>;
+    useSecretVersionRetentionPolicy: (
+      projectId: string,
+      options?: { enabled?: boolean }
+    ) => V4QueryResult<TSecretVersionRetentionPolicy>;
+    useUpsertSecretVersionRetentionPolicy: V4Mutation<
+      TUpsertSecretVersionRetentionPolicyDTO,
+      TSecretVersionRetentionPolicy
+    >;
     useSecretAccessList: (dto: TGetSecretAccessListDTO) => V4QueryResult<TSecretAccessList>;
     useCreateSharedSecret: V4Mutation<TCreateSharedSecretRequest, TCreatedSharedSecret>;
     useCreateReminder: SecretScopedMutation<CreateReminderDTO, Reminder>;

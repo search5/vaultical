@@ -269,6 +269,7 @@ export const injectIdentity = fp(
 
       if (
         pathname.startsWith("/.well-known/est") ||
+        pathname.startsWith("/api/v1/ce/scim/v2") ||
         (pathname.startsWith("/api/v3/auth/") && !pathname.startsWith("/api/v3/auth/select-organization"))
       ) {
         return;

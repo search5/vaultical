@@ -23,6 +23,7 @@ import {
   ProjectRoleListTab,
   ServiceTokenTab
 } from "./components";
+import { CeAccessControlsSection } from "./components/CeAccessControlsSection/CeAccessControlsSection";
 
 const Page = () => {
   const scopeVariant = useScopeVariant();
@@ -59,7 +60,12 @@ const Page = () => {
       case ProjectAccessControlTabs.ServiceTokens:
         return isSecretManager ? <ServiceTokenTab /> : <MembersTab />;
       case ProjectAccessControlTabs.Roles:
-        return <ProjectRoleListTab />;
+        return (
+          <>
+            <ProjectRoleListTab />
+            <CeAccessControlsSection />
+          </>
+        );
       case ProjectAccessControlTabs.Member:
       default:
         return <MembersTab />;
@@ -113,6 +119,7 @@ const Page = () => {
             )}
             <TabsContent value={ProjectAccessControlTabs.Roles}>
               <ProjectRoleListTab />
+              <CeAccessControlsSection />
             </TabsContent>
           </Tabs>
         ) : (

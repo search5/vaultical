@@ -1,0 +1,564 @@
+import { z } from "zod";
+
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { AuthMode } from "@app/lib/auth/actor-types";
+import { NotFoundError } from "@app/lib/errors";
+import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+
+import { secretRawSchema } from "../sanitizedSchemas";
+
+const SecretIdParamSchema = z.object({
+  secretId: z.string().uuid()
+});
+
+const VersionIdParamSchema = z.object({
+  versionId: z.string().uuid()
+});
+
+const ProjectIdParamSchema = z.object({
+  projectId: z.string().trim().min(1).max(36)
+});
+
+const ListVersionsQuerySchema = z.object({
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(1000).default(20)
+});
+
+const DiffQuerySchema = z.object({
+  fromVersion: z.coerce.number().int().min(1),
+  toVersion: z.coerce.number().int().min(1)
+});
+
+const RetentionPolicyBodySchema = z.object({
+  maxVersions: z.number().int().min(1).max(1000).nullable(),
+  retentionDays: z.number().int().min(1).max(3650).nullable()
+});
+
+const SecretVersionItemSchema = secretRawSchema.omit({ secretValue: true }).extend({
+  isRedacted: z.boolean(),
+  redactedByActor: z
+    .object({
+      username: z.string().nullable(),
+      email: z.string().nullable().optional(),
+      projectMembershipId: z.string().uuid().nullable().optional()
+    })
+    .nullable()
+    .optional(),
+  redactedAt: z.date().nullable(),
+  redactedByUserId: z.string().uuid().nullable(),
+  secretValueHidden: z.boolean()
+});
+
+const DiffSideSchema = z.object({
+  version: z.number().int(),
+  key: z.string(),
+  value: z.string().nullable(),
+  comment: z.string(),
+  skipMultilineEncoding: z.boolean(),
+  tags: z.string().array(),
+  isRedacted: z.boolean(),
+  secretValueHidden: z.boolean(),
+  createdAt: z.date()
+});
+
+const DiffResponseSchema = z.object({
+  diff: z.object({
+    secretId: z.string(),
+    fromVersion: z.number().int(),
+    toVersion: z.number().int(),
+    keyChanged: z.boolean(),
+    valueChanged: z.boolean(),
+    commentChanged: z.boolean(),
+    skipMultilineEncodingChanged: z.boolean(),
+    tagsChanged: z.boolean(),
+    from: DiffSideSchema,
+    to: DiffSideSchema,
+    addedTags: z.string().array(),
+    removedTags: z.string().array()
+  })
+});
+
+const RollbackResponseSchema = z.object({
+  secret: z.object({
+    id: z.string(),
+    version: z.number().int(),
+    secretKey: z.string(),
+    secretComment: z.string().nullable().optional(),
+    skipMultilineEncoding: z.boolean().nullable().optional()
+  }),
+  restoredFromVersion: z.number().int()
+});
+
+const RetentionPolicyResponseSchema = z.object({
+  retentionPolicy: z.object({
+    projectId: z.string(),
+    maxVersions: z.number().int().nullable(),
+    retentionDays: z.number().int().nullable(),
+    updatedAt: z.date().nullable()
+  })
+});
+
+const RedactResponseSchema = z.object({
+  secretVersion: z.object({
+    id: z.string(),
+    version: z.number().int(),
+    isRedacted: z.boolean(),
+    redactedAt: z.date().nullable(),
+    redactedByUserId: z.string().nullable()
+  })
+});
+
+export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider) => {
+  const auth = verifyAuth([AuthMode.JWT, AuthMode.OAUTH]);
+
+  server.route({
+    method: "GET",
+    url: "/secret-versions/:secretId",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "ceListSecretVersionsV1",
+      params: SecretIdParamSchema,
+      querystring: ListVersionsQuerySchema,
+      response: {
+        200: z.object({ secretVersions: SecretVersionItemSchema.array() })
+      }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const secretVersions = await server.services.secret.getSecretVersions({
+        actor: req.actor,
+        secretId: req.params.secretId,
+        offset: req.query.offset,
+        limit: req.query.limit
+      });
+      return { secretVersions };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/secret-versions/:secretId/value/:version",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "ceGetSecretVersionValueV1",
+      params: SecretIdParamSchema.extend({ version: z.coerce.number().int().min(1) }),
+      response: {
+        200: z.object({ value: z.string() })
+      }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const [secretVersion] = await server.services.secret.getSecretVersions({
+        actor: req.actor,
+        secretId: req.params.secretId,
+        secretVersions: [String(req.params.version)]
+      });
+      if (!secretVersion) {
+        throw new NotFoundError({
+          message: `Secret version ${req.params.version} for secret '${req.params.secretId}' not found`
+        });
+      }
+      await server.services.auditLog.createAuditLog({
+        projectId: secretVersion.workspace,
+        ...req.auditLogInfo,
+        event: {
+          type: EventType.DASHBOARD_GET_SECRET_VERSION_VALUE,
+          metadata: {
+            secretId: req.params.secretId,
+            version: String(req.params.version)
+          }
+        }
+      });
+      return { value: secretVersion.secretValue };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/secret-versions/:secretId/diff",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "ceDiffSecretVersionsV1",
+      params: SecretIdParamSchema,
+      querystring: DiffQuerySchema,
+      response: { 200: DiffResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const diff = await server.services.secretVersionCe.diffSecretVersions({
+        actor: req.actor,
+        secretId: req.params.secretId,
+        fromVersion: req.query.fromVersion,
+        toVersion: req.query.toVersion
+      });
+      return { diff };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/secret-versions/:secretId/rollback",
+    config: { rateLimit: writeLimit },
+    schema: {
+      operationId: "ceRollbackSecretVersionV1",
+      params: SecretIdParamSchema,
+      body: z.object({
+        version: z.number().int().min(1),
+        allowRedacted: z.boolean().default(false)
+      }),
+      response: { 200: RollbackResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const result = await server.services.secretVersionCe.rollbackSecretVersion({
+        actor: req.actor,
+        secretId: req.params.secretId,
+        version: req.body.version,
+        allowRedacted: req.body.allowRedacted
+      });
+      await server.services.auditLog.createAuditLog({
+        projectId: result.projectId,
+        ...req.auditLogInfo,
+        event: {
+          type: EventType.UPDATE_SECRET,
+          metadata: {
+            environment: result.environment,
+            secretPath: result.secretPath,
+            secretId: result.secret.id,
+            secretKey: result.secret.secretKey,
+            secretVersion: result.secret.version
+          }
+        }
+      });
+      return {
+        secret: result.secret,
+        restoredFromVersion: result.restoredFromVersion
+      };
+    }
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/secret-versions/:versionId/redact-value",
+    config: { rateLimit: writeLimit },
+    schema: {
+      operationId: "ceRedactSecretVersionValueV1",
+      params: VersionIdParamSchema,
+      response: { 200: RedactResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const redacted = await server.services.secret.redactSecretVersionValue({
+        actor: req.actor,
+        versionId: req.params.versionId
+      });
+      await server.services.auditLog.createAuditLog({
+        projectId: redacted.projectId,
+        ...req.auditLogInfo,
+        event: {
+          type: EventType.UPDATE_SECRET,
+          metadata: {
+            environment: redacted.environment,
+            secretPath: redacted.secretPath,
+            secretId: redacted.secretId,
+            secretKey: redacted.secretKey,
+            secretVersion: redacted.secretVersion.version
+          }
+        }
+      });
+      return {
+        secretVersion: {
+          id: redacted.secretVersion.id,
+          version: redacted.secretVersion.version,
+          isRedacted: Boolean(redacted.secretVersion.isRedacted),
+          redactedAt: redacted.secretVersion.redactedAt ?? null,
+          redactedByUserId: redacted.secretVersion.redactedByUserId ?? null
+        }
+      };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/secret-version-retention",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "ceGetSecretVersionRetentionPolicyV1",
+      params: ProjectIdParamSchema,
+      response: { 200: RetentionPolicyResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const retentionPolicy = await server.services.secretVersionCe.getRetentionPolicy({
+        actor: req.actor,
+        projectId: req.params.projectId
+      });
+      return { retentionPolicy };
+    }
+  });
+
+  server.route({
+    method: "PUT",
+    url: "/projects/:projectId/secret-version-retention",
+    config: { rateLimit: writeLimit },
+    schema: {
+      operationId: "ceUpsertSecretVersionRetentionPolicyV1",
+      params: ProjectIdParamSchema,
+      body: RetentionPolicyBodySchema,
+      response: { 200: RetentionPolicyResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const retentionPolicy = await server.services.secretVersionCe.upsertRetentionPolicy({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        maxVersions: req.body.maxVersions,
+        retentionDays: req.body.retentionDays
+      });
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        projectId: req.params.projectId,
+        event: {
+          type: EventType.UPDATE_PROJECT,
+          metadata: {
+            ...(req.body.maxVersions !== null ? { pitVersionLimit: req.body.maxVersions } : {})
+          }
+        }
+      });
+      return { retentionPolicy };
+    }
+  });
+};
+
+export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider) => {
+  const auth = verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]);
+
+  server.route({
+    method: "GET",
+    url: "/secrets/:secretId/versions",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "ceListSecretVersionsV4",
+      params: SecretIdParamSchema,
+      querystring: ListVersionsQuerySchema,
+      response: {
+        200: z.object({ secretVersions: SecretVersionItemSchema.array() })
+      }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const secretVersions = await server.services.secret.getSecretVersions({
+        actor: req.actor,
+        secretId: req.params.secretId,
+        offset: req.query.offset,
+        limit: req.query.limit
+      });
+      return { secretVersions };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/secrets/:secretId/versions/:version/value",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "ceGetSecretVersionValueV4",
+      params: SecretIdParamSchema.extend({ version: z.coerce.number().int().min(1) }),
+      response: {
+        200: z.object({ value: z.string() })
+      }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const [secretVersion] = await server.services.secret.getSecretVersions({
+        actor: req.actor,
+        secretId: req.params.secretId,
+        secretVersions: [String(req.params.version)]
+      });
+      if (!secretVersion) {
+        throw new NotFoundError({
+          message: `Secret version ${req.params.version} for secret '${req.params.secretId}' not found`
+        });
+      }
+      await server.services.auditLog.createAuditLog({
+        projectId: secretVersion.workspace,
+        ...req.auditLogInfo,
+        event: {
+          type: EventType.DASHBOARD_GET_SECRET_VERSION_VALUE,
+          metadata: {
+            secretId: req.params.secretId,
+            version: String(req.params.version)
+          }
+        }
+      });
+      return { value: secretVersion.secretValue };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/secrets/:secretId/versions/diff",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "ceDiffSecretVersionsV4",
+      params: SecretIdParamSchema,
+      querystring: DiffQuerySchema,
+      response: { 200: DiffResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const diff = await server.services.secretVersionCe.diffSecretVersions({
+        actor: req.actor,
+        secretId: req.params.secretId,
+        fromVersion: req.query.fromVersion,
+        toVersion: req.query.toVersion
+      });
+      return { diff };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/secrets/:secretId/versions/:version/rollback",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide: false,
+      operationId: "ceRollbackSecretVersionV4",
+      params: SecretIdParamSchema.extend({ version: z.coerce.number().int().min(1) }),
+      body: z
+        .object({
+          allowRedacted: z.boolean().default(false)
+        })
+        .default({ allowRedacted: false }),
+      response: { 200: RollbackResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const result = await server.services.secretVersionCe.rollbackSecretVersion({
+        actor: req.actor,
+        secretId: req.params.secretId,
+        version: req.params.version,
+        allowRedacted: req.body.allowRedacted
+      });
+      await server.services.auditLog.createAuditLog({
+        projectId: result.projectId,
+        ...req.auditLogInfo,
+        event: {
+          type: EventType.UPDATE_SECRET,
+          metadata: {
+            environment: result.environment,
+            secretPath: result.secretPath,
+            secretId: result.secret.id,
+            secretKey: result.secret.secretKey,
+            secretVersion: result.secret.version
+          }
+        }
+      });
+      return {
+        secret: result.secret,
+        restoredFromVersion: result.restoredFromVersion
+      };
+    }
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/secrets/versions/:versionId/redact-value",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide: false,
+      operationId: "ceRedactSecretVersionValueV4",
+      params: VersionIdParamSchema,
+      response: { 200: RedactResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const redacted = await server.services.secret.redactSecretVersionValue({
+        actor: req.actor,
+        versionId: req.params.versionId
+      });
+      await server.services.auditLog.createAuditLog({
+        projectId: redacted.projectId,
+        ...req.auditLogInfo,
+        event: {
+          type: EventType.UPDATE_SECRET,
+          metadata: {
+            environment: redacted.environment,
+            secretPath: redacted.secretPath,
+            secretId: redacted.secretId,
+            secretKey: redacted.secretKey,
+            secretVersion: redacted.secretVersion.version
+          }
+        }
+      });
+      return {
+        secretVersion: {
+          id: redacted.secretVersion.id,
+          version: redacted.secretVersion.version,
+          isRedacted: Boolean(redacted.secretVersion.isRedacted),
+          redactedAt: redacted.secretVersion.redactedAt ?? null,
+          redactedByUserId: redacted.secretVersion.redactedByUserId ?? null
+        }
+      };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/secret-version-retention",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "ceGetSecretVersionRetentionPolicyV4",
+      params: ProjectIdParamSchema,
+      response: { 200: RetentionPolicyResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const retentionPolicy = await server.services.secretVersionCe.getRetentionPolicy({
+        actor: req.actor,
+        projectId: req.params.projectId
+      });
+      return { retentionPolicy };
+    }
+  });
+
+  server.route({
+    method: "PUT",
+    url: "/projects/:projectId/secret-version-retention",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide: false,
+      operationId: "ceUpsertSecretVersionRetentionPolicyV4",
+      params: ProjectIdParamSchema,
+      body: RetentionPolicyBodySchema,
+      response: { 200: RetentionPolicyResponseSchema }
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const retentionPolicy = await server.services.secretVersionCe.upsertRetentionPolicy({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        maxVersions: req.body.maxVersions,
+        retentionDays: req.body.retentionDays
+      });
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        projectId: req.params.projectId,
+        event: {
+          type: EventType.UPDATE_PROJECT,
+          metadata: {
+            ...(req.body.maxVersions !== null ? { pitVersionLimit: req.body.maxVersions } : {})
+          }
+        }
+      });
+      return { retentionPolicy };
+    }
+  });
+};

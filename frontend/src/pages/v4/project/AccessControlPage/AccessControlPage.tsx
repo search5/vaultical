@@ -28,6 +28,7 @@ import { PamMembersTab } from "../../access/product/pam/members";
 import { ProjectGroupsTab } from "../../access/project/groups";
 import { ProjectIdentitiesTab } from "../../access/project/identities";
 import { ProjectMembersTab } from "../../access/project/members";
+import { CeProjectAccessControlsSection } from "../../access/project/ce-access-controls-section";
 import { ProjectRolesTab } from "../../access/project/roles";
 import { ORG_SCOPED_ACCESS_PRODUCTS, useProjectScope } from "../../access/project/scope";
 import { ServiceTokensTab } from "../../access/project/service-tokens";
@@ -218,7 +219,10 @@ export const AccessControlPage = () => {
             }
           />
         ) : (
-          <active.Body />
+          <>
+            <active.Body />
+            {active.value === ProjectAccessControlTabs.Roles && <CeProjectAccessControlsSection />}
+          </>
         )}
       </Stack>
     </AccessFrame>

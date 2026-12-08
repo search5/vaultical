@@ -7,10 +7,21 @@ import { AuthPageLayout } from "@app/components/auth/AuthPageLayout";
 import { AuthPagePanel } from "@app/components/auth/AuthPagePanel";
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
-import { Button, CardContent, CardHeader, CardTitle, IconButton, Input } from "@app/components/v3";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Button,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  IconButton,
+  Input
+} from "@app/components/v3";
 import { useServerConfig } from "@app/context";
 import { LoginMethod } from "@app/hooks/api/admin/types";
 import { loginLDAPRedirect } from "@app/hooks/api/auth/queries";
+import { loginWithCeLdap, resolveCeLdapSso } from "@app/hooks/api/ldapSsoCe";
 import { getLastLoginOrganizationSlug, useLastLogin } from "@app/hooks/useLastLogin";
 
 export const LoginLdapPage = () => {
@@ -32,30 +43,50 @@ export const LoginLdapPage = () => {
   );
   const [username, setUsername] = useState(passedUsername || "");
   const [password, setPassword] = useState("");
+  const [ldapError, setLdapError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const isFormValid = Boolean(organizationSlug.trim() && username.trim() && password);
 
   const handleBackToLogin = () => navigate({ to: isAdminLogin ? "/login/admin" : "/login" });
 
   const handleSubmission = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLdapError(null);
+    setIsSubmitting(true);
     try {
+      const trimmedSlug = organizationSlug.trim();
+      const resolved = await resolveCeLdapSso(trimmedSlug).catch(() => ({
+        enabled: false,
+        organizationSlug: trimmedSlug
+      }));
+
+      if (resolved.enabled) {
+        const result = await loginWithCeLdap({
+          organizationSlug: trimmedSlug,
+          username: username.trim(),
+          password
+        });
+        saveLastLogin({ method: LoginMethod.LDAP, organizationSlug: trimmedSlug });
+        createNotification({ text: "Successfully logged in", type: "success" });
+        window.location.assign(result.nextUrl || "/login/select-organization");
+        return;
+      }
+
       const { nextUrl } = await loginLDAPRedirect({
-        organizationSlug,
+        organizationSlug: trimmedSlug,
         username,
         password,
         callbackPort
       });
 
       if (!nextUrl) {
-        createNotification({
-          text: "Login unsuccessful. Double-check your credentials and try again.",
-          type: "error"
-        });
-
+        const msg = "Login unsuccessful. Double-check your credentials and try again.";
+        setLdapError(msg);
+        createNotification({ text: msg, type: "error" });
         return;
       }
 
-      saveLastLogin({ method: LoginMethod.LDAP, organizationSlug });
+      saveLastLogin({ method: LoginMethod.LDAP, organizationSlug: trimmedSlug });
 
       createNotification({
         text: "Successfully logged in",
@@ -64,11 +95,17 @@ export const LoginLdapPage = () => {
 
       window.open(nextUrl);
       window.close();
-    } catch {
-      createNotification({
-        text: "Login unsuccessful. Double-check your credentials and try again.",
-        type: "error"
-      });
+    } catch (err) {
+      const axiosMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message;
+      const msg =
+        typeof axiosMsg === "string" && axiosMsg.trim()
+          ? axiosMsg
+          : "Login unsuccessful. Double-check your credentials and try again.";
+      setLdapError(msg);
+      createNotification({ text: msg, type: "error" });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -98,6 +135,12 @@ export const LoginLdapPage = () => {
             </div>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            {ldapError && (
+              <Alert variant="danger" data-testid="ce-ldap-error-banner">
+                <AlertTitle>{t("ce.auth.ldapSignInFailed", { defaultValue: "LDAP Sign-In Failed" })}</AlertTitle>
+                <AlertDescription>{ldapError}</AlertDescription>
+              </Alert>
+            )}
             {!config.defaultAuthOrgSlug && !passedOrgSlug && (
               <Input
                 variant="outlined"
@@ -130,7 +173,14 @@ export const LoginLdapPage = () => {
               autoComplete="current-password"
               className="h-10"
             />
-            <Button type="submit" variant="project" size="lg" isFullWidth isDisabled={!isFormValid}>
+            <Button
+              type="submit"
+              variant="project"
+              size="lg"
+              isFullWidth
+              isPending={isSubmitting}
+              isDisabled={!isFormValid || isSubmitting}
+            >
               Continue with LDAP
             </Button>
           </CardContent>

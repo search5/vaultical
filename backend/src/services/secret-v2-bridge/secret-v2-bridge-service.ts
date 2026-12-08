@@ -127,6 +127,8 @@ import {
   TUpdateSecretDTO
 } from "./secret-v2-bridge-types";
 import { TSecretVersionV2DALFactory } from "./secret-version-dal";
+import { selectVersionsToPrune } from "./secret-version-ce-fns";
+import { TSecretVersionRetentionDALFactory } from "./secret-version-retention-dal";
 import { TSecretVersionV2TagDALFactory } from "./secret-version-tag-dal";
 import { prepareSecretWriteCiphers } from "./secret-write-cipher-fns";
 
@@ -197,6 +199,7 @@ type TSecretV2BridgeServiceFactoryDep = {
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
+  secretVersionRetentionDAL?: Pick<TSecretVersionRetentionDALFactory, "findByProjectId">;
 };
 
 export type TSecretV2BridgeServiceFactory = ReturnType<typeof secretV2BridgeServiceFactory>;
@@ -225,8 +228,31 @@ export const secretV2BridgeServiceFactory = ({
   reminderService,
   secretValidationRuleService,
   projectFolderGrantDAL,
-  orgDAL
+  orgDAL,
+  secretVersionRetentionDAL
 }: TSecretV2BridgeServiceFactoryDep) => {
+  const pruneRetentionForSecrets = async (projectId: string, secretIds: string[]) => {
+    if (!secretVersionRetentionDAL || !secretIds.length) return;
+    const retentionPolicy = await secretVersionRetentionDAL.findByProjectId(projectId);
+    if (!retentionPolicy || (retentionPolicy.maxVersions === null && retentionPolicy.retentionDays === null)) return;
+
+    for (const targetSecretId of secretIds) {
+      // eslint-disable-next-line no-await-in-loop
+      const versions = await secretVersionDAL.find({ secretId: targetSecretId });
+      const idsToPrune = selectVersionsToPrune({
+        versions: versions.map((v) => ({ id: v.id, version: v.version, createdAt: v.createdAt })),
+        policy: {
+          maxVersions: retentionPolicy.maxVersions,
+          retentionDays: retentionPolicy.retentionDays
+        }
+      });
+      if (idsToPrune.length) {
+        // eslint-disable-next-line no-await-in-loop
+        await secretVersionDAL.delete({ $in: { id: idsToPrune } });
+      }
+    }
+  };
+
   // Which secret already holds a duplicated value is only named to a writer who may read there, so the
   // message is resolved against their permission rather than formatted inside validation.
   const $validateSecrets = async (dto: TValidateSecretsDTO, permission: ProjectPermission, tx?: Knex) => {
@@ -868,6 +894,8 @@ export const secretV2BridgeServiceFactory = ({
         ]
       });
     }
+
+    await pruneRetentionForSecrets(projectId, [secretId]);
 
     const secretValueHidden = !SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
       environment,
@@ -2923,6 +2951,11 @@ export const secretV2BridgeServiceFactory = ({
         )
       );
     }
+
+    await pruneRetentionForSecrets(
+      projectId,
+      updatedSecrets.map((sec) => sec.id)
+    );
 
     return updatedSecrets.map((el) => {
       const secretValueHidden = !SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {

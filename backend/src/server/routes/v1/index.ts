@@ -23,6 +23,12 @@ import {
   SECRET_VALIDATION_RULE_REGISTER_ROUTER_MAP
 } from "@app/server/routes/v1/secret-validation-rule-routers";
 
+import { registerAccessControlCeV1Router } from "../ce/access-control-ce-router";
+import { registerLdapSsoCeV1Router } from "../ce/ldap-sso-ce-router";
+import { registerOAuth2SsoCeV1Router } from "../ce/oauth2-sso-ce-router";
+import { registerSamlSsoCeV1Router } from "../ce/saml-sso-ce-router";
+import { registerScimCeV1Router } from "../ce/scim-ce-router";
+import { registerSecretVersionCeV1Router } from "../ce/secret-version-ce-router";
 import { registerAccountRecoveryRouter } from "./account-recovery-router";
 import { registerAdminRouter } from "./admin-router";
 import { registerAlertRouter } from "./alert-router";
@@ -439,4 +445,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     },
     { prefix: "/approval-policies" }
   );
+  await server.register(registerSecretVersionCeV1Router, { prefix: "/ce" });
+  await server.register(registerAccessControlCeV1Router, { prefix: "/ce/access-control" });
+  await server.register(registerOAuth2SsoCeV1Router, { prefix: "/ce/sso/oauth2" });
+  await server.register(registerSamlSsoCeV1Router, { prefix: "/ce/sso/saml" });
+  await server.register(registerLdapSsoCeV1Router, { prefix: "/ce/sso/ldap" });
+  await server.register(registerScimCeV1Router, { prefix: "/ce/scim" });
 };

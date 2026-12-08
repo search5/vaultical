@@ -8,6 +8,7 @@ import {
 
 import { useOrgPermission } from "../../../access/permissions";
 import { AccessRestricted } from "../../../access/ui";
+import { CeScimSection } from "./ce-scim-section";
 import { GithubOrgSync } from "./github-sync";
 import { ScimGroupRoleMappings } from "./role-mappings";
 import { ScimProvisioning } from "./scim";
@@ -25,6 +26,7 @@ export const ProvisioningTab = () => {
       <ScimProvisioning />
       <ScimGroupRoleMappings />
       <ScimEvents />
+      <CeScimSection />
     </Stack>
   );
 };

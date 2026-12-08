@@ -13,6 +13,7 @@ import { useV4Adapter } from "../../../data/adapters";
 import { CrossProjectSharingSection } from "./cross-project-sharing";
 import { PreferencesSection } from "./preferences";
 import { SecretDetectionSection } from "./secret-detection";
+import { SecretVersionRetentionCeSection } from "./secret-version-retention-ce";
 import { ValidationRulesSection } from "./validation-rules";
 import { VersionRetentionSection } from "./version-retention";
 
@@ -57,6 +58,11 @@ export const PoliciesSettings = () => {
         key={`retention-${project.id}`}
         project={project}
         lockedReason={isAdmin ? undefined : ADMIN_ONLY}
+      />
+      <SecretVersionRetentionCeSection
+        key={`ce-retention-${project.id}`}
+        project={project}
+        lockedReason={canEditSettings ? undefined : ADMIN_ONLY}
       />
       {gates?.paramsFolderSecretDetectionEnabled && (
         <SecretDetectionSection

@@ -1,3 +1,31 @@
+import type {
+  useAddCeGroupMember,
+  useAssignCeOrgRole,
+  useAssignCeProjectRole,
+  useCreateCeGroup,
+  useCreateCeOrgRole,
+  useCreateCeProjectPrivilege,
+  useCreateCeProjectRole,
+  useDeleteCeGroup,
+  useDeleteCeOrgRole,
+  useDeleteCeProjectPrivilege,
+  useDeleteCeProjectRole,
+  useEvaluateCeProjectPermission,
+  useListCeGroupMembers,
+  useListCeGroups,
+  useListCeOrgRoleAssignments,
+  useListCeOrgRoles,
+  useListCeProjectPrivileges,
+  useListCeProjectRoleAssignments,
+  useListCeProjectRoles,
+  useRemoveCeGroupMember,
+  useUnassignCeOrgRole,
+  useUnassignCeProjectRole,
+  useUpdateCeGroup,
+  useUpdateCeOrgRole,
+  useUpdateCeProjectPrivilege,
+  useUpdateCeProjectRole
+} from "@app/hooks/api/accessControlCe";
 import type { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
 import type { useAssumeProjectPrivileges } from "@app/hooks/api/assumePrivileges/mutations";
 import type {
@@ -411,4 +439,30 @@ export type AccessAdapter = {
   useVaultNamespaces: QueryOf<typeof useGetVaultNamespaces>;
   useVaultPolicies: QueryOf<typeof useGetVaultPolicies>;
   useVaultMounts: QueryOf<typeof useGetVaultMounts>;
+  useCeProjectRoles: QueryOf<typeof useListCeProjectRoles>;
+  useCreateCeProjectRole: MutationOf<typeof useCreateCeProjectRole>;
+  useUpdateCeProjectRole: MutationOf<typeof useUpdateCeProjectRole>;
+  useDeleteCeProjectRole: MutationOf<typeof useDeleteCeProjectRole>;
+  useCeProjectRoleAssignments: QueryOf<typeof useListCeProjectRoleAssignments>;
+  useAssignCeProjectRole: MutationOf<typeof useAssignCeProjectRole>;
+  useUnassignCeProjectRole: MutationOf<typeof useUnassignCeProjectRole>;
+  useCeOrgRoles: QueryOf<typeof useListCeOrgRoles>;
+  useCreateCeOrgRole: MutationOf<typeof useCreateCeOrgRole>;
+  useUpdateCeOrgRole: MutationOf<typeof useUpdateCeOrgRole>;
+  useDeleteCeOrgRole: MutationOf<typeof useDeleteCeOrgRole>;
+  useCeOrgRoleAssignments: QueryOf<typeof useListCeOrgRoleAssignments>;
+  useAssignCeOrgRole: MutationOf<typeof useAssignCeOrgRole>;
+  useUnassignCeOrgRole: MutationOf<typeof useUnassignCeOrgRole>;
+  useCeProjectPrivileges: QueryOf<typeof useListCeProjectPrivileges>;
+  useCreateCeProjectPrivilege: MutationOf<typeof useCreateCeProjectPrivilege>;
+  useUpdateCeProjectPrivilege: MutationOf<typeof useUpdateCeProjectPrivilege>;
+  useDeleteCeProjectPrivilege: MutationOf<typeof useDeleteCeProjectPrivilege>;
+  useEvaluateCeProjectPermission: MutationOf<typeof useEvaluateCeProjectPermission>;
+  useCeGroups: QueryOf<typeof useListCeGroups>;
+  useCreateCeGroup: MutationOf<typeof useCreateCeGroup>;
+  useUpdateCeGroup: MutationOf<typeof useUpdateCeGroup>;
+  useDeleteCeGroup: MutationOf<typeof useDeleteCeGroup>;
+  useCeGroupMembers: QueryOf<typeof useListCeGroupMembers>;
+  useAddCeGroupMember: MutationOf<typeof useAddCeGroupMember>;
+  useRemoveCeGroupMember: MutationOf<typeof useRemoveCeGroupMember>;
 };

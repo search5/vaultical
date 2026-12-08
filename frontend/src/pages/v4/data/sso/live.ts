@@ -32,6 +32,29 @@ import {
   useRotateOauthClientSecret,
   useUpdateOauthClient
 } from "@app/hooks/api/oauthClients/mutations";
+import {
+  useDeleteCeLdapConfig,
+  useGetCeLdapConfig,
+  useTestCeLdapConnection,
+  useUpsertCeLdapConfig
+} from "@app/hooks/api/ldapSsoCe";
+import {
+  useCreateCeScimToken,
+  useDeleteCeScimToken,
+  useListCeScimEvents,
+  useListCeScimTokens
+} from "@app/hooks/api/scimCe";
+import {
+  useDeleteCeSamlConfig,
+  useGetCeSamlConfig,
+  useUpsertCeSamlConfig
+} from "@app/hooks/api/samlSsoCe";
+import {
+  useDeleteCeOAuth2Config,
+  useGetCeOAuth2Config,
+  useTestCeOAuth2Discovery,
+  useUpsertCeOAuth2Config
+} from "@app/hooks/api/oauth2SsoCe";
 import { useGetOauthAuthorizeInfo, useGetOauthClients } from "@app/hooks/api/oauthClients/queries";
 import {
   useCreateOIDCConfig,
@@ -94,5 +117,20 @@ export const ssoLive: SsoAdapter = {
   useDeleteOauthClient,
   useRotateOauthClientSecret,
   useOauthAuthorizeInfo: useGetOauthAuthorizeInfo,
-  useOauthConsent
+  useOauthConsent,
+  useCeOAuth2Config: useGetCeOAuth2Config,
+  useUpsertCeOAuth2Config,
+  useDeleteCeOAuth2Config,
+  useTestCeOAuth2Discovery,
+  useCeSamlConfig: useGetCeSamlConfig,
+  useUpsertCeSamlConfig,
+  useDeleteCeSamlConfig,
+  useCeLdapConfig: useGetCeLdapConfig,
+  useUpsertCeLdapConfig,
+  useDeleteCeLdapConfig,
+  useTestCeLdapConnection,
+  useCeScimTokens: useListCeScimTokens,
+  useCreateCeScimToken,
+  useDeleteCeScimToken,
+  useCeScimEvents: useListCeScimEvents
 };

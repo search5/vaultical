@@ -526,5 +526,117 @@ export const ssoDemo: SsoAdapter = {
     callbackUrl.searchParams.set("code", `demo_${crypto.randomUUID().replace(/-/g, "")}`);
     if (state) callbackUrl.searchParams.set("state", state);
     return { callbackUrl: callbackUrl.toString() };
-  })
+  }),
+  useCeOAuth2Config: () => ready(null),
+  useUpsertCeOAuth2Config: fixtureMutation((payload) => ({
+    id: crypto.randomUUID(),
+    orgId: V4_DEMO_ORG_ID,
+    protocolMode: payload.protocolMode,
+    configurationType: payload.configurationType,
+    isActive: payload.isActive,
+    displayName: payload.displayName,
+    discoveryUrl: payload.discoveryUrl ?? null,
+    issuer: payload.issuer ?? null,
+    authorizationEndpoint: payload.authorizationEndpoint ?? null,
+    tokenEndpoint: payload.tokenEndpoint ?? null,
+    userinfoEndpoint: payload.userinfoEndpoint ?? null,
+    jwksUri: payload.jwksUri ?? null,
+    clientId: payload.clientId,
+    hasClientSecret: Boolean(payload.clientSecret),
+    scopes: payload.scopes,
+    emailClaim: payload.emailClaim,
+    nameClaim: payload.nameClaim,
+    groupsClaim: payload.groupsClaim,
+    allowedEmailDomains: payload.allowedEmailDomains ?? null,
+    manageGroupMemberships: payload.manageGroupMemberships,
+    usePkce: payload.usePkce,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  })),
+  useDeleteCeOAuth2Config: fixtureMutation(() => ({ deleted: true })),
+  useTestCeOAuth2Discovery: fixtureMutation(({ discoveryUrl }) => ({
+    issuer: discoveryUrl.replace(/\/\.well-known\/openid-configuration$/, ""),
+    authorizationEndpoint: `${discoveryUrl}/authorize`,
+    tokenEndpoint: `${discoveryUrl}/token`,
+    userinfoEndpoint: `${discoveryUrl}/userinfo`,
+    jwksUri: `${discoveryUrl}/jwks`
+  })),
+  useCeSamlConfig: () => ready(null),
+  useUpsertCeSamlConfig: fixtureMutation((payload) => ({
+    id: crypto.randomUUID(),
+    orgId: V4_DEMO_ORG_ID,
+    isActive: payload.isActive,
+    displayName: payload.displayName,
+    entryPoint: payload.entryPoint,
+    issuer: payload.issuer,
+    idpIssuer: payload.idpIssuer ?? null,
+    hasIdpCert: Boolean(payload.idpCert),
+    certFingerprint: "DEMO:FINGERPRINT",
+    certNotAfter: new Date(Date.now() + 86_400_000 * 365).toISOString(),
+    emailAttribute: payload.emailAttribute,
+    firstNameAttribute: payload.firstNameAttribute,
+    lastNameAttribute: payload.lastNameAttribute,
+    groupsAttribute: payload.groupsAttribute,
+    allowedEmailDomains: payload.allowedEmailDomains ?? null,
+    manageGroupMemberships: payload.manageGroupMemberships,
+    allowIdpInitiated: payload.allowIdpInitiated,
+    wantAssertionsSigned: payload.wantAssertionsSigned,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  })),
+  useDeleteCeSamlConfig: fixtureMutation(() => ({ deleted: true })),
+  useCeLdapConfig: () => ready(null),
+  useUpsertCeLdapConfig: fixtureMutation((payload) => ({
+    id: crypto.randomUUID(),
+    orgId: V4_DEMO_ORG_ID,
+    isActive: payload.isActive,
+    url: payload.url,
+    bindDN: payload.bindDN,
+    hasBindPass: Boolean(payload.bindPass),
+    searchBase: payload.searchBase,
+    searchFilter: payload.searchFilter,
+    uniqueUserAttribute: payload.uniqueUserAttribute,
+    emailAttribute: payload.emailAttribute,
+    firstNameAttribute: payload.firstNameAttribute,
+    lastNameAttribute: payload.lastNameAttribute,
+    groupSearchBase: payload.groupSearchBase ?? null,
+    groupSearchFilter: payload.groupSearchFilter,
+    groupNameAttribute: payload.groupNameAttribute,
+    caCert: payload.caCert ?? null,
+    tlsRejectUnauthorized: payload.tlsRejectUnauthorized,
+    allowedEmailDomains: payload.allowedEmailDomains,
+    autoProvisionUsers: payload.autoProvisionUsers,
+    manageGroupMemberships: payload.manageGroupMemberships,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  })),
+  useDeleteCeLdapConfig: fixtureMutation(() => ({ deleted: true })),
+  useTestCeLdapConnection: fixtureMutation(() => ({
+    ok: true as const,
+    latencyMs: 12,
+    sampleEntryCount: 1
+  })),
+  useCeScimTokens: () => ready([]),
+  useCreateCeScimToken: fixtureMutation((payload) => {
+    const raw = `scim_ce_${crypto.randomUUID().replace(/-/g, "")}`;
+    return {
+      token: {
+        id: crypto.randomUUID(),
+        orgId: V4_DEMO_ORG_ID,
+        description: payload.description,
+        tokenPrefix: raw.slice(0, 14),
+        ttlDays: payload.ttlDays ?? null,
+        expiresAt: payload.ttlDays
+          ? new Date(Date.now() + payload.ttlDays * 86_400_000).toISOString()
+          : null,
+        lastUsedAt: null,
+        createdByUserId: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      scimToken: raw
+    };
+  }),
+  useDeleteCeScimToken: fixtureMutation(() => ({ deleted: true })),
+  useCeScimEvents: () => ready([])
 };

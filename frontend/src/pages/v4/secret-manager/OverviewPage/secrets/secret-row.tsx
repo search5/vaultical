@@ -804,6 +804,7 @@ function SecretActionsRow({
   const createReminder = adapter.useCreateReminder(secret.id);
   const deleteReminder = adapter.useDeleteReminder(secret.id);
   const redactVersion = adapter.useRedactSecretVersion();
+  const rollbackVersion = adapter.useRollbackSecretVersion();
   useRequestBreadth(open === "references" || open === "edit");
   const value = readableValue(secret);
   const unreadable = secret.value.status === "unreadable";
@@ -1221,12 +1222,24 @@ function SecretActionsRow({
                   ctx.report
                 )
               }
-              onRestore={(version, restored) =>
-                handlers.onUpdate(
-                  secret,
-                  { value: version.redacted ? "" : restored },
-                  saved(`Restored ${secret.name} to version ${version.version}`)
-                )
+              onRestore={(version) =>
+                rollbackVersion
+                  .mutateAsync({
+                    secretId: secret.id,
+                    version: version.version,
+                    allowRedacted: Boolean(version.redacted),
+                    projectId: secret.project,
+                    environment: secret.environment,
+                    secretPath: secret.path
+                  })
+                  .then(
+                    (result) =>
+                      ctx.report(
+                        `Restored ${secret.name} to version ${result.restoredFromVersion} (now v${result.secret.version}).`,
+                        "ok"
+                      ),
+                    (error) => failed("Failed to restore the version", error)
+                  )
               }
               onRedact={(version) =>
                 redactVersion

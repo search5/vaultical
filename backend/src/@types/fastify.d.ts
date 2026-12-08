@@ -176,7 +176,13 @@ import { TOfflineUsageReportServiceFactory } from "@app/services/offline-usage-r
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgProductStatsServiceFactory } from "@app/services/org-product-stats/org-product-stats-service";
 import { TOrgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
+import { TAccessControlCeServiceFactory } from "@app/services/access-control-ce/access-control-ce-service";
+import { TOAuth2SsoCeServiceFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-service";
+import { TLdapSsoCeServiceFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-service";
+import { TScimCeServiceFactory } from "@app/services/scim-ce/scim-ce-service";
+import { TSamlSsoCeServiceFactory } from "@app/services/saml-sso-ce/saml-sso-ce-service";
 import { TOrgServiceFactory } from "@app/services/org/org-service";
+import { TSecretVersionCeServiceFactory } from "@app/services/secret-v2-bridge/secret-version-ce-service";
 import { TPkiAlertV2ServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-service";
 import { TPkiAlertServiceFactory } from "@app/services/pki-alert/pki-alert-service";
 import { TPkiApplicationEnrollmentServiceFactory } from "@app/services/pki-application/pki-application-enrollment-service";
@@ -368,6 +374,12 @@ declare module "fastify" {
     projectEnv: TProjectEnvServiceFactory;
     projectKey: TProjectKeyServiceFactory;
     secret: TSecretServiceFactory;
+    secretVersionCe: TSecretVersionCeServiceFactory;
+    accessControlCe: TAccessControlCeServiceFactory;
+    oauth2SsoCe: TOAuth2SsoCeServiceFactory;
+    samlSsoCe: TSamlSsoCeServiceFactory;
+    ldapSsoCe: TLdapSsoCeServiceFactory;
+    scimCe: TScimCeServiceFactory;
     secretValueTracking: TSecretValueTrackingServiceFactory;
     secretReplication: TSecretReplicationServiceFactory;
     secretTag: TSecretTagServiceFactory;

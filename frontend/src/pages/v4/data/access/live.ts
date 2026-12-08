@@ -3,6 +3,34 @@ import { useParams } from "@tanstack/react-router";
 
 import { apiRequest } from "@app/config/request";
 import { MAX_IDENTITY_ACCESS_TOKEN_TTL_FALLBACK } from "@app/helpers/identityAuthSchemas";
+import {
+  useAddCeGroupMember,
+  useAssignCeOrgRole,
+  useAssignCeProjectRole,
+  useCreateCeGroup,
+  useCreateCeOrgRole,
+  useCreateCeProjectPrivilege,
+  useCreateCeProjectRole,
+  useDeleteCeGroup,
+  useDeleteCeOrgRole,
+  useDeleteCeProjectPrivilege,
+  useDeleteCeProjectRole,
+  useEvaluateCeProjectPermission,
+  useListCeGroupMembers,
+  useListCeGroups,
+  useListCeOrgRoleAssignments,
+  useListCeOrgRoles,
+  useListCeProjectPrivileges,
+  useListCeProjectRoleAssignments,
+  useListCeProjectRoles,
+  useRemoveCeGroupMember,
+  useUnassignCeOrgRole,
+  useUnassignCeProjectRole,
+  useUpdateCeGroup,
+  useUpdateCeOrgRole,
+  useUpdateCeProjectPrivilege,
+  useUpdateCeProjectRole
+} from "@app/hooks/api/accessControlCe";
 import { useRevokeAccessRequest } from "@app/hooks/api/accessApproval/mutation";
 import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
 import { useAssumeProjectPrivileges } from "@app/hooks/api/assumePrivileges/mutations";
@@ -480,5 +508,31 @@ export const accessLive: AccessAdapter = {
   useAvailableAppConnections: useListAvailableAppConnections,
   useVaultNamespaces: useGetVaultNamespaces,
   useVaultPolicies: useGetVaultPolicies,
-  useVaultMounts: useGetVaultMounts
+  useVaultMounts: useGetVaultMounts,
+  useCeProjectRoles: useListCeProjectRoles,
+  useCreateCeProjectRole,
+  useUpdateCeProjectRole,
+  useDeleteCeProjectRole,
+  useCeProjectRoleAssignments: useListCeProjectRoleAssignments,
+  useAssignCeProjectRole,
+  useUnassignCeProjectRole,
+  useCeOrgRoles: useListCeOrgRoles,
+  useCreateCeOrgRole,
+  useUpdateCeOrgRole,
+  useDeleteCeOrgRole,
+  useCeOrgRoleAssignments: useListCeOrgRoleAssignments,
+  useAssignCeOrgRole,
+  useUnassignCeOrgRole,
+  useCeProjectPrivileges: useListCeProjectPrivileges,
+  useCreateCeProjectPrivilege,
+  useUpdateCeProjectPrivilege,
+  useDeleteCeProjectPrivilege,
+  useEvaluateCeProjectPermission,
+  useCeGroups: useListCeGroups,
+  useCreateCeGroup,
+  useUpdateCeGroup,
+  useDeleteCeGroup,
+  useCeGroupMembers: useListCeGroupMembers,
+  useAddCeGroupMember,
+  useRemoveCeGroupMember
 };

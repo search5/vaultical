@@ -27,7 +27,9 @@ import {
   useCreateSecretBatch,
   useMoveSecrets,
   useRedactSecretValue,
-  useUpdateSecretBatch
+  useRollbackSecretVersion,
+  useUpdateSecretBatch,
+  useUpsertSecretVersionRetentionPolicy
 } from "@app/hooks/api/secrets/mutations";
 import {
   fetchProjectSecrets,
@@ -36,6 +38,8 @@ import {
   useGetProjectSecretsBelow,
   useGetSecretAccessList,
   useGetSecretVersion,
+  useGetSecretVersionDiff,
+  useGetSecretVersionRetentionPolicy,
   useGetSecretVersionValue
 } from "@app/hooks/api/secrets/queries";
 import { useCreateSharedSecret } from "@app/hooks/api/secretSharing/mutations";
@@ -60,7 +64,11 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
   useRevokeDynamicSecretLease,
   useSecretVersions: useGetSecretVersion,
   useSecretVersionValue: useGetSecretVersionValue,
+  useSecretVersionDiff: useGetSecretVersionDiff,
+  useRollbackSecretVersion,
   useRedactSecretVersion: useRedactSecretValue,
+  useSecretVersionRetentionPolicy: useGetSecretVersionRetentionPolicy,
+  useUpsertSecretVersionRetentionPolicy,
   useSecretAccessList: useGetSecretAccessList,
   useCreateSharedSecret,
   useCreateReminder,

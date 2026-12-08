@@ -23,6 +23,24 @@ import type {
 } from "@app/hooks/api/ldapConfig/mutations";
 import type { LDAPGroupMap } from "@app/hooks/api/ldapConfig/types";
 import type {
+  TCeLdapConfig,
+  TCeLdapTestConnectionInput,
+  TCeLdapTestConnectionResult,
+  TCeLdapUpsertInput
+} from "@app/hooks/api/ldapSsoCe";
+import type {
+  TCeScimCreateTokenInput,
+  TCeScimCreateTokenResult,
+  TCeScimEvent,
+  TCeScimToken
+} from "@app/hooks/api/scimCe";
+import type { TCeSamlConfig, TCeSamlUpsertInput } from "@app/hooks/api/samlSsoCe";
+import type {
+  TCeOAuth2Config,
+  TCeOAuth2DiscoveryResult,
+  TCeOAuth2UpsertInput
+} from "@app/hooks/api/oauth2SsoCe";
+import type {
   TCreateOauthClientDTO,
   TDeleteOauthClientDTO,
   TOauthAuthorizeInfo,
@@ -179,4 +197,19 @@ export type SsoAdapter = {
     resource?: string
   ) => V4QueryResult<TOauthAuthorizeInfo>;
   useOauthConsent: V4Mutation<TOauthConsentDTO, { callbackUrl: string }>;
+  useCeOAuth2Config: () => V4QueryResult<TCeOAuth2Config | null>;
+  useUpsertCeOAuth2Config: V4Mutation<TCeOAuth2UpsertInput, TCeOAuth2Config>;
+  useDeleteCeOAuth2Config: V4Mutation<void, { deleted: boolean }>;
+  useTestCeOAuth2Discovery: V4Mutation<{ discoveryUrl: string }, TCeOAuth2DiscoveryResult>;
+  useCeSamlConfig: () => V4QueryResult<TCeSamlConfig | null>;
+  useUpsertCeSamlConfig: V4Mutation<TCeSamlUpsertInput, TCeSamlConfig>;
+  useDeleteCeSamlConfig: V4Mutation<void, { deleted: boolean }>;
+  useCeLdapConfig: () => V4QueryResult<TCeLdapConfig | null>;
+  useUpsertCeLdapConfig: V4Mutation<TCeLdapUpsertInput, TCeLdapConfig>;
+  useDeleteCeLdapConfig: V4Mutation<void, { deleted: boolean }>;
+  useTestCeLdapConnection: V4Mutation<TCeLdapTestConnectionInput, TCeLdapTestConnectionResult>;
+  useCeScimTokens: () => V4QueryResult<TCeScimToken[]>;
+  useCreateCeScimToken: V4Mutation<TCeScimCreateTokenInput, TCeScimCreateTokenResult>;
+  useDeleteCeScimToken: V4Mutation<string, { deleted: boolean }>;
+  useCeScimEvents: (limit?: number) => V4QueryResult<TCeScimEvent[]>;
 };

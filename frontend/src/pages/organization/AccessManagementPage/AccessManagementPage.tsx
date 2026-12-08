@@ -28,6 +28,10 @@ import {
 import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { OrgGroupsTab, OrgIdentityTab, OrgMembersTab, OrgRoleTabSection } from "./components";
+import {
+  OrgCeGroupsSection,
+  OrgCeRolesSection
+} from "./components/OrgCeGroupsSection/OrgCeGroupsSection";
 import { UpgradePrivilegeSystemModal } from "./components/UpgradePrivilegeSystemModal/UpgradePrivilegeSystemModal";
 
 export const AccessManagementPage = () => {
@@ -164,6 +168,8 @@ export const AccessManagementPage = () => {
               visibleTabSections.map(({ key, component: Component }) => (
                 <TabsContent value={key} key={`org-access-tab-panel-${key}`}>
                   <Component />
+                  {key === OrgAccessControlTabSections.Groups && <OrgCeGroupsSection />}
+                  {key === OrgAccessControlTabSections.Roles && <OrgCeRolesSection />}
                 </TabsContent>
               ))
             )}

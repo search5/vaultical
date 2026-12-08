@@ -2468,5 +2468,240 @@ export const accessDemo: AccessAdapter = {
         : undefined,
     isPending: false,
     error: null
+  }),
+  useCeProjectRoles: () => ({ data: [], isPending: false, error: null }),
+  useCreateCeProjectRole: () => ({
+    isPending: false,
+    mutateAsync: async ({ projectId, name, slug, description, permissions }) => ({
+      id: crypto.randomUUID(),
+      projectId,
+      name,
+      slug,
+      description: description ?? null,
+      permissions,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useUpdateCeProjectRole: () => ({
+    isPending: false,
+    mutateAsync: async ({ projectId, roleId, name, description }) => ({
+      id: roleId,
+      projectId,
+      name: name ?? "",
+      slug: "",
+      description: description ?? null,
+      permissions: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useDeleteCeProjectRole: () => ({
+    isPending: false,
+    mutateAsync: async ({ projectId, roleId }) => ({
+      id: roleId,
+      projectId,
+      name: "",
+      slug: "",
+      description: null,
+      permissions: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useCeProjectPrivileges: () => ({ data: [], isPending: false, error: null }),
+  useCreateCeProjectPrivilege: () => ({
+    isPending: false,
+    mutateAsync: async ({
+      projectId,
+      actorType,
+      actorId,
+      name,
+      isTemporary,
+      temporaryRange,
+      temporaryAccessStartTime,
+      permissions
+    }) => ({
+      id: crypto.randomUUID(),
+      projectId,
+      name,
+      actorType,
+      actorId,
+      isTemporary,
+      temporaryMode: isTemporary ? "relative" : null,
+      temporaryRange: temporaryRange ?? null,
+      temporaryAccessStartTime: temporaryAccessStartTime ?? null,
+      temporaryAccessEndTime: null,
+      permissions,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useDeleteCeProjectPrivilege: () => ({
+    isPending: false,
+    mutateAsync: async ({ projectId, privilegeId }) => ({
+      id: privilegeId,
+      projectId,
+      name: "",
+      actorType: "user" as const,
+      actorId: "",
+      isTemporary: false,
+      temporaryMode: null,
+      temporaryRange: null,
+      temporaryAccessStartTime: null,
+      temporaryAccessEndTime: null,
+      permissions: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useEvaluateCeProjectPermission: () => ({
+    isPending: false,
+    mutateAsync: async ({ action, subject, fields }) => ({
+      allowed: true,
+      action,
+      subject,
+      fields: fields ?? {},
+      reason: `Actor is allowed to perform '${action}' on '${subject}'.`
+    })
+  }),
+  useCeOrgRoles: () => ({ data: [], isPending: false, error: null }),
+  useCeOrgRoleAssignments: () => ({ data: [], isPending: false, error: null }),
+  useAssignCeOrgRole: () => ({
+    isPending: false,
+    mutateAsync: async ({ actorType, actorId, isTemporary, temporaryRange }) => ({
+      id: crypto.randomUUID(),
+      membershipId: crypto.randomUUID(),
+      actorType,
+      actorId,
+      isTemporary: Boolean(isTemporary),
+      temporaryRange: temporaryRange ?? null,
+      temporaryAccessStartTime: null,
+      temporaryAccessEndTime: null,
+      createdAt: new Date().toISOString()
+    })
+  }),
+  useUnassignCeOrgRole: () => ({
+    isPending: false,
+    mutateAsync: async () => ({ removed: true })
+  }),
+  useCeProjectRoleAssignments: () => ({ data: [], isPending: false, error: null }),
+  useAssignCeProjectRole: () => ({
+    isPending: false,
+    mutateAsync: async ({ actorType, actorId, isTemporary, temporaryRange }) => ({
+      id: crypto.randomUUID(),
+      membershipId: crypto.randomUUID(),
+      actorType,
+      actorId,
+      isTemporary: Boolean(isTemporary),
+      temporaryRange: temporaryRange ?? null,
+      temporaryAccessStartTime: null,
+      temporaryAccessEndTime: null,
+      createdAt: new Date().toISOString()
+    })
+  }),
+  useUnassignCeProjectRole: () => ({
+    isPending: false,
+    mutateAsync: async () => ({ removed: true })
+  }),
+  useCreateCeOrgRole: () => ({
+    isPending: false,
+    mutateAsync: async ({ name, slug, permissions }) => ({
+      id: crypto.randomUUID(),
+      projectId: null,
+      name,
+      slug,
+      description: null,
+      permissions,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useUpdateCeOrgRole: () => ({
+    isPending: false,
+    mutateAsync: async ({ roleId, name }) => ({
+      id: roleId,
+      projectId: null,
+      name: name ?? "",
+      slug: "",
+      description: null,
+      permissions: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useDeleteCeOrgRole: () => ({
+    isPending: false,
+    mutateAsync: async ({ roleId }) => ({
+      id: roleId,
+      projectId: null,
+      name: "",
+      slug: "",
+      description: null,
+      permissions: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useUpdateCeProjectPrivilege: () => ({
+    isPending: false,
+    mutateAsync: async ({ projectId, privilegeId, name }) => ({
+      id: privilegeId,
+      projectId,
+      name: name ?? "",
+      actorType: "user" as const,
+      actorId: "demo-user",
+      isTemporary: false,
+      temporaryMode: null,
+      temporaryRange: null,
+      temporaryAccessStartTime: null,
+      temporaryAccessEndTime: null,
+      permissions: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useCeGroups: () => ({ data: [], isPending: false, error: null }),
+  useCreateCeGroup: () => ({
+    isPending: false,
+    mutateAsync: async ({ name, slug }) => ({
+      id: crypto.randomUUID(),
+      orgId: "demo-org",
+      name,
+      slug,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useUpdateCeGroup: () => ({
+    isPending: false,
+    mutateAsync: async ({ groupId, name, slug }) => ({
+      id: groupId,
+      orgId: "demo-org",
+      name: name ?? "",
+      slug: slug ?? "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useDeleteCeGroup: () => ({
+    isPending: false,
+    mutateAsync: async ({ groupId }) => ({
+      id: groupId,
+      orgId: "demo-org",
+      name: "",
+      slug: "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useCeGroupMembers: () => ({ data: { users: [], identities: [] }, isPending: false, error: null }),
+  useAddCeGroupMember: () => ({
+    isPending: false,
+    mutateAsync: async () => ({ id: crypto.randomUUID() })
+  }),
+  useRemoveCeGroupMember: () => ({
+    isPending: false,
+    mutateAsync: async () => ({ removed: true })
   })
 };

@@ -25,8 +25,12 @@ import {
   TDuplicateSecretDTO,
   TDuplicateSecretResponse,
   TMoveSecretsDTO,
+  TRollbackSecretVersionDTO,
+  TRollbackSecretVersionResponse,
+  TSecretVersionRetentionPolicy,
   TUpdateSecretBatchDTO,
-  TUpdateSecretsV3DTO
+  TUpdateSecretsV3DTO,
+  TUpsertSecretVersionRetentionPolicyDTO
 } from "./types";
 
 export const useCreateSecretV3 = ({
@@ -710,11 +714,53 @@ export const useRedactSecretValue = () => {
   const queryClient = useQueryClient();
   return useMutation<object, object, { versionId: string; secretId: string }>({
     mutationFn: async ({ versionId }) => {
-      const { data } = await apiRequest.delete(`/api/v2/secret-versions/${versionId}/redact-value`);
+      const { data } = await apiRequest.delete(`/api/v1/ce/secret-versions/${versionId}/redact-value`);
       return data;
     },
     onSuccess: (_, { secretId }) => {
       queryClient.invalidateQueries({ queryKey: secretKeys.getSecretVersion(secretId) });
+    }
+  });
+};
+
+export const useRollbackSecretVersion = () => {
+  const queryClient = useQueryClient();
+  return useMutation<TRollbackSecretVersionResponse, object, TRollbackSecretVersionDTO>({
+    mutationFn: async ({ secretId, version, allowRedacted = false }) => {
+      const { data } = await apiRequest.post<TRollbackSecretVersionResponse>(
+        `/api/v1/ce/secret-versions/${secretId}/rollback`,
+        { version, allowRedacted }
+      );
+      return data;
+    },
+    onSuccess: (_, { secretId, projectId, environment, secretPath }) => {
+      queryClient.invalidateQueries({ queryKey: secretKeys.getSecretVersion(secretId) });
+      invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
+      queryClient.invalidateQueries({
+        queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath })
+      });
+    }
+  });
+};
+
+export const useUpsertSecretVersionRetentionPolicy = () => {
+  const queryClient = useQueryClient();
+  return useMutation<
+    TSecretVersionRetentionPolicy,
+    object,
+    TUpsertSecretVersionRetentionPolicyDTO
+  >({
+    mutationFn: async ({ projectId, maxVersions, retentionDays }) => {
+      const { data } = await apiRequest.put<{ retentionPolicy: TSecretVersionRetentionPolicy }>(
+        `/api/v1/ce/projects/${projectId}/secret-version-retention`,
+        { maxVersions, retentionDays }
+      );
+      return data.retentionPolicy;
+    },
+    onSuccess: (_, { projectId }) => {
+      queryClient.invalidateQueries({
+        queryKey: secretKeys.getSecretVersionRetentionPolicy(projectId)
+      });
     }
   });
 };

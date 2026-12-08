@@ -26,7 +26,7 @@ import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Spinner } from "@infisical/cipher/ui/spinner";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format } from "date-fns";
-import { EyeOffIcon, RotateCcwIcon, ServerCogIcon } from "lucide-react";
+import { EyeOffIcon, GitCompareArrowsIcon, RotateCcwIcon, ServerCogIcon } from "lucide-react";
 
 import { useV4Adapter } from "../../../../data/adapters";
 import type { Secret, SecretVersion } from "../../secrets-model";
@@ -44,6 +44,7 @@ function VersionItem({
   secretId,
   version,
   current,
+  currentVersion,
   last,
   canRead,
   editBlock,
@@ -55,6 +56,7 @@ function VersionItem({
   secretId: string;
   version: SecretVersion;
   current: boolean;
+  currentVersion: number;
   last: boolean;
   canRead: boolean;
   editBlock?: string;
@@ -64,23 +66,30 @@ function VersionItem({
   onRedact: () => void;
 }) {
   const [visible, setVisible] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [diffValuesVisible, setDiffValuesVisible] = useState(false);
   const [confirm, setConfirm] = useState<"restore" | "redact">();
   const [wanted, setWanted] = useState(false);
   const copyRequested = useRef(false);
   const restoreSubmitted = useRef(false);
   const [retrying, setRetrying] = useState(false);
   const hidden = Boolean(version.secretValueHidden);
+  const secretsAdapter = useV4Adapter("secrets");
   const {
     data: loaded,
     isPending: valuePending,
     error: valueError,
     refetch
-  } = useV4Adapter("secrets").useSecretVersionValue(
+  } = secretsAdapter.useSecretVersionValue(
     { secretId, version: version.version },
     {
       enabled:
         canRead && !hidden && !version.redacted && (wanted || visible || confirm === "restore")
     }
+  );
+  const { data: versionDiff, isPending: diffPending } = secretsAdapter.useSecretVersionDiff(
+    { secretId, fromVersion: version.version, toVersion: currentVersion },
+    { enabled: diffOpen && !current }
   );
   const value = loaded ?? "";
   const hiddenValue = hidden || loaded === HIDDEN_VALUE;
@@ -144,6 +153,18 @@ function VersionItem({
                   />
                 </>
               )}
+              {!current && (
+                <ActionButton
+                  label={diffOpen ? "Hide diff" : `Compare v${version.version} with v${currentVersion}`}
+                  icon={GitCompareArrowsIcon}
+                  onClick={() => {
+                    setDiffOpen((prev) => {
+                      if (prev) setDiffValuesVisible(false);
+                      return !prev;
+                    });
+                  }}
+                />
+              )}
               {!managed && !version.redacted && !hidden && !current && (
                 <ActionButton
                   label="Restore version"
@@ -178,6 +199,54 @@ function VersionItem({
               {(!visible || hiddenValue) && mask}
             </div>
           </Tooltip>
+        )}
+        {diffOpen && !current && (
+          <Stack gap={8} data-testid={`secret-version-diff-${version.version}`}>
+            <div className={styles.versionHead}>
+              <span className={styles.versionMeta}>
+                <span>{`Diff v${version.version} -> v${currentVersion}`}</span>
+                {versionDiff?.valueChanged && <Badge tone="info">Value Changed</Badge>}
+                {versionDiff?.commentChanged && <Badge tone="outline">Comment Changed</Badge>}
+                {versionDiff?.tagsChanged && <Badge tone="outline">Tags Changed</Badge>}
+              </span>
+              {versionDiff &&
+                !(versionDiff.from.secretValueHidden && versionDiff.to.secretValueHidden) && (
+                  <ActionButton
+                    label={diffValuesVisible ? "Hide diff values" : "Show diff values"}
+                    name="eye"
+                    onClick={() => setDiffValuesVisible((prev) => !prev)}
+                  />
+                )}
+            </div>
+            {diffPending ? (
+              <Skeleton height={44} />
+            ) : versionDiff ? (
+              <Stack gap={4}>
+                <div className={styles.versionValue}>
+                  {`- v${versionDiff.fromVersion}: ${
+                    versionDiff.from.isRedacted
+                      ? "[REDACTED]"
+                      : versionDiff.from.secretValueHidden
+                        ? "[HIDDEN]"
+                        : diffValuesVisible
+                          ? (versionDiff.from.value ?? "")
+                          : "••••••••••••"
+                  }`}
+                </div>
+                <div className={styles.versionValue}>
+                  {`+ v${versionDiff.toVersion}: ${
+                    versionDiff.to.isRedacted
+                      ? "[REDACTED]"
+                      : versionDiff.to.secretValueHidden
+                        ? "[HIDDEN]"
+                        : diffValuesVisible
+                          ? (versionDiff.to.value ?? "")
+                          : "••••••••••••"
+                  }`}
+                </div>
+              </Stack>
+            ) : null}
+          </Stack>
         )}
         <span className={styles.versionActor}>
           <Icon
@@ -338,6 +407,7 @@ export function VersionHistorySheet({
                 secretId={secret.id}
                 version={version}
                 current={index === 0}
+                currentVersion={versions[0]?.version ?? version.version}
                 last={index === versions.length - 1}
                 canRead={canRead}
                 editBlock={editBlock}

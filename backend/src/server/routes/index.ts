@@ -223,7 +223,7 @@ import { trustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-
 import { keyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { formatSmtpOAuthConfig, getConfig, TEnvConfig } from "@app/lib/config/env";
-import { TCronJobFactory } from "@app/lib/cron/cron-job";
+import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { TLocalRefreshHandle } from "@app/lib/cron/local-refresh";
 import { initGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
 import { legacyEventEmitter } from "@app/lib/knex/event-emitter";
@@ -548,9 +548,22 @@ import { secretSyncQueueFactory } from "@app/services/secret-sync/secret-sync-qu
 import { secretSyncServiceFactory } from "@app/services/secret-sync/secret-sync-service";
 import { secretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { secretTagServiceFactory } from "@app/services/secret-tag/secret-tag-service";
+import { accessControlCeDALFactory } from "@app/services/access-control-ce/access-control-ce-dal";
+import { accessControlCeServiceFactory } from "@app/services/access-control-ce/access-control-ce-service";
+import { oauth2SsoCeDALFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-dal";
+import { oauth2SsoCeServiceFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-service";
+import { ldapSsoCeDALFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-dal";
+import { ldapSsoCeServiceFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-service";
+import { scimCeDALFactory } from "@app/services/scim-ce/scim-ce-dal";
+import { scimCeServiceFactory } from "@app/services/scim-ce/scim-ce-service";
+import { samlSsoCeDALFactory } from "@app/services/saml-sso-ce/saml-sso-ce-dal";
+import { samlSsoCeServiceFactory } from "@app/services/saml-sso-ce/saml-sso-ce-service";
+import { ssoCeSessionServiceFactory } from "@app/services/sso-ce/sso-ce-session-service";
 import { secretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { secretV2BridgeServiceFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-service";
+import { secretVersionCeServiceFactory } from "@app/services/secret-v2-bridge/secret-version-ce-service";
 import { secretVersionV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
+import { secretVersionRetentionDALFactory } from "@app/services/secret-v2-bridge/secret-version-retention-dal";
 import { secretVersionV2TagBridgeDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
 import { secretValidationRuleDALFactory } from "@app/services/secret-validation-rule/secret-validation-rule-dal";
 import { secretValidationRuleServiceFactory } from "@app/services/secret-validation-rule/secret-validation-rule-service";
@@ -728,6 +741,12 @@ export const registerRoutes = async (
 
   const secretV2BridgeDAL = secretV2BridgeDALFactory({ db, keyStore });
   const secretVersionV2BridgeDAL = secretVersionV2BridgeDALFactory(db);
+  const secretVersionRetentionDAL = secretVersionRetentionDALFactory(db);
+  const accessControlCeDAL = accessControlCeDALFactory(db);
+  const oauth2SsoCeDAL = oauth2SsoCeDALFactory(db);
+  const samlSsoCeDAL = samlSsoCeDALFactory(db);
+  const ldapSsoCeDAL = ldapSsoCeDALFactory(db);
+  const scimCeDAL = scimCeDALFactory(db);
   const secretVersionTagV2BridgeDAL = secretVersionV2TagBridgeDALFactory(db);
 
   const reminderDAL = reminderDALFactory(db);
@@ -2761,7 +2780,63 @@ export const registerRoutes = async (
     keyStore,
     secretValidationRuleService,
     projectFolderGrantDAL,
-    orgDAL
+    orgDAL,
+    secretVersionRetentionDAL
+  });
+
+  const secretVersionCeService = secretVersionCeServiceFactory({
+    secretDAL: secretV2BridgeDAL,
+    folderDAL,
+    secretVersionDAL: secretVersionV2BridgeDAL,
+    secretVersionRetentionDAL,
+    kmsDataKeyService,
+    secretsPermissionService,
+    projectPermissionService,
+    secretService: secretV2BridgeService
+  });
+
+  const accessControlCeService = accessControlCeServiceFactory({
+    accessControlCeDAL,
+    projectPermissionService,
+    orgPermissionService
+  });
+  const ssoCeSessionService = ssoCeSessionServiceFactory({
+    db,
+    generateUserTokens: loginService.generateUserTokens
+  });
+  const oauth2SsoCeService = oauth2SsoCeServiceFactory({
+    oauth2SsoCeDAL,
+    orgPermissionService,
+    kmsDataKeyService,
+    keyStore,
+    ssoCeSessionService
+  });
+  const samlSsoCeService = samlSsoCeServiceFactory({
+    samlSsoCeDAL,
+    orgPermissionService,
+    kmsDataKeyService,
+    keyStore,
+    ssoCeSessionService
+  });
+  const ldapSsoCeService = ldapSsoCeServiceFactory({
+    ldapSsoCeDAL,
+    orgPermissionService,
+    kmsDataKeyService,
+    ssoCeSessionService
+  });
+  const scimCeService = scimCeServiceFactory({
+    scimCeDAL,
+    orgPermissionService
+  });
+
+  cronJob.register({
+    name: CronJobName.CeSecretVersionRetentionCleanup,
+    pattern: "30 0 * * *",
+    runHashTtlS: 3 * 24 * 60 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await secretVersionCeService.pruneAllProjectsWithPolicies();
+    }
   });
 
   const secretService = secretServiceFactory({
@@ -5240,6 +5315,12 @@ export const registerRoutes = async (
     projectKey: projectKeyService,
     projectEnv: projectEnvService,
     secret: secretService,
+    secretVersionCe: secretVersionCeService,
+    accessControlCe: accessControlCeService,
+    oauth2SsoCe: oauth2SsoCeService,
+    samlSsoCe: samlSsoCeService,
+    ldapSsoCe: ldapSsoCeService,
+    scimCe: scimCeService,
     secretValueTracking: secretValueTrackingService,
     secretReplication: secretReplicationService,
     secretTag: secretTagService,

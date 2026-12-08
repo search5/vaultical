@@ -14,6 +14,7 @@ import {
 import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { AccessFrame } from "../../access/AccessFrame";
+import { CeOrgGroupsSection, CeOrgRolesSection } from "../../access/org/ce-groups-section";
 import { OrgGroupsTab } from "../../access/org/groups";
 import { OrgIdentitiesTab } from "../../access/org/identities";
 import { OrgMembersTab } from "../../access/org/members";
@@ -102,7 +103,11 @@ export const AccessManagementPage = () => {
         />
         {organization && !organization.shouldUseNewPrivilegeSystem && <LegacyPrivilegeBanner />}
         {allowed.length && readable[active.value] ? (
-          <active.Body />
+          <>
+            <active.Body />
+            {active.value === OrgAccessControlTabSections.Groups && <CeOrgGroupsSection />}
+            {active.value === OrgAccessControlTabSections.Roles && <CeOrgRolesSection />}
+          </>
         ) : (
           <AccessRestricted requirement={allowed.length ? active.requirement : undefined} />
         )}

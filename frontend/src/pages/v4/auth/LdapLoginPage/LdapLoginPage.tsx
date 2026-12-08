@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
@@ -9,6 +11,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useServerConfig } from "@app/context";
 import { LoginMethod } from "@app/hooks/api/admin/types";
 import { loginLDAPRedirect } from "@app/hooks/api/auth/queries";
+import { loginWithCeLdap, resolveCeLdapSso } from "@app/hooks/api/ldapSsoCe";
 import { getLastLoginOrganizationSlug, useLastLogin } from "@app/hooks/useLastLogin";
 
 import { v4Path } from "../../links";
@@ -20,6 +23,7 @@ import { useAuthPreview } from "../preview";
 const LOGIN_ERROR = "Login unsuccessful. Double-check your credentials and try again.";
 
 export const LdapLoginPage = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const preview = useAuthPreview();
   const { config } = useServerConfig();
@@ -40,27 +44,56 @@ export const LdapLoginPage = () => {
   if (!organizationSlug.trim()) ldapReason = "Enter your organization slug first";
   else if (!username.trim()) ldapReason = "Enter your username first";
   else if (!password) ldapReason = "Enter your password first";
+  const [ldapError, setLdapError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmission = async (event: React.FormEvent) => {
     event.preventDefault();
     if (preview) return;
+    setLdapError(null);
+    setIsSubmitting(true);
     try {
+      const trimmedSlug = organizationSlug.trim();
+      const resolved = await resolveCeLdapSso(trimmedSlug).catch(() => ({
+        enabled: false,
+        organizationSlug: trimmedSlug
+      }));
+
+      if (resolved.enabled) {
+        const result = await loginWithCeLdap({
+          organizationSlug: trimmedSlug,
+          username: username.trim(),
+          password
+        });
+        saveLastLogin({ method: LoginMethod.LDAP, organizationSlug: trimmedSlug });
+        toast.success("Successfully logged in");
+        window.location.assign(result.nextUrl || v4Path("/login/select-organization"));
+        return;
+      }
+
       const { nextUrl } = await loginLDAPRedirect({
-        organizationSlug,
+        organizationSlug: trimmedSlug,
         username,
         password,
         callbackPort
       });
       if (!nextUrl) {
+        setLdapError(LOGIN_ERROR);
         toast.error(LOGIN_ERROR);
         return;
       }
-      saveLastLogin({ method: LoginMethod.LDAP, organizationSlug });
+      saveLastLogin({ method: LoginMethod.LDAP, organizationSlug: trimmedSlug });
       toast.success("Successfully logged in");
       window.open(nextUrl);
       window.close();
-    } catch {
-      toast.error(LOGIN_ERROR);
+    } catch (err) {
+      const axiosMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message;
+      const msg = typeof axiosMsg === "string" && axiosMsg.trim() ? axiosMsg : LOGIN_ERROR;
+      setLdapError(msg);
+      toast.error(msg);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -81,6 +114,15 @@ export const LdapLoginPage = () => {
     >
       <form onSubmit={handleSubmission}>
         <Stack gap={16}>
+          {ldapError && (
+            <Alert
+              tone="bad"
+              title={t("ce.auth.ldapSignInFailed", { defaultValue: "LDAP Sign-In Failed" })}
+              data-testid="ce-ldap-error-banner"
+            >
+              {ldapError}
+            </Alert>
+          )}
           {!config.defaultAuthOrgSlug && !passedOrgSlug && (
             <Field label="Organization slug">
               <Input
@@ -114,6 +156,7 @@ export const LdapLoginPage = () => {
             variant="accent"
             size="lg"
             className="w-full"
+            disabled={isSubmitting}
             disabledReason={ldapReason}
           >
             <ProviderMark provider="ldap" />

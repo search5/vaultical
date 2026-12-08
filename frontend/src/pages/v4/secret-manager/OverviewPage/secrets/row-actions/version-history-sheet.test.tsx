@@ -26,7 +26,8 @@ vi.mock("../../../../data/adapters", () => ({
     useSecretVersionValue: (dto: unknown, options: unknown) => {
       query.useValue(dto, options);
       return query.value;
-    }
+    },
+    useSecretVersionDiff: () => ({ data: undefined, isPending: false, error: null })
   })
 }));
 

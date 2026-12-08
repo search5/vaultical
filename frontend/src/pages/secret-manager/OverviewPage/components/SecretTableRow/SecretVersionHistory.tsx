@@ -8,6 +8,7 @@ import {
   CopyIcon,
   EyeIcon,
   EyeOffIcon,
+  GitCompareArrowsIcon,
   HardDriveIcon,
   RotateCcwIcon,
   ServerCogIcon,
@@ -41,16 +42,16 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { ProjectPermissionActions, ProjectPermissionSub, useProject } from "@app/context";
-import { useGetSecretVersion, useRedactSecretValue, useUpdateSecretV3 } from "@app/hooks/api";
+import {
+  useGetSecretVersion,
+  useGetSecretVersionDiff,
+  useRedactSecretValue,
+  useRollbackSecretVersion
+} from "@app/hooks/api";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { showSecretWriteErrors } from "@app/hooks/api/secrets/errors";
 import { fetchSecretVersionValue } from "@app/hooks/api/secrets/queries";
-import { SecretType, SecretVersions } from "@app/hooks/api/types";
-
-import {
-  getChangeRequestId,
-  useNotifyChangeRequestSubmitted
-} from "../../useNotifyChangeRequestSubmitted";
+import { SecretVersions } from "@app/hooks/api/types";
 
 type Props = {
   secretId: string;
@@ -86,9 +87,9 @@ function VersionItem({
   onRestoreSuccess,
   isLast
 }: VersionItemProps) {
-  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { currentProject } = useProject();
-  const { mutateAsync: updateSecret, isPending: isRestoring } = useUpdateSecretV3();
+  const { mutateAsync: rollbackSecretVersion, isPending: isRestoring } =
+    useRollbackSecretVersion();
   const { mutateAsync: redactSecretValue, isPending: isRedacting } = useRedactSecretValue();
 
   const [secretValue, setSecretValue] = useState<string | null>(null);
@@ -96,9 +97,19 @@ function VersionItem({
   const [isFetchingValue, setIsFetchingValue] = useState(false);
   const [isRestoreDialogOpen, setIsRestoreDialogOpen] = useState(false);
   const [isRedactDialogOpen, setIsRedactDialogOpen] = useState(false);
+  const [isDiffOpen, setIsDiffOpen] = useState(false);
+  const [isDiffValueVisible, setIsDiffValueVisible] = useState(false);
 
   const isCurrentVersion = version.version === currentVersion;
   const canRestore = !isRotatedSecret && canReadValue && !isCurrentVersion;
+  const { data: versionDiff, isPending: isDiffLoading } = useGetSecretVersionDiff(
+    {
+      secretId,
+      fromVersion: version.version,
+      toVersion: currentVersion
+    },
+    { enabled: isDiffOpen && !isCurrentVersion }
+  );
 
   const getModifiedByName = (
     userType: string | undefined | null,
@@ -181,33 +192,23 @@ function VersionItem({
   };
 
   const handleRestore = async () => {
-    // For redacted versions, restore with empty string
-    const value = version.isRedacted ? "" : await handleFetchSecretValue().catch(() => null);
-    if (value === null) return;
-
-    const result = await updateSecret({
+    const result = await rollbackSecretVersion({
+      secretId,
+      version: version.version,
+      allowRedacted: Boolean(version.isRedacted),
       projectId: currentProject.id,
       environment,
-      secretPath,
-      secretKey,
-      secretValue: value,
-      type: SecretType.Shared
+      secretPath
     }).catch((error: unknown) => {
       showSecretWriteErrors([{ error }]);
       return undefined;
     });
     if (!result) return;
 
-    if ("approval" in result) {
-      notifyChangeRequestSubmitted([environment], "Requested change has been sent for review", [
-        getChangeRequestId(result)
-      ]);
-    } else {
-      createNotification({
-        type: "success",
-        text: `Secret restored to version ${version.version}`
-      });
-    }
+    createNotification({
+      type: "success",
+      text: `Secret restored to version ${result.restoredFromVersion} (now v${result.secret.version})`
+    });
 
     setIsRestoreDialogOpen(false);
     onRestoreSuccess();
@@ -340,6 +341,28 @@ function VersionItem({
                   </Tooltip>
                 </>
               )}
+              {!isCurrentVersion && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <IconButton
+                      variant="ghost"
+                      size="xs"
+                      aria-label={`Compare v${version.version} with v${currentVersion}`}
+                      onClick={() => {
+                        setIsDiffOpen((prev) => {
+                          if (prev) setIsDiffValueVisible(false);
+                          return !prev;
+                        });
+                      }}
+                    >
+                      <GitCompareArrowsIcon />
+                    </IconButton>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {isDiffOpen ? "Hide Diff" : `Compare with v${currentVersion}`}
+                  </TooltipContent>
+                </Tooltip>
+              )}
               {canRestore && (
                 <ProjectPermissionCan
                   I={ProjectPermissionActions.Edit}
@@ -356,6 +379,7 @@ function VersionItem({
                         <IconButton
                           variant="ghost"
                           size="xs"
+                          aria-label={`Restore version v${version.version}`}
                           onClick={() => setIsRestoreDialogOpen(true)}
                           isDisabled={isRestoring || isFetchingValue || !isAllowed}
                         >
@@ -385,6 +409,7 @@ function VersionItem({
                         <IconButton
                           variant="ghost"
                           size="xs"
+                          aria-label={`Redact version v${version.version}`}
                           className="hover:text-danger"
                           onClick={() => setIsRedactDialogOpen(true)}
                           isDisabled={isRedacting || !isAllowed}
@@ -446,6 +471,75 @@ function VersionItem({
             </TooltipTrigger>
             <TooltipContent>Access Denied</TooltipContent>
           </Tooltip>
+        )}
+
+        {/* Inline version diff */}
+        {isDiffOpen && !isCurrentVersion && (
+          <div
+            data-testid={`secret-version-diff-${version.version}`}
+            className="mb-2 rounded-md border border-border bg-container/60 p-3 text-xs"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                <span>
+                  Diff v{version.version} → v{currentVersion}
+                </span>
+                {versionDiff?.valueChanged && <Badge variant="info">Value Changed</Badge>}
+                {versionDiff?.commentChanged && <Badge variant="neutral">Comment Changed</Badge>}
+                {versionDiff?.tagsChanged && <Badge variant="neutral">Tags Changed</Badge>}
+              </div>
+              {versionDiff &&
+                !(versionDiff.from.secretValueHidden && versionDiff.to.secretValueHidden) && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <IconButton
+                        variant="ghost"
+                        size="xs"
+                        aria-label={isDiffValueVisible ? "Hide diff values" : "Show diff values"}
+                        onClick={() => setIsDiffValueVisible((prev) => !prev)}
+                      >
+                        {isDiffValueVisible ? <EyeOffIcon /> : <EyeIcon />}
+                      </IconButton>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {isDiffValueVisible ? "Hide Diff Values" : "Show Diff Values"}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+            </div>
+            {isDiffLoading ? (
+              <Skeleton className="h-12 w-full" />
+            ) : versionDiff ? (
+              <div className="space-y-1.5 font-mono">
+                <div className="rounded bg-danger/10 px-2 py-1 text-danger">
+                  - v{versionDiff.fromVersion}:{" "}
+                  {versionDiff.from.isRedacted
+                    ? "[REDACTED]"
+                    : versionDiff.from.secretValueHidden
+                      ? "[HIDDEN]"
+                      : isDiffValueVisible
+                        ? (versionDiff.from.value ?? "")
+                        : "••••••••••••"}
+                </div>
+                <div className="rounded bg-success/10 px-2 py-1 text-success">
+                  + v{versionDiff.toVersion}:{" "}
+                  {versionDiff.to.isRedacted
+                    ? "[REDACTED]"
+                    : versionDiff.to.secretValueHidden
+                      ? "[HIDDEN]"
+                      : isDiffValueVisible
+                        ? (versionDiff.to.value ?? "")
+                        : "••••••••••••"}
+                </div>
+                {versionDiff.commentChanged && (
+                  <div className="text-muted">
+                    Comment: &ldquo;{versionDiff.from.comment}&rdquo; → &ldquo;
+                    {versionDiff.to.comment}&rdquo;
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
         )}
 
         {/* Modified by */}

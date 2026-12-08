@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 
 import { AuthPageLayout } from "@app/components/auth/AuthPageLayout";
 import { PageTitle } from "@app/components/PageTitle";
+import { Alert, AlertDescription, AlertTitle } from "@app/components/v3";
 import { useServerConfig } from "@app/context";
 import { LoginMethod } from "@app/hooks/api/admin/types";
 
@@ -11,6 +12,10 @@ import { InitialStep } from "./components";
 export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
   const { t } = useTranslation();
   const { config } = useServerConfig();
+  const ceSsoError =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("ceSsoError")
+      : null;
 
   const shouldDisplayLoginMethod = (method: LoginMethod) =>
     isAdmin || !config.enabledLoginMethods || config.enabledLoginMethods.includes(method);
@@ -37,6 +42,12 @@ export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
       <meta property="og:image" content="/images/message.png" />
       <meta property="og:title" content={t("login.og-title") ?? ""} />
       <meta name="og:description" content={t("login.og-description") ?? ""} />
+      {ceSsoError && (
+        <Alert variant="danger" className="mb-4 max-w-sm" data-testid="ce-sso-error-banner">
+          <AlertTitle>{t("ce.auth.ssoSignInFailed", { defaultValue: "SSO Sign-In Failed" })}</AlertTitle>
+          <AlertDescription>{ceSsoError}</AlertDescription>
+        </Alert>
+      )}
       <InitialStep isAdmin={isAdmin} />
     </AuthPageLayout>
   );

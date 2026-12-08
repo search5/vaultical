@@ -25,9 +25,12 @@ import {
   TGetSecretAccessListDTO,
   TGetSecretReferencesDTO,
   TGetSecretReferenceTreeDTO,
+  TGetSecretVersionDiffDTO,
   TGetSecretVersionValue,
   TSecretDependencyTreeNode,
   TSecretReferenceTraceNode,
+  TSecretVersionDiff,
+  TSecretVersionRetentionPolicy,
   TSecretVersionValue
 } from "./types";
 
@@ -62,6 +65,10 @@ export const secretKeys = {
   getSecretVersion: (secretId: string) => [{ secretId }, "secret-versions"] as const,
   getSecretVersionValue: (secretId: string, version: number) =>
     ["secret-versions", secretId, version] as const,
+  getSecretVersionDiff: (secretId: string, fromVersion: number, toVersion: number) =>
+    ["secret-versions-diff", secretId, fromVersion, toVersion] as const,
+  getSecretVersionRetentionPolicy: (projectId: string) =>
+    ["secret-version-retention-policy", projectId] as const,
   getSecretAccessList: ({
     projectId,
     environment,
@@ -381,6 +388,47 @@ export const useGetSecretVersionValue = (
     queryKey: secretKeys.getSecretVersionValue(dto.secretId, dto.version),
     queryFn: () => fetchSecretVersionValue(dto.secretId, dto.version),
     ...options
+  });
+
+export const useGetSecretVersionDiff = (
+  dto: TGetSecretVersionDiffDTO,
+  options?: { enabled?: boolean }
+) =>
+  useQuery({
+    enabled:
+      Boolean(dto.secretId) &&
+      dto.fromVersion > 0 &&
+      dto.toVersion > 0 &&
+      dto.fromVersion !== dto.toVersion &&
+      (options?.enabled ?? true),
+    queryKey: secretKeys.getSecretVersionDiff(dto.secretId, dto.fromVersion, dto.toVersion),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ diff: TSecretVersionDiff }>(
+        `/api/v1/ce/secret-versions/${dto.secretId}/diff`,
+        {
+          params: {
+            fromVersion: dto.fromVersion,
+            toVersion: dto.toVersion
+          }
+        }
+      );
+      return data.diff;
+    }
+  });
+
+export const useGetSecretVersionRetentionPolicy = (
+  projectId: string,
+  options?: { enabled?: boolean }
+) =>
+  useQuery({
+    enabled: Boolean(projectId) && (options?.enabled ?? true),
+    queryKey: secretKeys.getSecretVersionRetentionPolicy(projectId),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ retentionPolicy: TSecretVersionRetentionPolicy }>(
+        `/api/v1/ce/projects/${projectId}/secret-version-retention`
+      );
+      return data.retentionPolicy;
+    }
   });
 
 export const useGetSecretAccessList = (dto: TGetSecretAccessListDTO) =>

@@ -335,6 +335,91 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
     else if (value === undefined && secret?.version === version) value = secret.value;
     return { data: value, isPending: false, error: null, refetch: async () => undefined };
   },
+  useSecretVersionDiff: ({ secretId, fromVersion, toVersion }, options) => {
+    const state = useStore().use();
+    if (options?.enabled === false) return { data: undefined, isPending: true, error: null };
+    const secret = state.secrets.find((entry) => entry.id === secretId);
+    const history = state.versionHistory[secretId] ?? [];
+    const fromItem = history.find((item) => item.version === fromVersion);
+    const toItem = history.find((item) => item.version === toVersion);
+    const fromValue = fromItem?.redacted ? null : (fromItem?.value ?? "");
+    const toValue = toItem?.redacted ? null : (toItem?.value ?? secret?.value ?? "");
+    return {
+      data: {
+        secretId,
+        fromVersion,
+        toVersion,
+        keyChanged: false,
+        valueChanged: fromValue !== toValue,
+        commentChanged: false,
+        skipMultilineEncodingChanged: false,
+        tagsChanged: false,
+        from: {
+          version: fromVersion,
+          key: secret?.key ?? "",
+          value: fromValue,
+          comment: "",
+          skipMultilineEncoding: false,
+          tags: [],
+          isRedacted: Boolean(fromItem?.redacted),
+          secretValueHidden: false,
+          createdAt: fromItem?.createdAt ?? new Date().toISOString()
+        },
+        to: {
+          version: toVersion,
+          key: secret?.key ?? "",
+          value: toValue,
+          comment: "",
+          skipMultilineEncoding: false,
+          tags: [],
+          isRedacted: Boolean(toItem?.redacted),
+          secretValueHidden: false,
+          createdAt: toItem?.createdAt ?? new Date().toISOString()
+        },
+        addedTags: [],
+        removedTags: []
+      },
+      isPending: false,
+      error: null
+    };
+  },
+  useRollbackSecretVersion: demoMutation((store, { secretId, version, allowRedacted }) => {
+    const secret = store.get().secrets.find((entry) => entry.id === secretId);
+    const target = store
+      .get()
+      .versionHistory[secretId]?.find((item) => item.version === version);
+    const nextVersion = (secret?.version ?? 1) + 1;
+    const restoredValue = target?.redacted && allowRedacted ? "" : (target?.value ?? "");
+    store.update((state) => ({
+      ...state,
+      secrets: state.secrets.map((entry) =>
+        entry.id === secretId ? { ...entry, version: nextVersion, value: restoredValue } : entry
+      )
+    }));
+    return {
+      secret: {
+        id: secretId,
+        version: nextVersion,
+        secretKey: secret?.key ?? "",
+        secretComment: secret?.comment ?? "",
+        skipMultilineEncoding: false
+      },
+      restoredFromVersion: version
+    };
+  }),
+  useSecretVersionRetentionPolicy: (projectId) => ({
+    data: { projectId, maxVersions: null, retentionDays: null, updatedAt: null },
+    isPending: false,
+    error: null
+  }),
+  useUpsertSecretVersionRetentionPolicy: demoMutation(
+    (_store, { projectId, maxVersions, retentionDays }) => ({
+      projectId,
+      maxVersions,
+      retentionDays,
+      updatedAt: new Date().toISOString()
+    })
+  ),
   useRedactSecretVersion: demoMutation((store, { versionId, secretId }) => {
     const version = Number(versionId.split(":v").at(-1));
     const secret = store.get().secrets.find((entry) => entry.id === secretId);

@@ -5,6 +5,7 @@ import { PointInTimeVersionLimitSection } from "../PointInTimeVersionLimitSectio
 import { PreferencesSection } from "../PreferencesSection";
 import { SecretDetectionIgnoreValuesSection } from "../SecretDetectionIgnoreValuesSection/SecretDetectionIgnoreValuesSection";
 import { SecretValidationRulesSection } from "../SecretValidationRulesSection";
+import { SecretVersionRetentionSection } from "../SecretVersionRetentionSection/SecretVersionRetentionSection";
 
 export const PoliciesTab = () => {
   const { config } = useServerConfig();
@@ -16,6 +17,7 @@ export const PoliciesTab = () => {
       <SecretValidationRulesSection />
       {currentOrg.allowCrossProjectSecretSharing && <CrossProjectSharingSection />}
       <PointInTimeVersionLimitSection />
+      <SecretVersionRetentionSection />
       {config.paramsFolderSecretDetectionEnabled && <SecretDetectionIgnoreValuesSection />}
     </div>
   );

@@ -373,3 +373,69 @@ export type SecretAccessListGroupEntry = SecretAccessListEntry & {
   userIds: string[];
   identityIds: string[];
 };
+
+export type TSecretVersionDiffSide = {
+  version: number;
+  key: string;
+  value: string | null;
+  comment: string;
+  skipMultilineEncoding: boolean;
+  tags: string[];
+  isRedacted: boolean;
+  secretValueHidden: boolean;
+  createdAt: string;
+};
+
+export type TSecretVersionDiff = {
+  secretId: string;
+  fromVersion: number;
+  toVersion: number;
+  keyChanged: boolean;
+  valueChanged: boolean;
+  commentChanged: boolean;
+  skipMultilineEncodingChanged: boolean;
+  tagsChanged: boolean;
+  from: TSecretVersionDiffSide;
+  to: TSecretVersionDiffSide;
+  addedTags: string[];
+  removedTags: string[];
+};
+
+export type TGetSecretVersionDiffDTO = {
+  secretId: string;
+  fromVersion: number;
+  toVersion: number;
+};
+
+export type TRollbackSecretVersionDTO = {
+  secretId: string;
+  version: number;
+  allowRedacted?: boolean;
+  projectId: string;
+  environment: string;
+  secretPath: string;
+};
+
+export type TRollbackSecretVersionResponse = {
+  secret: {
+    id: string;
+    version: number;
+    secretKey: string;
+    secretComment?: string | null;
+    skipMultilineEncoding?: boolean | null;
+  };
+  restoredFromVersion: number;
+};
+
+export type TSecretVersionRetentionPolicy = {
+  projectId: string;
+  maxVersions: number | null;
+  retentionDays: number | null;
+  updatedAt: string | null;
+};
+
+export type TUpsertSecretVersionRetentionPolicyDTO = {
+  projectId: string;
+  maxVersions: number | null;
+  retentionDays: number | null;
+};

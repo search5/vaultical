@@ -6,8 +6,10 @@ export {
   useDuplicateSecret,
   useMoveSecrets,
   useRedactSecretValue,
+  useRollbackSecretVersion,
   useUpdateSecretBatch,
-  useUpdateSecretV3
+  useUpdateSecretV3,
+  useUpsertSecretVersionRetentionPolicy
 } from "./mutations";
 export {
   fetchSecretReferences,
@@ -16,5 +18,7 @@ export {
   useGetSecretReferences,
   useGetExpandedSecretValue,
   useGetSecretReferenceTree,
-  useGetSecretVersion
+  useGetSecretVersion,
+  useGetSecretVersionDiff,
+  useGetSecretVersionRetentionPolicy
 } from "./queries";

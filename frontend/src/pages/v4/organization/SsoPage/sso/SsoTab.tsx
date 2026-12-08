@@ -24,6 +24,9 @@ import { AccessRestricted, RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
 import { AddEmailDomainDialog, EmailDomainsSection } from "./email-domains";
+import { CeLdapSsoSection } from "./ce-ldap-section";
+import { CeOAuth2SsoSection } from "./ce-oauth2-section";
+import { CeSamlSsoSection } from "./ce-saml-section";
 import { EnforcementSection } from "./enforcement";
 import { LdapConfigDialog } from "./ldap-dialog";
 import { OidcConfigDialog } from "./oidc-dialog";
@@ -397,6 +400,9 @@ const SsoTabContent = () => {
           />
         </>
       )}
+      <CeOAuth2SsoSection />
+      <CeSamlSsoSection />
+      <CeLdapSsoSection />
       {upgradeGate}
     </>
   );

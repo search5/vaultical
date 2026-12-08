@@ -76,6 +76,9 @@ import {
 import { LoginMethod } from "@app/hooks/api/admin/types";
 import { useDeleteOIDCConfig } from "@app/hooks/api/oidcConfig/mutations";
 
+import { CeLdapSsoSection } from "./CeLdapSsoSection";
+import { CeOAuth2SsoSection } from "./CeOAuth2SsoSection";
+import { CeSamlSsoSection } from "./CeSamlSsoSection";
 import { LDAPModal } from "./LDAPModal";
 import { OIDCModal } from "./OIDCModal";
 import { OrgEmailDomainsSection } from "./OrgEmailDomainsSection";
@@ -575,6 +578,9 @@ export const OrgSsoTab = withPermission(
             </AlertDialog>
           </>
         )}
+        <CeOAuth2SsoSection />
+        <CeSamlSsoSection />
+        <CeLdapSsoSection />
         <UpgradeGate
           paywallKey={popUp.upgradePlan.data?.paywallKey ?? "organization.org-sso.chooser"}
           isOpen={popUp.upgradePlan.isOpen}

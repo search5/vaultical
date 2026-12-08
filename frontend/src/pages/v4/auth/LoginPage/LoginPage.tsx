@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
 import HCaptcha from "@hcaptcha/react-hcaptcha";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useScheme } from "@infisical/cipher/scope";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { AnimatedCollapse } from "@infisical/cipher/ui/animated-collapse";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -57,6 +59,7 @@ const SOCIAL_METHODS: { method: SocialLoginMethod; label: string }[] = [
 const LOGIN_ERROR = "Login unsuccessful. Double-check your credentials and try again.";
 
 export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const preview = useAuthPreview();
   const scheme = useScheme();
@@ -72,6 +75,11 @@ export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
   const [shouldShowCaptcha, setShouldShowCaptcha] = useState(false);
   const [areMoreOptionsVisible, setAreMoreOptionsVisible] = useState(false);
   const [areSsoOptionsVisible, setAreSsoOptionsVisible] = useState(false);
+  const [ceSsoError, setCeSsoError] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const err = params.get("ceSsoError");
+    return err && err.trim().length > 0 ? err : null;
+  });
   const captchaRef = useRef<HCaptcha>(null);
 
   const {
@@ -350,6 +358,20 @@ export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
         ) : undefined
       }
     >
+      {ceSsoError && (
+        <Alert
+          tone="bad"
+          title={t("ce.auth.ssoSignInFailed", { defaultValue: "SSO Sign-In Failed" })}
+          data-testid="ce-sso-error-banner"
+          actions={
+            <Button type="button" variant="ghost" size="sm" onClick={() => setCeSsoError(null)}>
+              {t("ce.common.dismiss", { defaultValue: "Dismiss" })}
+            </Button>
+          }
+        >
+          {ceSsoError}
+        </Alert>
+      )}
       {renderButtonOptions()}
       {loginOptions.length > 0 && canUseEmail && <div className={styles.divider}>or</div>}
       {canUseEmail && (

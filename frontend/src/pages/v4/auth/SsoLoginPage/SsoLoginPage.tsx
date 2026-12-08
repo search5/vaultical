@@ -6,6 +6,7 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { apiRequest } from "@app/config/request";
 import { LoginMethod } from "@app/hooks/api/admin/types";
 import { getLastLoginIdentifier, useLastLogin } from "@app/hooks/useLastLogin";
 
@@ -31,7 +32,7 @@ export const SsoLoginPage = ({ type }: { type: "SAML" | "OIDC" }) => {
     previousIdentifier?.type === "email" ? previousIdentifier.value : ""
   );
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     if (preview) return;
     const domain = workEmail.trim().split("@")[1]?.toLowerCase();
     if (!organizationSlug && !domain) return;
@@ -45,12 +46,41 @@ export const SsoLoginPage = ({ type }: { type: "SAML" | "OIDC" }) => {
     });
 
     if (method === LoginMethod.SAML) {
+      try {
+        const { data } = await apiRequest.get<{ enabled: boolean; orgSlug: string | null }>(
+          "/api/v1/ce/sso/saml/resolve",
+          {
+            params: organizationSlug ? { orgSlug: organizationSlug } : { domain }
+          }
+        );
+        if (data.enabled && data.orgSlug) {
+          window.location.assign(`/api/v1/ce/sso/saml/login/${encodeURIComponent(data.orgSlug)}`);
+          return;
+        }
+      } catch {
+        // Fallback to default SAML route when CE resolver is unavailable
+      }
       const identifierPath = organizationSlug
         ? encodeURIComponent(organizationSlug)
         : `domain/${encodeURIComponent(domain as string)}`;
       const query = callbackPort ? `?callback_port=${encodeURIComponent(callbackPort)}` : "";
       window.location.assign(`/api/v1/sso/redirect/saml2/organizations/${identifierPath}${query}`);
       return;
+    }
+
+    try {
+      const { data } = await apiRequest.get<{ enabled: boolean; orgSlug: string | null }>(
+        "/api/v1/ce/sso/oauth2/resolve",
+        {
+          params: organizationSlug ? { orgSlug: organizationSlug } : { domain }
+        }
+      );
+      if (data.enabled && data.orgSlug) {
+        window.location.assign(`/api/v1/ce/sso/oauth2/login/${encodeURIComponent(data.orgSlug)}`);
+        return;
+      }
+    } catch {
+      // Fallback to default OIDC route when CE resolver is unavailable
     }
 
     const query = new URLSearchParams({
