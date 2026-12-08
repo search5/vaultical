@@ -20,6 +20,8 @@
 | 4 | **SAML 2.0 SSO** | [04-saml-sso.md](./04-saml-sso.md) | 완료 (단위 테스트 9건 + Podman/Playwright E2E + 스크린샷 7장) | 공통 SSO 파이프라인 위에 SAML 2.0 SP 메타데이터·AuthnRequest·ACS 응답 검증 구현 |
 | 5 | **LDAP SSO** | [05-ldap-sso.md](./05-ldap-sso.md) | 완료 (단위 테스트 14건 + Podman/Playwright E2E + 스크린샷 7장) | 조직별 LDAP 연결·바인드 인증·사용자/그룹 검색 및 그룹 동기화 구현 |
 | 6 | **SCIM 2.0** | [06-scim.md](./06-scim.md) | 완료 (단위 테스트 12건 + Podman/Playwright E2E + 스크린샷 4장) | SCIM 2.0 토큰 관리 및 Users/Groups 자동 프로비저닝 API 구현 |
+| 7 | **PAM (Privileged Access Manager)** | [07-pam.md](./07-pam.md) | 명세 확정 (Draft v1.1, Phase 1-4) | 특권 리소스·계정 볼팅, JIT 승인, 웹+네이티브 DB/SSH/Web/RDP 브로커링, DB/S3 녹화, 자동 탐색·Posture |
+| 8 | **Agent Vault** | [08-agent-vault.md](./08-agent-vault.md) | 명세 확정 (Draft v1.1, Phase 1-4) | AI 에이전트용 자격 증명 무노출 HTTP 브로커 프록시(SSRF 방어), 번들·위임·OAuth, 스킬/훅, LLM 사용량·쿼터 통제 |
 
 ## 공통 기술 기준
 
