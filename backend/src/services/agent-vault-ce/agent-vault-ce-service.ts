@@ -1403,6 +1403,104 @@ export const agentVaultCeServiceFactory = ({
         };
       }
       const rawArgs = (opts.params?.arguments ?? {}) as Record<string, unknown>;
+
+      if (toolName === "agent_vault_list_credentials") {
+        const creds = await agentVaultCeDAL.listCredentials(session.projectId);
+        const safeCreds = creds.map((c) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          authType: c.authType,
+          baseUrl: c.baseUrl,
+          allowedHosts: c.allowedHosts,
+          allowPrivateNetwork: c.allowPrivateNetwork
+        }));
+        return {
+          jsonrpc: "2.0" as const,
+          id: rpcId,
+          result: {
+            content: [{ type: "text", text: JSON.stringify({ credentials: safeCreds }, null, 2) }],
+            isError: false
+          }
+        };
+      }
+
+      if (toolName === "agent_vault_list_skills") {
+        const skills = await agentVaultCeDAL.listSkills(session.projectId);
+        const safeSkills = skills.map((s) => ({
+          id: s.id,
+          name: s.name,
+          method: s.method,
+          pathTemplate: s.pathTemplate,
+          riskLevel: s.riskLevel,
+          credentialId: s.credentialId,
+          inputSchema: s.inputSchema
+        }));
+        return {
+          jsonrpc: "2.0" as const,
+          id: rpcId,
+          result: {
+            content: [{ type: "text", text: JSON.stringify({ skills: safeSkills }, null, 2) }],
+            isError: false
+          }
+        };
+      }
+
+      if (toolName === "agent_vault_list_variables") {
+        const vars = await agentVaultCeDAL.listVariables(session.projectId);
+        const safeVars = vars.map((v) => ({
+          id: v.id,
+          key: v.key,
+          isSecret: v.isSecret,
+          value: v.isSecret ? "[REDACTED]" : v.valuePlaintext
+        }));
+        return {
+          jsonrpc: "2.0" as const,
+          id: rpcId,
+          result: {
+            content: [{ type: "text", text: JSON.stringify({ variables: safeVars }, null, 2) }],
+            isError: false
+          }
+        };
+      }
+
+      if (toolName === "agent_vault_proxy_request") {
+        const credentialSlug =
+          typeof rawArgs.credentialSlug === "string" ? rawArgs.credentialSlug.trim() : "";
+        if (!credentialSlug) {
+          return {
+            jsonrpc: "2.0" as const,
+            id: rpcId,
+            error: { code: -32602, message: "Missing required argument 'credentialSlug'." }
+          };
+        }
+        const method = typeof rawArgs.method === "string" ? rawArgs.method.toUpperCase() : "GET";
+        const reqPath = typeof rawArgs.path === "string" ? rawArgs.path : "/";
+        const targetUrl = typeof rawArgs.targetUrl === "string" ? rawArgs.targetUrl : undefined;
+        let body: string | undefined;
+        if (typeof rawArgs.body === "string") {
+          body = rawArgs.body;
+        } else if (rawArgs.body !== undefined && rawArgs.body !== null) {
+          body = JSON.stringify(rawArgs.body);
+        }
+        const execResult = await executeBrokeredRequest({
+          sessionToken: opts.sessionToken,
+          credentialSlug,
+          method,
+          path: reqPath,
+          targetUrl,
+          body
+        });
+        return {
+          jsonrpc: "2.0" as const,
+          id: rpcId,
+          result: {
+            content: [{ type: "text", text: execResult.body }],
+            isError: execResult.status >= 400
+          }
+        };
+      }
+
       const stringArgs: Record<string, string> = {};
       for (const [k, v] of Object.entries(rawArgs)) {
         stringArgs[k] = typeof v === "string" ? v : JSON.stringify(v);

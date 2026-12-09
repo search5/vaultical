@@ -17,10 +17,12 @@ describe("agent-vault-ce-mcp-s3-fns (Stage 8 MCP & S3 Session Logs TDD)", () => 
         inputSchema: { type: "object", properties: { env: { type: "string" } }, required: ["env"] }
       }
     ]);
-    expect(tools).toHaveLength(1);
-    expect(tools[0].name).toBe("db_password_login");
-    expect(tools[0].description).toContain("POST /skill-login");
-    expect(tools[0].inputSchema.required).toEqual(["env"]);
+    expect(tools).toHaveLength(5);
+    expect(tools.map((t) => t.name)).toContain("agent_vault_list_credentials");
+    expect(tools.map((t) => t.name)).toContain("agent_vault_proxy_request");
+    const customTool = tools.find((t) => t.name === "db_password_login")!;
+    expect(customTool.description).toContain("POST /skill-login");
+    expect(customTool.inputSchema.required).toEqual(["env"]);
   });
 
   it("validates S3 session log storage input and builds deterministic encrypted key path", () => {

@@ -227,7 +227,9 @@
 3. **네트워크 경계 HTTPS Forward Proxy (`CONNECT`) 실제 동작 (`README.md:103`)**:
    - `agent-vault-ce-cli serve --mode forward --ca-cert <pem> --port 18080` 모드에서 HTTP/HTTPS `CONNECT` 터널을 수락하고, 프로젝트 Proxy CA(`ce_av_proxy_cas`)로 대상 호스트별 임시 Leaf 인증서를 동적 서명하여 요청 호스트(`allowedHosts`)에 매칭되는 자격 증명을 자동 주입하는 다중 호스트 Forward Proxy를 제공한다(E2E에서 `HTTPS_PROXY` 기반 실전 검증 포함).
 4. **MCP 서버·도구 브로커 연동 (`specs/08-agent-vault.md:13`)**:
-   - `POST /api/v4/ce/agent-vault/proxy/mcp` (JSON-RPC 2.0 `tools/list`, `tools/call`) 엔드포인트를 제공하여 등록된 `ce_av_skills`를 MCP 도구로 자동 노출하고, 에이전트가 `tools/call` 호출 시 `executeSkillByName` 파이프라인으로 자격 증명 무노출 실행 및 응답 마스킹을 수행한다.
+   - `POST /api/v4/ce/agent-vault/proxy/mcp` (JSON-RPC 2.0 `initialize`, `tools/list`, `tools/call`) 엔드포인트를 제공한다.
+   - 기본 내장 MCP 도구 4종(`agent_vault_list_credentials`, `agent_vault_proxy_request`, `agent_vault_list_skills`, `agent_vault_list_variables`)을 항상 노출하며, 프로젝트에 등록된 커스텀 `ce_av_skills`를 동적 MCP 도구로 함께 노출한다.
+   - 모든 도구 호출은 원문 자격 증명(비밀번호/API 키/토큰)을 절대 반환하지 않으며, `agent_vault_proxy_request` 및 커스텀 스킬 호출은 `executeBrokeredRequest` 파이프라인(SSRF/로컬 네트워크 허용 여부·Access Bundle·Guardrail Hook·Leak Masking·Quota·Audit Log)을 통과한다.
 5. **Pre-Hook `approval` 타입 프로토콜 계약**:
    - Pre-Hook 중 `hookType === "approval"`에 매칭되면 브로커는 업스트림을 호출하지 않고 승인 요청을 생성한 뒤 `202 Accepted` (`{ status: "pending_approval", approvalRequestId, pollUrl }`)를 반환한다. 관리자가 승인 후 에이전트가 `X-Agent-Vault-Approval-Id: <id>` 헤더로 재요청하면 1회성으로 실행을 허용한다.
 6. **전 엔드포인트 RBAC · 에러 코드 · 감사 로그 · S3 폴백 · v4 어댑터 목록**:
