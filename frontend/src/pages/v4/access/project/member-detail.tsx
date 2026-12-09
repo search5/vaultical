@@ -35,7 +35,7 @@ import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
 import { formatDate } from "../roles";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, Muted, RESTRICTED } from "../ui";
+import { AccessRestricted, Muted, RESTRICTED, projectPermission } from "../ui";
 import { ProjectAccessExtras } from "./access-extras";
 import { personName } from "./member-access";
 import { type AssumeTarget, AssumePrivilegesDialog, RemoveMemberDialog } from "./member-dialogs";
@@ -64,7 +64,12 @@ export const ProjectMemberDetail = () => {
     return (
       <Stack gap={24}>
         <PageHeader breadcrumb={breadcrumb} title={`${accessLabel(scope.projectType, "user")}`} />
-        <AccessRestricted requirement="read Member" />
+        <AccessRestricted
+          layout="detail"
+          missing={[
+            projectPermission(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member)
+          ]}
+        />
       </Stack>
     );
 

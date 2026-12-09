@@ -20,7 +20,7 @@ import { OrgIdentitiesTab } from "../../access/org/identities";
 import { OrgMembersTab } from "../../access/org/members";
 import { OrgRolesTab } from "../../access/org/roles";
 import { useOrgPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { LegacyPrivilegeBanner } from "./upgrade-privilege-system";
@@ -29,25 +29,25 @@ const tabs = [
   {
     value: OrgAccessControlTabSections.Member,
     label: "Users",
-    requirement: "read Member",
+    missing: orgPermission(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member),
     Body: OrgMembersTab
   },
   {
     value: OrgAccessControlTabSections.Identities,
     label: "Machine identities",
-    requirement: "read Identity",
+    missing: orgPermission(OrgPermissionIdentityActions.Read, OrgPermissionSubjects.Identity),
     Body: OrgIdentitiesTab
   },
   {
     value: OrgAccessControlTabSections.Groups,
     label: "Groups",
-    requirement: "read Groups",
+    missing: orgPermission(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups),
     Body: OrgGroupsTab
   },
   {
     value: OrgAccessControlTabSections.Roles,
     label: "Roles",
-    requirement: "read Role",
+    missing: orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.Role),
     Body: OrgRolesTab
   }
 ];
@@ -109,7 +109,7 @@ export const AccessManagementPage = () => {
             {active.value === OrgAccessControlTabSections.Roles && <CeOrgRolesSection />}
           </>
         ) : (
-          <AccessRestricted requirement={allowed.length ? active.requirement : undefined} />
+          <AccessRestricted missing={[active.missing]} />
         )}
       </Stack>
     </AccessFrame>

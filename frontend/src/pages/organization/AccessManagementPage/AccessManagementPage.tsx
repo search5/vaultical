@@ -7,6 +7,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { PageTitle } from "@app/components/PageTitle";
 import { OrgPermissionGuardBanner } from "@app/components/permissions/OrgPermissionCan";
 import {
+  AccessRestrictedDialog,
   Button,
   LookingForOrgPageLink,
   Tabs,
@@ -63,7 +64,8 @@ export const AccessManagementPage = () => {
       isHidden: permission.cannot(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member),
       requirement: {
         action: OrgPermissionMemberActions.Read,
-        subject: OrgPermissionSubjects.Member
+        subject: OrgPermissionSubjects.Member,
+        scope: "org" as const
       },
       component: OrgMembersTab
     },
@@ -76,7 +78,8 @@ export const AccessManagementPage = () => {
       ),
       requirement: {
         action: OrgPermissionIdentityActions.Read,
-        subject: OrgPermissionSubjects.Identity
+        subject: OrgPermissionSubjects.Identity,
+        scope: "org" as const
       },
       component: OrgIdentityTab
     },
@@ -86,7 +89,8 @@ export const AccessManagementPage = () => {
       isHidden: permission.cannot(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups),
       requirement: {
         action: OrgPermissionGroupActions.Read,
-        subject: OrgPermissionSubjects.Groups
+        subject: OrgPermissionSubjects.Groups,
+        scope: "org" as const
       },
       component: OrgGroupsTab
     },
@@ -96,7 +100,8 @@ export const AccessManagementPage = () => {
       isHidden: permission.cannot(OrgPermissionActions.Read, OrgPermissionSubjects.Role),
       requirement: {
         action: OrgPermissionActions.Read,
-        subject: OrgPermissionSubjects.Role
+        subject: OrgPermissionSubjects.Role,
+        scope: "org" as const
       },
       component: OrgRoleTabSection
     }
@@ -146,7 +151,7 @@ export const AccessManagementPage = () => {
           onOpenChange={setIsUpgradePrivilegeSystemModalOpen}
         />
         {visibleTabSections.length === 0 ? (
-          <OrgPermissionGuardBanner accessRestrictedMode="dialog" />
+          <AccessRestrictedDialog missing={[(selectedTabSection ?? tabSections[0]).requirement]} />
         ) : (
           <Tabs value={activeTab} onValueChange={updateSelectedTab}>
             <TabsList
