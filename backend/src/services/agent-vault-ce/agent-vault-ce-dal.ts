@@ -604,6 +604,22 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
     }
   };
 
+  const listProjectAgentVaultVariables = async (
+    projectId: string
+  ): Promise<Array<{ id: string; projectId: string; key: string; type: string }>> => {
+    try {
+      const hasTable = await db.schema.hasTable("agent_vault_variables");
+      if (!hasTable) return [];
+      return await db
+        .replicaNode()("agent_vault_variables")
+        .where({ projectId })
+        .select("id", "projectId", "key", "type")
+        .orderBy("key", "asc");
+    } catch {
+      return [];
+    }
+  };
+
   const upsertVariable = async (data: {
     projectId: string;
     key: string;
@@ -1139,6 +1155,7 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
     findOAuthUserToken,
     listExpiringOAuthTokens,
     listVariables,
+    listProjectAgentVaultVariables,
     upsertVariable,
     deleteVariable,
     findLatestProxyCa,

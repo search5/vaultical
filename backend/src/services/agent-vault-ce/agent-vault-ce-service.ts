@@ -1447,13 +1447,26 @@ export const agentVaultCeServiceFactory = ({
       }
 
       if (toolName === "agent_vault_list_variables") {
-        const vars = await agentVaultCeDAL.listVariables(session.projectId);
-        const safeVars = vars.map((v) => ({
-          id: v.id,
-          key: v.key,
-          isSecret: v.isSecret,
-          value: v.isSecret ? "[REDACTED]" : v.valuePlaintext
-        }));
+        const [ceVars, nativeVars] = await Promise.all([
+          agentVaultCeDAL.listVariables(session.projectId),
+          agentVaultCeDAL.listProjectAgentVaultVariables(session.projectId)
+        ]);
+        const safeVars = [
+          ...ceVars.map((v) => ({
+            id: v.id,
+            key: v.key,
+            source: "ce",
+            description: v.description ?? null,
+            value: v.value
+          })),
+          ...nativeVars.map((v) => ({
+            id: v.id,
+            key: v.key,
+            source: "agent-vault",
+            type: v.type,
+            value: "[REDACTED]"
+          }))
+        ];
         return {
           jsonrpc: "2.0" as const,
           id: rpcId,
