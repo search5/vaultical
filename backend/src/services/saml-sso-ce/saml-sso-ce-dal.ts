@@ -25,6 +25,9 @@ export type TCeSamlConfigRow = {
   manageGroupMemberships: boolean;
   allowIdpInitiated: boolean;
   wantAssertionsSigned: boolean;
+  enforceSso?: boolean;
+  autoProvisionUsers?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -46,6 +49,9 @@ export type TCeSamlConfigUpsertData = {
   manageGroupMemberships: boolean;
   allowIdpInitiated: boolean;
   wantAssertionsSigned: boolean;
+  enforceSso?: boolean;
+  autoProvisionUsers?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
 };
 
 export type TSamlSsoCeDALFactory = ReturnType<typeof samlSsoCeDALFactory>;

@@ -29,6 +29,9 @@ const OAuth2ConfigResponseSchema = z.object({
   allowedEmailDomains: z.string().nullable(),
   manageGroupMemberships: z.boolean(),
   usePkce: z.boolean(),
+  enforceSso: z.boolean().optional(),
+  autoProvisionUsers: z.boolean().optional(),
+  pruneRemovedGroupMemberships: z.boolean().optional(),
   createdAt: z.date(),
   updatedAt: z.date()
 });
@@ -52,7 +55,10 @@ const UpsertOAuth2ConfigBodySchema = z.object({
   groupsClaim: z.string().trim().min(1).max(64).default("groups"),
   allowedEmailDomains: z.string().trim().max(1024).nullable().optional(),
   manageGroupMemberships: z.boolean().default(false),
-  usePkce: z.boolean().default(true)
+  usePkce: z.boolean().default(true),
+  enforceSso: z.boolean().optional().default(false),
+  autoProvisionUsers: z.boolean().optional().default(true),
+  pruneRemovedGroupMemberships: z.boolean().optional().default(true)
 });
 
 const resolveRequestOrigin = (req: { headers: Record<string, string | string[] | undefined>; protocol: string }) => {

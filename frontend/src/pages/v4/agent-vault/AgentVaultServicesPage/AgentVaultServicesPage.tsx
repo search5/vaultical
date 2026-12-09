@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { FilterBar, type FilterBarField } from "@infisical/cipher/patterns/filter-bar";
+
+import { CeAgentVaultPanel } from "./ce-agent-vault-panel";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
@@ -249,6 +251,7 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
         service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
         onOpenChange={(open) => !open && setSettingUp(undefined)}
       />
+      <CeAgentVaultPanel projectId={projectId} />
     </TooltipProvider>
   );
 };

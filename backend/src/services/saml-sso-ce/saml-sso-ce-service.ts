@@ -13,6 +13,7 @@ import { AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { TSsoCeSessionServiceFactory } from "@app/services/sso-ce/sso-ce-session-service";
 
+import { normalizeEnforceSsoFlag } from "../sso-ce/sso-ce-policy-fns";
 import { TCeSamlConfigRow, TSamlSsoCeDALFactory } from "./saml-sso-ce-dal";
 import {
   extractSamlProfileClaims,
@@ -58,6 +59,9 @@ const formatPublicConfig = (row: TCeSamlConfigRow) => ({
   manageGroupMemberships: row.manageGroupMemberships,
   allowIdpInitiated: row.allowIdpInitiated,
   wantAssertionsSigned: row.wantAssertionsSigned,
+  enforceSso: Boolean(row.enforceSso),
+  autoProvisionUsers: row.autoProvisionUsers ?? true,
+  pruneRemovedGroupMemberships: row.pruneRemovedGroupMemberships ?? true,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt
 });
@@ -152,7 +156,10 @@ export const samlSsoCeServiceFactory = ({
     allowedEmailDomains,
     manageGroupMemberships,
     allowIdpInitiated,
-    wantAssertionsSigned
+    wantAssertionsSigned,
+    enforceSso = false,
+    autoProvisionUsers = true,
+    pruneRemovedGroupMemberships = true
   }: {
     actor: TActorContext;
     isActive: boolean;
@@ -169,6 +176,9 @@ export const samlSsoCeServiceFactory = ({
     manageGroupMemberships: boolean;
     allowIdpInitiated: boolean;
     wantAssertionsSigned: boolean;
+    enforceSso?: boolean;
+    autoProvisionUsers?: boolean;
+    pruneRemovedGroupMemberships?: boolean;
   }) => {
     await assertOrgSsoPerm(actor, OrgPermissionActions.Edit);
     validateSamlConfigInput({ entryPoint, issuer, allowedEmailDomains }, allowInsecureUrls);
@@ -209,7 +219,15 @@ export const samlSsoCeServiceFactory = ({
       allowedEmailDomains: allowedEmailDomains?.trim() || null,
       manageGroupMemberships,
       allowIdpInitiated,
-      wantAssertionsSigned
+      wantAssertionsSigned,
+      enforceSso: normalizeEnforceSsoFlag({
+        enforceSso,
+        isActive,
+        isConfigComplete: Boolean(entryPoint.trim() && issuer.trim()),
+        providerLabel: "SAML 2.0"
+      }),
+      autoProvisionUsers,
+      pruneRemovedGroupMemberships
     });
 
     return formatPublicConfig(saved);

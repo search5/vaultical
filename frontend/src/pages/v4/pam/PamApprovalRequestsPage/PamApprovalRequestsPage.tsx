@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 import { Badge } from "@infisical/cipher/ui/badge";
+
+import { CePamWorkspace } from "@app/pages/pam/components/CePamWorkspace";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
@@ -233,6 +235,7 @@ export const PamApprovalRequestsPage = () => {
           if (!open) closeSheet();
         }}
       />
+      <CePamWorkspace />
     </TooltipProvider>
   );
 };

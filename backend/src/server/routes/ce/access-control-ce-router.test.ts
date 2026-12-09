@@ -87,8 +87,8 @@ describe("accessControlCeRouter", () => {
     const { routes: v1Routes } = await captureRoutes(registerAccessControlCeV1Router);
     const { routes: v4Routes } = await captureRoutes(registerAccessControlCeV4Router);
 
-    expect(v1Routes).toHaveLength(26);
-    expect(v4Routes).toHaveLength(26);
+    expect(v1Routes).toHaveLength(39);
+    expect(v4Routes).toHaveLength(39);
     expect(v1Routes.map((r) => `${r.method} ${r.url}`)).toEqual(v4Routes.map((r) => `${r.method} ${r.url}`));
   });
 

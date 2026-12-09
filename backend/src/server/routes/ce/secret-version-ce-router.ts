@@ -32,7 +32,9 @@ const DiffQuerySchema = z.object({
 
 const RetentionPolicyBodySchema = z.object({
   maxVersions: z.number().int().min(1).max(1000).nullable(),
-  retentionDays: z.number().int().min(1).max(3650).nullable()
+  retentionDays: z.number().int().min(1).max(3650).nullable(),
+  maxPitrCommits: z.number().int().min(1).max(1000).nullable().optional(),
+  pitrRetentionDays: z.number().int().min(1).max(3650).nullable().optional()
 });
 
 const SecretVersionItemSchema = secretRawSchema.omit({ secretValue: true }).extend({
@@ -95,6 +97,8 @@ const RetentionPolicyResponseSchema = z.object({
     projectId: z.string(),
     maxVersions: z.number().int().nullable(),
     retentionDays: z.number().int().nullable(),
+    maxPitrCommits: z.number().int().nullable().optional(),
+    pitrRetentionDays: z.number().int().nullable().optional(),
     updatedAt: z.date().nullable()
   })
 });
@@ -314,7 +318,9 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         actor: req.actor,
         projectId: req.params.projectId,
         maxVersions: req.body.maxVersions,
-        retentionDays: req.body.retentionDays
+        retentionDays: req.body.retentionDays,
+        maxPitrCommits: req.body.maxPitrCommits ?? null,
+        pitrRetentionDays: req.body.pitrRetentionDays ?? null
       });
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -328,6 +334,91 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         }
       });
       return { retentionPolicy };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/pitr/commits",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "ceListPitrCommitsV1",
+      params: ProjectIdParamSchema,
+      querystring: z.object({
+        envSlug: z.string().trim().min(1),
+        secretPath: z.string().default("/"),
+        limit: z.coerce.number().int().min(1).max(100).default(25),
+        offset: z.coerce.number().int().min(0).default(0)
+      })
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.secretVersionCe.listPitrCommits({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        envSlug: req.query.envSlug,
+        secretPath: req.query.secretPath,
+        limit: req.query.limit,
+        offset: req.query.offset
+      })
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/pitr/commits/:commitId",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "ceGetPitrCommitDetailV1",
+      params: ProjectIdParamSchema.extend({ commitId: z.string().uuid() })
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.secretVersionCe.getPitrCommitDetail({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        commitId: req.params.commitId
+      })
+  });
+
+  server.route({
+    method: "POST",
+    url: "/projects/:projectId/pitr/commits/:commitId/rollback",
+    config: { rateLimit: writeLimit },
+    schema: {
+      operationId: "ceRollbackPitrCommitV1",
+      params: ProjectIdParamSchema.extend({ commitId: z.string().uuid() }),
+      body: z
+        .object({
+          mode: z.enum(["to_commit", "revert_commit"]).default("to_commit"),
+          scope: z.enum(["folder", "environment_recursive"]).default("folder"),
+          skipRedacted: z.boolean().default(false),
+          message: z.string().max(256).optional()
+        })
+        .optional()
+    },
+    onRequest: auth,
+    handler: async (req) => {
+      const result = await server.services.secretVersionCe.rollbackPitrCommit({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        commitId: req.params.commitId,
+        mode: req.body?.mode ?? "to_commit",
+        scope: req.body?.scope ?? "folder",
+        skipRedacted: req.body?.skipRedacted ?? false,
+        message: req.body?.message
+      });
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        projectId: req.params.projectId,
+        event: {
+          type: EventType.UPDATE_PROJECT,
+          metadata: {
+            description: `ce-pitr-rollback:${req.params.commitId}:${result.envSlug}:${result.secretPath}:${result.restoredCount}`
+          }
+        }
+      });
+      return result;
     }
   });
 };
@@ -545,7 +636,9 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         actor: req.actor,
         projectId: req.params.projectId,
         maxVersions: req.body.maxVersions,
-        retentionDays: req.body.retentionDays
+        retentionDays: req.body.retentionDays,
+        maxPitrCommits: req.body.maxPitrCommits ?? null,
+        pitrRetentionDays: req.body.pitrRetentionDays ?? null
       });
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -560,5 +653,80 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
       });
       return { retentionPolicy };
     }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/pitr/commits",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "ceListPitrCommitsV4",
+      params: ProjectIdParamSchema,
+      querystring: z.object({
+        envSlug: z.string().trim().min(1),
+        secretPath: z.string().default("/"),
+        limit: z.coerce.number().int().min(1).max(100).default(25),
+        offset: z.coerce.number().int().min(0).default(0)
+      })
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.secretVersionCe.listPitrCommits({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        envSlug: req.query.envSlug,
+        secretPath: req.query.secretPath,
+        limit: req.query.limit,
+        offset: req.query.offset
+      })
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/pitr/commits/:commitId",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "ceGetPitrCommitDetailV4",
+      params: ProjectIdParamSchema.extend({ commitId: z.string().uuid() })
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.secretVersionCe.getPitrCommitDetail({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        commitId: req.params.commitId
+      })
+  });
+
+  server.route({
+    method: "POST",
+    url: "/projects/:projectId/pitr/commits/:commitId/rollback",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide: false,
+      operationId: "ceRollbackPitrCommitV4",
+      params: ProjectIdParamSchema.extend({ commitId: z.string().uuid() }),
+      body: z
+        .object({
+          mode: z.enum(["to_commit", "revert_commit"]).default("to_commit"),
+          scope: z.enum(["folder", "environment_recursive"]).default("folder"),
+          skipRedacted: z.boolean().default(false),
+          message: z.string().max(256).optional()
+        })
+        .optional()
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.secretVersionCe.rollbackPitrCommit({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        commitId: req.params.commitId,
+        mode: req.body?.mode ?? "to_commit",
+        scope: req.body?.scope ?? "folder",
+        skipRedacted: req.body?.skipRedacted ?? false,
+        message: req.body?.message
+      })
   });
 };

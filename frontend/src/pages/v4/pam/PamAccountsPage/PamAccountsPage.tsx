@@ -34,6 +34,7 @@ import {
   FolderMenu,
   useAccountOverlays
 } from "./account-rows";
+import { CePamWorkspace } from "./ce-pam-workspace";
 import { needsAccessRequest } from "./launch-command";
 
 const route = v4Path("/organizations/$orgId/pam/accounts/");
@@ -317,6 +318,7 @@ export const PamAccountsPage = () => {
           }}
           empty={empty}
         />
+        <CePamWorkspace />
       </Stack>
       {overlays.overlays}
     </TooltipProvider>

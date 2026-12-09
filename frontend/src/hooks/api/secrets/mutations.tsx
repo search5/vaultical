@@ -750,10 +750,16 @@ export const useUpsertSecretVersionRetentionPolicy = () => {
     object,
     TUpsertSecretVersionRetentionPolicyDTO
   >({
-    mutationFn: async ({ projectId, maxVersions, retentionDays }) => {
+    mutationFn: async ({
+      projectId,
+      maxVersions,
+      retentionDays,
+      maxPitrCommits,
+      pitrRetentionDays
+    }) => {
       const { data } = await apiRequest.put<{ retentionPolicy: TSecretVersionRetentionPolicy }>(
         `/api/v1/ce/projects/${projectId}/secret-version-retention`,
-        { maxVersions, retentionDays }
+        { maxVersions, retentionDays, maxPitrCommits, pitrRetentionDays }
       );
       return data.retentionPolicy;
     },

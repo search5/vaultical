@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@infisical/cipher/ui/button";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
@@ -18,6 +19,7 @@ import { useAuthPreview } from "../preview";
 const workEmailSchema = z.string().trim().email();
 
 export const SsoLoginPage = ({ type }: { type: "SAML" | "OIDC" }) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const preview = useAuthPreview();
   const { lastLogin, saveLastLogin } = useLastLogin();
@@ -95,15 +97,15 @@ export const SsoLoginPage = ({ type }: { type: "SAML" | "OIDC" }) => {
   return (
     <AuthPage
       variant="focused"
-      pageTitle={`${type} Login`}
-      title={`Log in with ${type}`}
+      pageTitle={t("ce.auth.ssoPageTitle", { type, defaultValue: `${type} Login` })}
+      title={t("ce.auth.ssoHeading", { type, defaultValue: `Log in with ${type}` })}
       titleAction={
         <Button
           type="button"
           variant="link"
           onClick={() => navigate({ to: isAdminLogin ? v4Path("/login/admin") : v4Path("/login") })}
         >
-          Back
+          {t("ce.auth.backToLogin", { defaultValue: "Back" })}
         </Button>
       }
     >
@@ -115,13 +117,15 @@ export const SsoLoginPage = ({ type }: { type: "SAML" | "OIDC" }) => {
       >
         <Stack gap={16}>
           {!organizationSlug && (
-            <Field label="Work email">
+            <Field label={t("ce.auth.workEmailLabel", { defaultValue: "Work email" })}>
               <Input
                 type="email"
                 size="lg"
                 value={workEmail}
                 onChange={(event) => setWorkEmail(event.target.value)}
-                placeholder="you@company.com"
+                placeholder={t("ce.auth.workEmailPlaceholder", {
+                  defaultValue: "you@company.com"
+                })}
                 autoComplete="email"
               />
             </Field>
@@ -131,10 +135,16 @@ export const SsoLoginPage = ({ type }: { type: "SAML" | "OIDC" }) => {
             variant="accent"
             size="lg"
             className="w-full"
-            disabledReason={canSubmit ? undefined : "Enter a valid work email first"}
+            disabledReason={
+              canSubmit
+                ? undefined
+                : t("ce.auth.invalidWorkEmail", {
+                    defaultValue: "Enter a valid work email first"
+                  })
+            }
           >
             <ProviderMark provider={type.toLowerCase()} />
-            Continue with {type}
+            {t("ce.auth.continueWithProvider", { type, defaultValue: `Continue with ${type}` })}
           </Button>
         </Stack>
       </form>

@@ -15,6 +15,7 @@ import {
 import { TSsoCeSessionServiceFactory } from "@app/services/sso-ce/sso-ce-session-service";
 
 import { createLdapJsClientAdapter } from "./ldap-sso-ce-client";
+import { normalizeEnforceSsoFlag } from "../sso-ce/sso-ce-policy-fns";
 import { TLdapSsoCeDALFactory } from "./ldap-sso-ce-dal";
 import {
   buildGroupSearchFilter,
@@ -65,6 +66,12 @@ const formatPublicConfig = (row: TCeLdapConfigRow): TCeLdapConfigPublic => ({
   allowedEmailDomains: row.allowedEmailDomains,
   autoProvisionUsers: row.autoProvisionUsers,
   manageGroupMemberships: row.manageGroupMemberships,
+  useStartTls: Boolean(row.useStartTls),
+  enforceSso: Boolean(row.enforceSso),
+  resolveNestedGroups: Boolean(row.resolveNestedGroups),
+  pruneRemovedGroupMemberships: row.pruneRemovedGroupMemberships ?? true,
+  periodicSyncEnabled: Boolean(row.periodicSyncEnabled),
+  syncIntervalMinutes: row.syncIntervalMinutes ?? 60,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt
 });
@@ -129,6 +136,17 @@ export const ldapSsoCeServiceFactory = ({
 
     const saved = await ldapSsoCeDAL.upsertByOrgId(actor.org.id, {
       ...validated,
+      useStartTls: Boolean(input.useStartTls),
+      enforceSso: normalizeEnforceSsoFlag({
+        enforceSso: Boolean(input.enforceSso),
+        isActive: validated.isActive,
+        isConfigComplete: Boolean(validated.url && validated.bindDN && validated.searchBase),
+        providerLabel: "LDAP"
+      }),
+      resolveNestedGroups: Boolean(input.resolveNestedGroups),
+      pruneRemovedGroupMemberships: input.pruneRemovedGroupMemberships ?? true,
+      periodicSyncEnabled: Boolean(input.periodicSyncEnabled),
+      syncIntervalMinutes: Math.max(5, Math.min(1440, input.syncIntervalMinutes ?? 60)),
       encryptedBindPass
     });
     return formatPublicConfig(saved);

@@ -63,6 +63,7 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { CeAvV4VariablesPanel } from "../ce-agent-vault-v4-panels";
 import { useOAuthAuthorize } from "../resources/oauth";
 import { OAuthVariableSheet } from "../resources/oauth-variable-sheet";
 import { OAuthStatusBadge } from "../resources/service-oauth";
@@ -671,6 +672,7 @@ export const AgentVaultVariablesPage = () => {
         {!isPending && (
           <Variables key={`${projectId}:${scope}`} projectId={projectId} scope={scope} />
         )}
+        <CeAvV4VariablesPanel projectId={projectId} />
       </Stack>
     </TooltipProvider>
   );

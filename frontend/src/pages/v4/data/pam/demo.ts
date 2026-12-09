@@ -1310,5 +1310,127 @@ export const pamDemo: PamAdapter = {
       );
       return {};
     }
+  }),
+  useCeFolders: () => ({ data: [], isPending: false, error: null }),
+  useCreateCeFolder: () => ({
+    isPending: false,
+    mutateAsync: async (p) => ({
+      id: crypto.randomUUID(),
+      orgId: V4_DEMO_ORG_ID,
+      parentId: null,
+      name: p.name,
+      description: p.description ?? null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useCeResources: () =>
+    ({
+      data: { resources: [], activeRecordingBackend: "db" as const },
+      isPending: false,
+      error: null
+    }) as never,
+  useCreateCeResource: () => ({
+    isPending: false,
+    mutateAsync: async (p) => ({
+      id: crypto.randomUUID(),
+      orgId: V4_DEMO_ORG_ID,
+      folderId: null,
+      name: p.name,
+      resourceType: p.resourceType,
+      host: p.host,
+      port: p.port ?? 5432,
+      connectionConfig: p.connectionConfig ?? {},
+      healthStatus: "unknown" as const,
+      healthMessage: null,
+      lastCheckedAt: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useDeleteCeResource: () => ({ isPending: false, mutateAsync: async () => ({ deleted: true }) }),
+  useHeartbeatCeResource: () => ({
+    isPending: false,
+    mutateAsync: async () => ({ healthy: true, latencyMs: 10, message: "OK" })
+  }),
+  useCeAccounts: () => ({ data: [], isPending: false, error: null }),
+  useCreateCeAccount: () => ({
+    isPending: false,
+    mutateAsync: async (p) => ({
+      id: crypto.randomUUID(),
+      orgId: V4_DEMO_ORG_ID,
+      resourceId: p.resourceId,
+      name: p.name,
+      username: p.username,
+      authType: p.authType ?? "password",
+      hasCredentials: true,
+      rotationEnabled: Boolean(p.rotationEnabled),
+      rotationIntervalDays: p.rotationIntervalDays ?? null,
+      lastRotatedAt: null,
+      nextRotationAt: null,
+      requireApproval: Boolean(p.requireApproval),
+      maxSessionTtlMinutes: p.maxSessionTtlMinutes ?? 60,
+      policyConfig: {},
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+  }),
+  useRotateCeAccount: () => ({
+    isPending: false,
+    mutateAsync: async () => ({ account: {} as never, rotatedAt: new Date().toISOString() })
+  }),
+  useCeAccessRequests: () => ({ data: [], isPending: false, error: null }),
+  useCreateCeAccessRequest: () => ({
+    isPending: false,
+    mutateAsync: async (p) => ({
+      id: crypto.randomUUID(),
+      orgId: V4_DEMO_ORG_ID,
+      accountId: p.accountId,
+      requesterUserId: "demo-user",
+      status: p.isBreakGlass ? ("approved" as const) : ("pending" as const),
+      justification: p.justification,
+      ttlMinutes: p.ttlMinutes ?? 60,
+      isBreakGlass: Boolean(p.isBreakGlass),
+      approverUserId: null,
+      reviewComment: null,
+      reviewedAt: null,
+      expiresAt: null,
+      createdAt: new Date().toISOString()
+    })
+  }),
+  useReviewCeAccessRequest: () => ({
+    isPending: false,
+    mutateAsync: async () => ({}) as never
+  }),
+  useCeSessions: () => ({ data: [], isPending: false, error: null }),
+  useIssueCeSessionTicket: () => ({
+    isPending: false,
+    mutateAsync: async () =>
+      ({
+        session: { id: crypto.randomUUID() },
+        ticket: "pam_tkt_demo",
+        nativeTcp: null,
+        webProxyPath: null,
+        wsPath: null
+      }) as never
+  }),
+  useTerminateCeSession: () => ({ isPending: false, mutateAsync: async () => ({}) as never }),
+  useExecuteCeSql: () => ({
+    isPending: false,
+    mutateAsync: async () => ({ columns: [], rows: [], rowCount: 0, durationMs: 1 })
+  }),
+  useSaveCeRecording: () => ({ isPending: false, mutateAsync: async () => ({}) as never }),
+  useCeDiscovery: () => ({ data: { sources: [], assets: [] }, isPending: false, error: null }),
+  useCreateCeDiscoverySource: () => ({ isPending: false, mutateAsync: async () => ({}) as never }),
+  useScanCeDiscoverySource: () => ({
+    isPending: false,
+    mutateAsync: async () => ({ scannedCount: 0, discovered: [] })
+  }),
+  useImportCeDiscoveredAsset: () => ({ isPending: false, mutateAsync: async () => ({}) as never }),
+  useCePosturePolicies: () => ({ data: [], isPending: false, error: null }),
+  useCreateCePosturePolicy: () => ({ isPending: false, mutateAsync: async () => ({}) as never }),
+  useDeleteCePosturePolicy: () => ({
+    isPending: false,
+    mutateAsync: async () => ({ deleted: true })
   })
 };

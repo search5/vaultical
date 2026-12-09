@@ -80,7 +80,10 @@ describe("registerSecretVersionCeV1Router", () => {
       "POST /secret-versions/:secretId/rollback",
       "DELETE /secret-versions/:versionId/redact-value",
       "GET /projects/:projectId/secret-version-retention",
-      "PUT /projects/:projectId/secret-version-retention"
+      "PUT /projects/:projectId/secret-version-retention",
+      "GET /projects/:projectId/pitr/commits",
+      "GET /projects/:projectId/pitr/commits/:commitId",
+      "POST /projects/:projectId/pitr/commits/:commitId/rollback"
     ]);
   });
 
@@ -151,7 +154,10 @@ describe("registerSecretVersionCeV4Router", () => {
       "POST /secrets/:secretId/versions/:version/rollback",
       "DELETE /secrets/versions/:versionId/redact-value",
       "GET /projects/:projectId/secret-version-retention",
-      "PUT /projects/:projectId/secret-version-retention"
+      "PUT /projects/:projectId/secret-version-retention",
+      "GET /projects/:projectId/pitr/commits",
+      "GET /projects/:projectId/pitr/commits/:commitId",
+      "POST /projects/:projectId/pitr/commits/:commitId/rollback"
     ]);
   });
 

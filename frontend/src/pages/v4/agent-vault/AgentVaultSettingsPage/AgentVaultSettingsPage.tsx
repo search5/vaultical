@@ -1,3 +1,4 @@
+import { Stack } from "@infisical/cipher/ui/layout";
 import { useSearch } from "@tanstack/react-router";
 
 import {
@@ -12,8 +13,17 @@ import { ProjectAuditLogSettings } from "../../project/AuditLogsPage/settings";
 import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
 import { ProjectSettingsLayout } from "../../project/SettingsPage/layout";
 import { SessionLogsTab } from "./session-logs/session-logs";
+import { CeAvV4SettingsPanel } from "../ce-agent-vault-v4-panels";
 
-const AgentVaultGeneral = () => <ProjectGeneralSettings dangerNeedsDeletePermission />;
+const AgentVaultGeneral = () => {
+  const { projectId } = useProjectScope();
+  return (
+    <Stack gap={24}>
+      <ProjectGeneralSettings dangerNeedsDeletePermission />
+      <CeAvV4SettingsPanel projectId={projectId} />
+    </Stack>
+  );
+};
 
 export const AgentVaultSettingsPage = () => {
   const { selectedTab } = useSearch({

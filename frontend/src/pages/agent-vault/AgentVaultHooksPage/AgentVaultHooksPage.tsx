@@ -2,6 +2,8 @@ import { WebhookIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { AccessRestrictedDialog, PageHeader } from "@app/components/v3";
+
+import { CeAvHooksSection } from "../components/CeAgentVaultSections";
 import {
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionSub,
@@ -41,6 +43,7 @@ export const AgentVaultHooksPage = () => {
           ]}
         />
       )}
+      <CeAvHooksSection />
     </div>
   );
 };

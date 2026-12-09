@@ -147,3 +147,54 @@
   2. 새 브라우저 컨텍스트에서 로그인 화면 → 조직 슬러그로 CE OIDC SSO 로그인 → Mock IdP 리다이렉트 → 콜백 → JIT 신규 사용자 자동 생성 + 대시보드 로그인 성공 확인 (스크린샷)
   3. 순수 OAuth 2.0 모드(`protocolMode: "oauth2"`)로 전환 → UserInfo 기반 로그인 성공 확인
   4. 허용되지 않은 이메일 도메인 로그인 시 거부 확인
+
+
+---
+
+## 7. 프론트엔드 정밀 감사 Full-Feature 보완 명세 (v1.2)
+
+> 2026-12-09 v3/v4 프론트엔드 전수 감사 결과를 반영한 보완 명세입니다.
+
+### 7.1 SSO 로그인 페이지 v3/v4 `ko` i18n 전면 적용
+- **대상 파일**:
+  - v3: `frontend/src/pages/auth/LoginSsoPage/LoginSsoPage.tsx`
+  - v4: `frontend/src/pages/v4/auth/SsoLoginPage/SsoLoginPage.tsx` (`useTranslation()` 신규 도입)
+  - 번역 리소스: `frontend/public/locales/{en,ko}/translations.json` (`ce.auth.*`)
+- **추가 번역 키 계약**:
+  - `ce.auth.ssoPageTitle` (`"{{type}} Login"` / `"{{type}} 로그인"`)
+  - `ce.auth.ssoHeading` (`"Log in with {{type}}"` / `"{{type}}로 로그인"`)
+  - `ce.auth.workEmailLabel` (`"Work Email"` / `"업무용 이메일"`)
+  - `ce.auth.workEmailPlaceholder` (`"you@company.com"` / `"you@company.com"`)
+  - `ce.auth.continueWithProvider` (`"Continue with {{type}}"` / `"{{type}}로 계속하기"`)
+  - `ce.auth.backToLogin` (`"Back"` / `"뒤로"`)
+  - `ce.auth.invalidWorkEmail` (`"Enter a valid work email first"` / `"올바른 업무용 이메일을 먼저 입력해 주세요."`)
+- **검증 기준**: `ko` 로케일에서 v3/v4 OIDC 로그인 화면 진입 시 모든 제목·라벨·버튼·유효성 툴팁이 한국어로 표시됨을 Playwright로 확인한다.
+
+
+### 7.2 교차 감사 추가 정책·에러 코드·v4 어댑터·i18n 계약 (v1.3)
+1. **조직 Enforce SSO · Break-Glass · Auto-Provision · 그룹 Full Sync**:
+   - `ce_oauth2_sso_configs`에 `enforceSso` (boolean 기본 `false`), `autoProvisionUsers` (boolean 기본 `true`), `pruneRemovedGroupMemberships` (boolean 기본 `true`) 컬럼을 추가한다.
+   - `enforceSso: true`인 조직 소속 사용자는 이메일/비밀번호 로그인 시 `403`으로 차단하고 OIDC SSO 로그인으로 안내하되, 조직 관리자(`admin`) 전용 **Break-Glass 로그인 경로(`/login/admin`)**로 우회 복구를 허용한다.
+   - `manageGroupMemberships: true` + `pruneRemovedGroupMemberships: true` 시 IdP 클레임에서 제거된 그룹 멤버십도 CE 그룹에서 자동 회수(Full Sync)한다.
+2. **API 에러 코드 및 `v4/data/sso` 어댑터 계약**:
+   - `POST /config/test-discovery`: SSRF 차단 URL 또는 원격 연결 실패/타임아웃(5초) 시 사용자 친화적 메시지와 함께 `400 BadRequestError` 반환.
+   - `frontend/src/pages/v4/data/sso/{contract,live,demo}.ts`: `useCeOAuth2Config`, `useUpsertCeOAuth2Config`, `useDeleteCeOAuth2Config`, `useTestCeOAuth2Discovery` 및 데모 픽스처 명시.
+3. **설정 화면 `ko` i18n 및 v4 E2E 기준**:
+   - v3 `CeOAuth2SsoSection.tsx` 및 v4 `ce-oauth2-section.tsx`의 모든 필드(`enforceSso`, `autoProvisionUsers`, `pruneRemovedGroupMemberships` 포함)에 `ce.oauth2Sso.*` `en`/`ko` 키를 적용하고, v4 SSO 설정 화면 스크린샷을 E2E 검증에 포함한다.
+
+
+### 7.3 백그라운드 스케줄러 명세
+- **`ce-sso-oidc-jwks-refresh`** (Cron: 매 1시간 `0 * * * *`, 분산 락 적용):
+  - 활성화된 OIDC 조직 설정(`isActive: true`, `protocolMode: "oidc"`)의 Discovery 문서 및 JWKS 키셋을 백그라운드에서 사전 갱신하여 IdP 키 로테이션 시 로그인 지연이나 일시적 검증 실패를 방지한다.
+  - 원격 IdP 장애 시 기존 캐시된 마지막 정상 JWKS를 유지하고 `logger.warn`을 기록한다.
+- **`ce-sso-state-cleanup`**: OAuth `state`/PKCE verifier는 Redis TTL(600초)로 자동 만료되며, DB 폴백 저장 시 만료 레코드를 매 15분 정리한다.
+
+
+### 7.4 설정 저장·변경·삭제 후 런타임 반응 계약 (Post-Save Runtime Semantics)
+- **설정 저장(`PUT`) 직후**:
+  - 해당 조직의 Discovery/JWKS 캐시(`ce:sso:oidc:jwks:<orgId>`)를 **즉시 무효화**하여 다음 로그인 요청에서 새 `discoveryUrl`/`jwksUri`를 즉시 반영한다.
+  - `clientSecret` 필드가 빈 문자열이거나 생략된 `PUT` 요청은 기존 KMS 암호화 `clientSecret`을 **보존**(덮어쓰기 방지)하고, 새 값이 전달된 경우에만 재암호화 교체한다.
+  - `allowedEmailDomains` 변경 시 이미 로그인된 기존 세션은 유지하되 다음 로그인 시도부터 새 도메인 목록을 즉시 적용한다.
+- **조직 잠김(Lockout) 방지 안전장치**:
+  - `enforceSso: true` 저장은 `isActive === true`이고 필수 설정(`clientId`, `clientSecret`, `discoveryUrl` 또는 `authorizationUrl`+`tokenUrl`)이 모두 유효한 경우에만 허용하며, 미완성 상태에서 시도 시 `400 BadRequestError`로 거부한다.
+  - `isActive: false`로 비활성화하거나 설정을 삭제(`DELETE`)하면 `enforceSso`를 **자동으로 `false`로 안전 해제**하고, 로그인 리졸버(`/resolve`)가 즉시 비활성 상태를 반환한다.

@@ -27,6 +27,12 @@ const LdapConfigResponseSchema = z.object({
   allowedEmailDomains: z.array(z.string()),
   autoProvisionUsers: z.boolean(),
   manageGroupMemberships: z.boolean(),
+  useStartTls: z.boolean().optional(),
+  enforceSso: z.boolean().optional(),
+  resolveNestedGroups: z.boolean().optional(),
+  pruneRemovedGroupMemberships: z.boolean().optional(),
+  periodicSyncEnabled: z.boolean().optional(),
+  syncIntervalMinutes: z.number().optional(),
   createdAt: z.date(),
   updatedAt: z.date()
 });
@@ -54,7 +60,13 @@ const UpsertLdapConfigBodySchema = z.object({
   tlsRejectUnauthorized: z.boolean().default(true),
   allowedEmailDomains: z.array(z.string().trim().max(255)).max(100).default([]),
   autoProvisionUsers: z.boolean().default(true),
-  manageGroupMemberships: z.boolean().default(false)
+  manageGroupMemberships: z.boolean().default(false),
+  useStartTls: z.boolean().optional().default(false),
+  enforceSso: z.boolean().optional().default(false),
+  resolveNestedGroups: z.boolean().optional().default(false),
+  pruneRemovedGroupMemberships: z.boolean().optional().default(true),
+  periodicSyncEnabled: z.boolean().optional().default(false),
+  syncIntervalMinutes: z.number().int().min(5).max(1440).optional().default(60)
 });
 
 const TestLdapConnectionBodySchema = z.object({

@@ -51,6 +51,7 @@ export const CeOAuth2SsoSection = () => {
   const [allowedEmailDomains, setAllowedEmailDomains] = useState("");
   const [manageGroupMemberships, setManageGroupMemberships] = useState(false);
   const [usePkce, setUsePkce] = useState(true);
+  const [enforceSso, setEnforceSso] = useState(false);
   const [discoveryPreview, setDiscoveryPreview] = useState<TCeOAuth2DiscoveryResult | null>(null);
 
   useEffect(() => {
@@ -75,6 +76,7 @@ export const CeOAuth2SsoSection = () => {
     setAllowedEmailDomains(config.allowedEmailDomains ?? "");
     setManageGroupMemberships(config.manageGroupMemberships);
     setUsePkce(config.usePkce);
+    setEnforceSso(Boolean(config.enforceSso));
   }, [config]);
 
   const callbackUrl =
@@ -329,6 +331,15 @@ export const CeOAuth2SsoSection = () => {
           />
           {t("ce.oauth2Sso.v4SyncGroupsLabel", { defaultValue: "Sync group memberships" })}
         </label>
+        <label htmlFor="v4-ce-oauth2-enforce" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input
+            id="v4-ce-oauth2-enforce"
+            type="checkbox"
+            checked={enforceSso}
+            onChange={(e) => setEnforceSso(e.target.checked)}
+          />
+          {t("ce.sso.enforceSsoLabel", { defaultValue: "Enforce SSO (Lockout-safe)" })}
+        </label>
         <div style={{ display: "flex", gap: 8 }}>
           <Button
             disabled={!canEdit}
@@ -359,7 +370,8 @@ export const CeOAuth2SsoSection = () => {
                   groupsClaim,
                   allowedEmailDomains: allowedEmailDomains.trim() || null,
                   manageGroupMemberships,
-                  usePkce
+                  usePkce,
+                  enforceSso
                 });
                 setClientSecret("");
                 saved(

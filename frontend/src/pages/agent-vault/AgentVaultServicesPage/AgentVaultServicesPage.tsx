@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { FilterIcon, PlugIcon, TriangleAlertIcon } from "lucide-react";
 
+import { CeAvServicesSection } from "../components/CeAgentVaultSections";
+
 import { PersonalValuesDialog } from "@app/components/agent-vault/PersonalValuesDialog";
 import { ServiceSheet } from "@app/components/agent-vault/service-sheet";
 import { ServicesCard, ServiceSortColumn } from "@app/components/agent-vault/ServicesCard";
@@ -213,6 +215,7 @@ export const AgentVaultServicesPage = () => {
           if (!isOpen) setServiceToSetUp(null);
         }}
       />
+      <CeAvServicesSection />
     </div>
   );
 };

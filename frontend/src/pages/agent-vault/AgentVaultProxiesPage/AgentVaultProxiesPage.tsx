@@ -1,6 +1,8 @@
 import { ReactNode, useState } from "react";
 import axios from "axios";
 import { format } from "date-fns";
+
+import { CeAvProxiesSection } from "../components/CeAgentVaultSections";
 import {
   BanIcon,
   ChevronDownIcon,
@@ -568,6 +570,7 @@ export const AgentVaultProxiesPage = () => {
         isPending={deleteProxy.isPending}
         onConfirm={handleDelete}
       />
+      <CeAvProxiesSection />
     </div>
   );
 };

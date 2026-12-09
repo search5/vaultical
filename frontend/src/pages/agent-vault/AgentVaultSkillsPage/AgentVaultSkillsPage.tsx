@@ -2,6 +2,8 @@ import { BookOpenTextIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { AccessRestrictedDialog, PageHeader } from "@app/components/v3";
+
+import { CeAvSkillsSection } from "../components/CeAgentVaultSections";
 import {
   ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionSub,
@@ -38,6 +40,7 @@ export const AgentVaultSkillsPage = () => {
           ]}
         />
       )}
+      <CeAvSkillsSection />
     </div>
   );
 };

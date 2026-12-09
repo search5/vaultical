@@ -7,6 +7,7 @@ import { PageHeader } from "@app/components/v3";
 import { ProjectPermissionActions, ProjectPermissionSub, useProjectPermission } from "@app/context";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { DeleteProjectSection } from "@app/pages/project/SettingsPage/components/DeleteProjectSection";
+import { CeAvSettingsSection } from "@app/pages/agent-vault/components/CeAgentVaultSections";
 
 import { SessionLogAlerts } from "./components/SessionLogAlerts";
 import { SessionLogSection } from "./components/SessionLogSection";
@@ -56,6 +57,7 @@ export const AgentVaultSettingsPage = () => {
       ) : (
         <>
           <ProjectOverviewChangeSection />
+          <CeAvSettingsSection />
           {canDeleteProject && <DeleteProjectSection />}
         </>
       )}

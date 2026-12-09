@@ -370,6 +370,9 @@ export const scimCeDALFactory = (db: TDbClient) => {
           await tx(TableName.Membership)
             .where({ scope: "organization", scopeOrgId: orgId, actorUserId: userId })
             .update({ isActive: updates.isActive });
+          if (updates.isActive === false) {
+            await tx(TableName.AuthTokenSession).where({ userId }).del();
+          }
         }
 
         if (updates.externalId !== undefined) {

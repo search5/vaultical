@@ -35,7 +35,11 @@ export const CeScimSection = () => {
   const canDelete = permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.Scim);
 
   const { data: tokens = [], isPending: isLoadingTokens } = sso.useCeScimTokens();
-  const { data: events = [], isPending: isLoadingEvents } = sso.useCeScimEvents(50);
+  const {
+    data: events = [],
+    isPending: isLoadingEvents,
+    refetch: refetchEvents
+  } = sso.useCeScimEvents(50);
   const createToken = sso.useCreateCeScimToken();
   const deleteToken = sso.useDeleteCeScimToken();
 
@@ -291,6 +295,17 @@ export const CeScimSection = () => {
         description={t("ce.scim.eventsDescription", {
           defaultValue: "Recent User and Group provisioning operations received via SCIM 2.0."
         })}
+        actions={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-testid="ce-scim-events-refresh-btn"
+            onClick={() => refetchEvents?.()}
+          >
+            {t("ce.common.refresh", { defaultValue: "Refresh" })}
+          </Button>
+        }
         data-testid="ce-scim-events-section"
       >
         <div data-testid="ce-scim-events-list">

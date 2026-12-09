@@ -408,15 +408,24 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
     };
   }),
   useSecretVersionRetentionPolicy: (projectId) => ({
-    data: { projectId, maxVersions: null, retentionDays: null, updatedAt: null },
+    data: {
+      projectId,
+      maxVersions: null,
+      retentionDays: null,
+      maxPitrCommits: null,
+      pitrRetentionDays: null,
+      updatedAt: null
+    },
     isPending: false,
     error: null
   }),
   useUpsertSecretVersionRetentionPolicy: demoMutation(
-    (_store, { projectId, maxVersions, retentionDays }) => ({
+    (_store, { projectId, maxVersions, retentionDays, maxPitrCommits, pitrRetentionDays }) => ({
       projectId,
       maxVersions,
       retentionDays,
+      maxPitrCommits: maxPitrCommits ?? null,
+      pitrRetentionDays: pitrRetentionDays ?? null,
       updatedAt: new Date().toISOString()
     })
   ),

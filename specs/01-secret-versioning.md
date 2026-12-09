@@ -221,3 +221,83 @@
 1. 시크릿 생성(v1) → 수정(v2) → 버전 히스토리 및 Diff 비교 확인 (기본 마스킹 스크린샷 + `Show diff values` 클릭 후 노출 스크린샷)
 2. UI에서 `Restore version v1` 클릭 → v3 생성 확인 + `Redact version v2` 클릭 → `Redacted` 배지 노출 확인 (스크린샷 캡처)
 3. 프로젝트 설정에서 보관 정책(`maxVersions: 2`, `retentionDays: 30`) 저장 후 일반 시크릿 수정(`PATCH /api/v3/secrets/raw/...`, v3 → v4)만으로 오래된 버전이 자동 정리되어 `[3, 4]`만 유지되는지 확인 (스크린샷 캡처)
+
+
+---
+
+## 7. 프론트엔드 및 README.md 정밀 감사 Full-Feature 보완 명세 (v2.0)
+
+> 2026-12-09 `README.md` 및 v3/v4 프론트엔드 전수 감사 결과를 반영한 Full-Feature 확장 명세입니다.
+
+### 7.1 Point-in-Time Recovery (PITR) CE 클린룸 설계 (`README.md:52`)
+
+#### 7.1.1 목적 및 동작 원칙
+- 폴더/환경 단위로 시크릿 생성·수정·삭제·벌크 변경이 발생할 때마다 불변 커밋 스냅샷을 자동 기록하고, 관리자가 임의의 과거 커밋 시점으로 폴더 전체 상태를 원자적으로 복원(Rollback)할 수 있게 한다.
+- 기존 `subscription.pitRecovery` 엔터프라이즈 라이선스 게이트 없이 CE에서 독립 동작한다.
+
+#### 7.1.2 데이터 모델 (신규 마이그레이션: `ce_pitr_commits`)
+- **`ce_pitr_commits`**:
+  - `id` (uuid PK), `projectId` (uuid FK), `envSlug` (text), `secretPath` (text), `commitNumber` (bigint, 폴더별 단조 증가), `actorType` (text: `'user'|'identity'`), `actorId` (text), `message` (text), `changesCount` (int), `createdAt` (timestamptz)
+  - 인덱스: `(projectId, envSlug, secretPath, commitNumber DESC)`
+- **`ce_pitr_commit_changes`**:
+  - `id` (uuid PK), `commitId` (uuid FK -> `ce_pitr_commits.id` ON DELETE CASCADE), `secretKey` (text), `changeType` (text: `'create'|'update'|'delete'`), `secretVersionId` (uuid nullable), `previousVersionId` (uuid nullable), `encryptedSnapshot` (bytea, KMS 암호화된 당시 값·코멘트·태그 스냅샷), `createdAt` (timestamptz)
+
+#### 7.1.3 API 명세 (v1 대시보드 & v4 공개/SDK 미러링)
+- `GET /api/v1|v4/ce/projects/:projectId/pitr/commits`
+  - Query: `envSlug` (필수), `secretPath` (기본 `"/"`), `limit` (1-100, 기본 25), `offset` (기본 0)
+  - 권한: `ProjectPermissionCommitsActions.Read` on `Commits`
+  - 응답: `{ commits: TCePitrCommit[], totalCount: number }`
+- `GET /api/v1|v4/ce/projects/:projectId/pitr/commits/:commitId`
+  - 권한: `Commits:Read` (값 미리보기 시 `Secrets:ReadValue` 추가 검증, 기본 마스킹)
+  - 응답: `{ commit: TCePitrCommit, changes: TCePitrChangeDiff[] }` (추가/수정/삭제 키 목록, 코멘트·태그 변경 내역, 기본 마스킹된 값)
+- `POST /api/v1|v4/ce/projects/:projectId/pitr/commits/:commitId/rollback`
+  - Body: `{ mode: "to_commit" | "revert_commit", message?: string }`
+  - 권한: 대상 `envSlug`/`secretPath`에 대한 `Secrets:Create`, `Secrets:Edit`, `Secrets:Delete`
+  - 동작: 단일 DB 트랜잭션(`tx`) 내에서 대상 폴더의 시크릿을 목표 커밋 시점의 스냅샷과 일치하도록 복원(생성/수정/삭제)하고, 복원 자체도 새로운 `ce_pitr_commits` 레코드 및 감사 로그로 기록한다.
+
+#### 7.1.4 프론트엔드 v3/v4 UI 및 어댑터
+- **v3**: `OverviewPage.tsx`의 PITR 버튼을 CE 모드에서도 활성화하고, `CePitrTimelineDrawer` 컴포넌트(커밋 타임라인, 변경 건수 배지, 커밋별 Diff 뷰, 값 마스킹 토글, `Restore to this point` 확인 모달)를 마운트한다.
+- **v4**: `v4/data/secrets/{contract-flows,live-flows,demo-flows}.ts`에 `useCePitrCommits`, `useCePitrCommitDetail`, `useRollbackCePitrCommit`을 추가하고, `v4/secret-manager/OverviewPage/secrets/plan-gates.tsx`의 PITR 게이트를 CE 지원으로 전환하여 Cipher `Sheet` 기반 타임라인/롤백 UI를 제공한다.
+
+### 7.2 버전 히스토리 v3/v4 패리티 및 `ko` i18n 완비
+1. **`ko` i18n 전면 적용**:
+   - v3 `SecretVersionHistory.tsx` 및 v4 `version-history-sheet.tsx`에 `useTranslation()`을 적용한다.
+   - 추가 키(`ce.secretVersioning.*`): `title`, `currentBadge`, `redactedBadge`, `restoreButton`, `restoreConfirmTitle`, `restoreConfirmDesc`, `restoreRedactedWarning`, `valueChanged`, `commentChanged`, `tagsChanged`, `addedTags`, `removedTags`, `showDiffValues`, `hideDiffValues`, `redactButton`, `copyValue`.
+2. **Diff 코멘트·태그 상세 렌더링**:
+   - v3 `SecretVersionHistory.tsx` 및 v4 `version-history-sheet.tsx` 모두에서 `addedTags`(녹색 배지), `removedTags`(적색 취소선 배지), 이전/현재 코멘트 텍스트 Diff를 마스킹 해제 여부와 무관하게 즉시 표시한다.
+3. **v4 Redacted 버전 복원 패리티**:
+   - v4 `version-history-sheet.tsx`에서 `version.redacted === true`인 항목도 복원 버튼을 노출하되, 클릭 시 경고 다이얼로그("마스킹된 값으로 덮어씁니다") 확인 후 `allowRedacted: true`로 복원을 실행한다.
+
+### 7.3 보완 검증 계획
+- **단위 테스트**: `secret-version-ce-pitr.test.ts` (커밋 자동 기록, `to_commit`/`revert_commit` 롤백 원자성, 권한 거부 403).
+- **Playwright E2E (`e2e/tests/ce-secret-versioning.spec.ts` 확장)**:
+  1. 시크릿 생성·수정·삭제 후 PITR 타임라인에서 과거 커밋 선택 → Diff 확인 → `Restore to this point` 실행 후 폴더 상태 원복 확인 + 스크린샷(`06-pitr-timeline-rollback.png`).
+  2. v3/v4 버전 히스토리 Diff에서 태그(`addedTags`/`removedTags`)·코멘트 Diff 및 `ko` 로케일 렌더링 확인 + 스크린샷(`07-version-diff-tags-ko.png`).
+
+
+### 7.4 교차 감사 추가 불변식·엣지 케이스·운영 계약 (v2.1)
+1. **프로젝트/환경 단위 및 폴더 트리 상태 추적 (`README.md:52`)**:
+   - `ce_pitr_commits`는 단일 폴더뿐 아니라 폴더 생성·이름 변경(`rename`)·삭제(`delete`) 이벤트도 기록하며, `folderId` (uuid)를 기준으로 계보를 추적해 폴더 이름 변경 후에도 PITR 히스토리가 단절되지 않는다.
+   - 롤백 API에 `scope: "folder" | "environment_recursive"` 옵션을 지원하여 환경 전체(하위 폴더 트리 포함) 스냅샷 복원을 지원한다.
+2. **벌크 변경·Personal 시크릿·예외 불변식**:
+   - 벌크 시크릿 변경(`createMany`/`updateMany`/`deleteMany`)은 단일 `ce_pitr_commits` 레코드 + N개의 `ce_pitr_commit_changes` 행으로 원자 기록한다.
+   - `SecretType.Personal` 시크릿은 PITR 커밋 기록 및 폴더 롤백 대상에서 항상 제외한다.
+   - 목표 스냅샷에 Redacted 버전 또는 크기 제한 초과 항목이 포함된 경우 `400 BadRequestError`를 반환한다(단, `skipRedacted: true` 명시 시 해당 키만 건너뛰고 복원).
+3. **DB 제약·보관 정책·감사 로그·i18n**:
+   - 제약조건: `UNIQUE (projectId, envSlug, folderId, commitNumber)`, `projectId` `ON DELETE CASCADE`, `encryptedSnapshot`은 조직 KMS 키(`orgId`)로 AES-256-GCM 암호화, `down` 마이그레이션으로 두 테이블 안전 삭제.
+   - PITR 커밋 보관 정책: 기존 `ce_secret_version_retention_policies`에 `maxPitrCommits` / `pitrRetentionDays`를 추가해 최신 커밋 1건 보호 하에 자동 정리한다.
+   - 감사 로그: `EventType.CE_PITR_ROLLBACK` 기록(`commitId`, `envSlug`, `secretPath`, `scope`, `restoredCount`).
+   - PITR UI 번역 키(`ce.secretVersioning.pitr.*`): `title`, `timelineEmpty`, `commitDetail`, `restoreButton`, `restoreRecursive`, `restoreSuccess`, `changesCount`.
+
+
+### 7.5 백그라운드 스케줄러 명세
+- **`ce-secret-version-retention-sweep`** (Cron: 매일 02:00 UTC, 분산 락 적용):
+  - 시크릿 수정이 장기간 발생하지 않아 인라인 정리가 트리거되지 않은 프로젝트에 대해서도 `retentionDays`를 초과한 시크릿 버전과 `pitrRetentionDays`/`maxPitrCommits`를 초과한 `ce_pitr_commits`를 배치 단위(프로젝트당 500건)로 자동 정리한다.
+  - **안전 불변식**: 각 시크릿의 최신 버전 1건 및 각 폴더의 최신 PITR 커밋 1건은 절대 삭제하지 않으며, 프로젝트별 에러를 격리 로깅한다.
+
+
+### 7.6 설정 저장·변경·삭제 후 런타임 반응 계약 (Post-Save Runtime Semantics)
+- **보관 정책(`PUT /secret-version-retention`) 저장 직후**:
+  - 저장 응답(`200 OK`)을 즉시 반환한 뒤, 해당 `projectId`에 대한 1회성 비동기 정리 잡(`ce-secret-version-retention-sweep`)을 큐에 등록하여 이미 `maxVersions`/`retentionDays`/`maxPitrCommits`/`pitrRetentionDays`를 초과한 기존 버전·PITR 커밋을 백그라운드에서 소급 정리한다.
+  - 정책 값을 `null`로 해제하거나 삭제한 경우, 이미 삭제된 과거 버전은 복구되지 않으며 저장 시점 이후부터 무제한 보관으로 즉시 전환된다.
+- **프론트엔드 피드백**: 정책 저장 성공 시 "보관 정책이 저장되었으며 초과 버전 정리가 백그라운드에서 진행됩니다" 안내 토스트를 표시하고, 시크릿 버전 목록·PITR 타임라인 React Query 캐시를 무효화한다.

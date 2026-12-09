@@ -27,6 +27,12 @@ export type TCeLdapConfigUpsertData = {
   allowedEmailDomains: string[];
   autoProvisionUsers: boolean;
   manageGroupMemberships: boolean;
+  useStartTls?: boolean;
+  enforceSso?: boolean;
+  resolveNestedGroups?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
+  periodicSyncEnabled?: boolean;
+  syncIntervalMinutes?: number;
 };
 
 type TRawCeLdapConfigRow = Omit<TCeLdapConfigRow, "allowedEmailDomains"> & {

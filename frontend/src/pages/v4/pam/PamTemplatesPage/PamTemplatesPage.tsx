@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+
+import { CePamWorkspace } from "@app/pages/pam/components/CePamWorkspace";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 import { Alert } from "@infisical/cipher/ui/alert";
@@ -489,6 +491,7 @@ export const PamTemplatesPage = () => {
         onClose={sheet.closeSheet}
       />
       <DeleteTemplateDialog template={deleting} onClose={() => setDeleting(undefined)} />
+      <CePamWorkspace />
     </TooltipProvider>
   );
 };

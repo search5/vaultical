@@ -1,3 +1,4 @@
+import { CePamWorkspace } from "@app/pages/pam/components/CePamWorkspace";
 import {
   Empty,
   EmptyContent,
@@ -114,6 +115,7 @@ export const PamAccountAccessPage = () => (
     <PageTitle title="Web Access" />
     <div style={{ display: "flex", flexDirection: "column", height: "100dvh", overflow: "auto" }}>
       <AccountAccess />
+      <CePamWorkspace />
     </div>
   </>
 );

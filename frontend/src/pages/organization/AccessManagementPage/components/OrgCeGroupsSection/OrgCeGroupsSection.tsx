@@ -24,6 +24,11 @@ import {
   useUser
 } from "@app/context";
 import {
+  useCeOrgAdditionalPrivileges,
+  useCreateCeOrgAdditionalPrivilege,
+  useDeleteCeOrgAdditionalPrivilege
+} from "@app/hooks/api/accessApprovalCe";
+import {
   getCeErrorMessage,
   useAddCeGroupMember,
   useAssignCeOrgRole,
@@ -466,7 +471,8 @@ export const OrgCeRolesSection = () => {
   };
 
   return (
-    <Card className="mt-6" data-testid="ce-org-roles-section">
+    <>
+      <Card className="mt-6" data-testid="ce-org-roles-section">
       <CardHeader>
         <CardTitle>
           {t("ce.orgRoles.title", { defaultValue: "CE Organization Custom Roles" })}
@@ -785,6 +791,130 @@ export const OrgCeRolesSection = () => {
             )}
           </div>
         )}
+      </CardContent>
+    </Card>
+    <OrgCeAdditionalPrivilegesCard />
+    </>
+  );
+};
+
+export const OrgCeAdditionalPrivilegesCard = () => {
+  const { t } = useTranslation();
+  const { user } = useUser();
+  const { data: privileges = [] } = useCeOrgAdditionalPrivileges();
+  const createPriv = useCreateCeOrgAdditionalPrivilege();
+  const deletePriv = useDeleteCeOrgAdditionalPrivilege();
+
+  const [slug, setSlug] = useState("");
+  const [actorType, setActorType] = useState<"user" | "identity">("user");
+  const [actorId, setActorId] = useState("");
+  const [temporaryRange, setTemporaryRange] = useState("2h");
+
+  return (
+    <Card className="mt-6" data-testid="ce-org-additional-privileges-section">
+      <CardHeader>
+        <CardTitle>
+          {t("ce.orgPrivileges.title", { defaultValue: "CE Organization Additional Privileges" })}
+        </CardTitle>
+        <CardDescription>
+          {t("ce.orgPrivileges.description", {
+            defaultValue:
+              "Grant time-bounded or permanent additional organization privileges to users or machine identities."
+          })}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const targetId = actorId.trim() || (actorType === "user" ? user?.id : "");
+            if (!slug.trim() || !targetId) return;
+            await createPriv.mutateAsync({
+              slug: slug.trim(),
+              actorType,
+              actorId: targetId,
+              permissions: [{ action: "read", subject: "member" }],
+              isTemporary: Boolean(temporaryRange.trim()),
+              temporaryRange: temporaryRange.trim() || null
+            });
+            setSlug("");
+            setActorId("");
+            createNotification({
+              type: "success",
+              text: t("ce.orgPrivileges.created", {
+                defaultValue: "Organization additional privilege granted."
+              })
+            });
+          }}
+        >
+          <Input
+            placeholder={t("ce.orgPrivileges.slugPlaceholder", {
+              defaultValue: "Privilege slug (e.g. temp-member-audit)"
+            })}
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            className="w-56"
+          />
+          <select
+            className="h-9 rounded-md border border-border bg-container px-2 text-sm text-foreground"
+            value={actorType}
+            onChange={(e) => setActorType(e.target.value as "user" | "identity")}
+          >
+            <option value="user">{t("ce.common.user", { defaultValue: "User" })}</option>
+            <option value="identity">{t("ce.common.identity", { defaultValue: "Identity" })}</option>
+          </select>
+          <Input
+            placeholder={t("ce.common.actorUuidPlaceholder", {
+              defaultValue: "Actor UUID (blank = current user)"
+            })}
+            value={actorId}
+            onChange={(e) => setActorId(e.target.value)}
+            className="w-56"
+          />
+          <Input
+            placeholder="TTL (e.g. 2h)"
+            value={temporaryRange}
+            onChange={(e) => setTemporaryRange(e.target.value)}
+            className="w-28"
+          />
+          <Button type="submit" size="sm" isPending={createPriv.isPending}>
+            {t("ce.orgPrivileges.grantButton", { defaultValue: "Grant Privilege" })}
+          </Button>
+        </form>
+
+        <div className="space-y-1.5 text-xs">
+          {privileges.length === 0 ? (
+            <div className="text-muted">
+              {t("ce.orgPrivileges.empty", { defaultValue: "No additional organization privileges." })}
+            </div>
+          ) : (
+            privileges.map((p) => (
+              <div
+                key={p.id}
+                className="flex items-center justify-between rounded border border-border px-3 py-1.5"
+              >
+                <span>
+                  <span className="font-mono font-medium">{p.slug}</span> ({p.actorType}: {p.actorId}
+                  )
+                  {p.isTemporary && p.temporaryAccessEndTime && (
+                    <Badge variant="info" className="ml-2">
+                      until {new Date(p.temporaryAccessEndTime).toLocaleString()}
+                    </Badge>
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="danger"
+                  onClick={() => deletePriv.mutate(p.id)}
+                >
+                  {t("ce.common.delete", { defaultValue: "Delete" })}
+                </Button>
+              </div>
+            ))
+          )}
+        </div>
       </CardContent>
     </Card>
   );

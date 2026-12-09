@@ -64,6 +64,7 @@ import { v4Path } from "../../links";
 import { AgentVaultIntro } from "../intro";
 import { ServiceIcon } from "../resources/shared";
 import { CreateSessionSheet } from "./create-session-sheet";
+import { CeAvV4SessionsPanel } from "../ce-agent-vault-v4-panels";
 import { RevokeSessionDialog } from "./revoke-session-dialog";
 import { SessionDetailsSheet } from "./session-details-sheet";
 import { SessionLogAlerts } from "./session-log-alerts";
@@ -783,5 +784,10 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
 
 export const AgentVaultSessionsPage = () => {
   const { orgId, projectId } = useParams({ from: route });
-  return <Sessions key={projectId} orgId={orgId} projectId={projectId} />;
+  return (
+    <Stack gap={24}>
+      <Sessions key={projectId} orgId={orgId} projectId={projectId} />
+      <CeAvV4SessionsPanel projectId={projectId} />
+    </Stack>
+  );
 };

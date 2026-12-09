@@ -229,3 +229,53 @@
 
 ## 8. 미확인 사항
 - 현재 추가 미확인 사항 없음. (기존 `specs/OPEN_QUESTIONS.md` 유지)
+
+
+---
+
+## 9. 프론트엔드 정밀 감사 Full-Feature 보완 명세 (v1.2)
+
+> 2026-12-09 v3/v4 프론트엔드 전수 감사 결과를 반영한 보완 명세입니다.
+
+### 9.1 LDAP 로그인 폼 v3/v4 `ko` i18n 전면 적용
+- **대상 파일**:
+  - v3: `frontend/src/pages/auth/LoginLdapPage/LoginLDAPPage.tsx`
+  - v4: `frontend/src/pages/v4/auth/LdapLoginPage/LdapLoginPage.tsx`
+  - 번역 리소스: `frontend/public/locales/{en,ko}/translations.json` (`ce.auth.*`)
+- **추가 번역 키 계약**:
+  - `ce.auth.ldapPageTitle` (`"LDAP Login"` / `"LDAP 로그인"`)
+  - `ce.auth.ldapHeading` (`"Log in with LDAP"` / `"LDAP로 로그인"`)
+  - `ce.auth.orgSlugLabel` (`"Organization slug"` / `"조직 슬러그"`)
+  - `ce.auth.orgSlugPlaceholder` (`"Enter your organization slug..."` / `"조직 슬러그를 입력하세요..."`)
+  - `ce.auth.ldapUsernameLabel` (`"Username"` / `"사용자명"`)
+  - `ce.auth.ldapUsernamePlaceholder` (`"Enter your LDAP username..."` / `"LDAP 사용자명을 입력하세요..."`)
+  - `ce.auth.ldapPasswordLabel` (`"Password"` / `"비밀번호"`)
+  - `ce.auth.ldapPasswordPlaceholder` (`"Enter your LDAP password..."` / `"LDAP 비밀번호를 입력하세요..."`)
+  - `ce.auth.continueWithLdap` (`"Continue with LDAP"` / `"LDAP로 계속하기"`)
+  - `ce.auth.ldapLoginGenericError` (`"LDAP authentication failed. Please check your credentials."` / `"LDAP 인증에 실패했습니다. 입력 정보를 확인해 주세요."`)
+- **검증 기준**: `ko` 로케일에서 v3/v4 LDAP 로그인 화면 진입 및 인증 실패 시 모든 UI 텍스트·에러 배너·토스트가 한국어로 표시됨을 확인한다.
+
+
+### 9.2 교차 감사 추가 스키마·AD 중첩 그룹·v4 어댑터·i18n 계약 (v1.3)
+1. **StartTLS · Enforce SSO · AD 중첩 그룹 · 그룹 Full Sync**:
+   - `ce_ldap_configs` 테이블 및 CRUD/Test API에 `useStartTls` (boolean 기본 `false`), `enforceSso` (boolean 기본 `false`), `resolveNestedGroups` (boolean 기본 `false`, Active Directory `1.2.840.113556.1.4.1941` `LDAP_MATCHING_RULE_IN_CHAIN` 필터 지원), `pruneRemovedGroupMemberships` (boolean 기본 `true`) 필드를 명시적으로 추가한다.
+   - `enforceSso: true` 시 3-4단계와 동일하게 관리자 Break-Glass(`/login/admin`) 우회를 허용하고 일반 비밀번호 로그인을 차단한다.
+2. **v4 어댑터 데모 픽스처 및 설정 화면 `ko` i18n**:
+   - `frontend/src/pages/v4/data/sso/demo.ts`에 `useCeLdapConfig`/`useUpsertCeLdapConfig`/`useDeleteCeLdapConfig`/`useTestCeLdapConnection` 데모 픽스처를 완비한다.
+   - v3 `CeLdapSsoSection.tsx` 및 v4 `ce-ldap-section.tsx`의 전체 입력 필드(StartTLS·Enforce SSO·AD 중첩 그룹 포함)에 `ce.ldapSso.*` `en`/`ko` 키를 적용한다.
+
+
+### 9.3 백그라운드 스케줄러 명세
+- **`ce-ldap-group-sync-sweep`** (Cron: 매 1시간 `0 * * * *`, 분산 락 적용):
+  - `periodicSyncEnabled: true`인 조직의 LDAP 디렉터리에 백그라운드로 바인드하여 그룹 멤버십 변경 및 디렉터리에서 제거/비활성화된 사용자를 주기 동기화한다(`pruneRemovedGroupMemberships: true` 시 제거된 멤버십 자동 회수 + 감사 로그 기록).
+  - 설정 필드 추가: `periodicSyncEnabled` (boolean 기본 `false`), `syncIntervalMinutes` (int 기본 `60`, 범위 15-1440).
+- **`ce-ldap-health-check`** (Cron: 매 6시간, 선택): 활성 LDAP 서버의 Bind 및 TLS 인증서 유효성을 점검하여 장애 시 경고 로그 및 상태 필드를 갱신한다.
+
+
+### 9.4 설정 저장·변경·삭제 후 런타임 반응 계약 (Post-Save Runtime Semantics)
+- **설정 저장(`PUT`) 직후**:
+  - `bindPass`가 빈 문자열이거나 생략된 `PUT` 요청은 기존 KMS 암호화 비밀번호를 보존한다. `caCert`, `useStartTls`, `tlsRejectUnauthorized` 변경은 다음 LDAP 바인드/테스트 연결부터 즉시 적용된다.
+  - `periodicSyncEnabled: true`로 전환하거나 `syncIntervalMinutes`를 변경하면 다음 스케줄러 틱부터 새 주기를 반영하며, 관리자가 즉시 반영할 수 있도록 수동 `Sync Now` 버튼(`POST .../config/sync-now`)을 제공한다.
+- **조직 잠김(Lockout) 방지 안전장치**:
+  - `enforceSso: true` 저장은 `isActive === true`이고 `url`, `searchBase`가 유효한 경우에만 허용한다(미완성 시 `400 BadRequestError`).
+  - `isActive: false` 또는 설정 삭제(`DELETE`) 시 `enforceSso`를 자동 해제하고 주기 동기화 대상에서 즉시 제외하며, LDAP 로그인 리졸버가 즉시 비활성 응답을 반환한다.

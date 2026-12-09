@@ -240,3 +240,43 @@
 
 ## 8. 미확인 사항
 - 현재 추가 미확인 사항 없음. (기존 `specs/OPEN_QUESTIONS.md` 유지)
+
+
+---
+
+## 9. 프론트엔드 정밀 감사 Full-Feature 보완 명세 (v1.2)
+
+> 2026-12-09 v3/v4 프론트엔드 전수 감사 결과를 반영한 보완 명세입니다.
+
+### 9.1 v4 SCIM 이벤트 로그 Refresh 버튼 패리티
+- **대상 파일**:
+  - `frontend/src/pages/v4/data/contract.ts`: `V4QueryResult<TData>`에 옵셔널 `refetch?: () => unknown;` 추가 (기존 live React Query 반환값과 자동 호환, demo 어댑터는 no-op 또는 생략 허용).
+  - `frontend/src/pages/v4/organization/SsoPage/provisioning/ce-scim-section.tsx`: `CE SCIM Events` `SettingsCard` 헤더 `actions` 슬롯에 **Refresh 버튼**(`data-testid="ce-scim-events-refresh-btn"`, 키 `ce.common.refresh`)을 배치하고 클릭 시 `refetchEvents?.()`를 호출한다.
+- **검증 기준**: v4 Provisioning 탭에서 SCIM 이벤트 생성 직후 `ce-scim-events-refresh-btn` 클릭 시 최신 이벤트 행이 즉시 갱신됨을 확인한다.
+
+
+### 9.2 교차 감사 추가 프로토콜·세션 무효화·감사 로그·i18n 계약 (v1.3)
+1. **사용자 비활성화 시 즉시 세션 무효화 및 SCIM 그룹→프로젝트/역할 연동**:
+   - `PATCH /Users/:id` 또는 `PUT /Users/:id`로 `active: false`가 전달되면 조직 멤버십 비활성화와 동시에 해당 사용자의 기존 활성 JWT/Refresh 토큰 세션을 즉시 무효화(`authTokenVersion` 증가 또는 세션 삭제)한다.
+   - SCIM으로 프로비저닝된 CE 그룹(`ce_groups`)은 2단계 Access Controls의 프로젝트 그룹 할당 및 조직 커스텀 역할 매핑(`ce_group_role_mappings`)과 자동 연동되어 IdP 그룹 변경이 프로젝트 접근 권한에 즉시 반영된다.
+2. **표준 에러 계약 및 공통 Audit Log 연동**:
+   - 미지원 복합 SCIM 필터(`and`, `or`, `co`, `sw`, `pr` 등) 수신 시 RFC 7644 표준 에러 `{ schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"], status: "400", scimType: "invalidFilter", detail: "..." }`를 반환한다.
+   - `ce_scim_events` 기록과 병행하여 Infisical 공통 `auditLogService`에도 `CE_SCIM_TOKEN_*`, `CE_SCIM_USER_*`, `CE_SCIM_GROUP_*` 이벤트를 기록한다.
+3. **설정 화면 `ko` i18n 계약**:
+   - v3 `CeScimSection.tsx` 및 v4 `ce-scim-section.tsx` 전체 문구(Base URL 복사, 토큰 생성/폐기, 이벤트 테이블, Refresh 버튼 포함)에 `ce.scim.*` 및 `ce.common.refresh` `en`/`ko` 키를 적용하고 `ko` 로케일에서 검증한다.
+
+
+### 9.3 백그라운드 스케줄러 명세
+- **`ce-scim-token-expiry-sweep`** (Cron: 매일 03:30 UTC, 분산 락 적용):
+  - 만료된 `ce_scim_tokens`를 정리(또는 만료 상태 표시)하고, 만료 14일·3일 전 토큰에 대해 조직 관리자에게 갱신 경고 알림(중복 억제)을 발송한다.
+- **`ce-scim-events-retention-sweep`** (Cron: 매일 04:00 UTC, 분산 락 적용):
+  - `ce_scim_events` 테이블의 보존 기간(기본 90일)을 초과한 오래된 프로비저닝 이벤트 레코드를 배치 삭제하여 테이블 무한 비대화를 방지한다.
+
+
+### 9.4 설정 저장·변경·삭제 후 런타임 반응 계약 (Post-Save Runtime Semantics)
+- **SCIM 토큰 생성(`POST /tokens`) 직후**:
+  - 평문 Bearer 토큰은 생성 응답에 **단 1회만 반환**하며(DB에는 SHA-256 해시만 저장, 재조회 불가), 생성 즉시 `/api/v1/ce/scim/v2/*` 호출에 유효하다.
+- **SCIM 토큰 폐기(`DELETE /tokens/:id`) 직후**:
+  - 별도 토큰 캐시 없이 매 요청마다 DB 해시를 검증하므로, 폐기 즉시 다음 SCIM API 요청부터 **0초 지연으로 `401 Unauthorized`** 를 반환한다.
+- **SCIM 사용자 비활성화(`active: false`) 직후**:
+  - 조직 멤버십 비활성화와 동시에 해당 사용자의 기존 활성 JWT/Refresh 세션을 즉시 무효화하여 다음 API 호출을 차단한다.

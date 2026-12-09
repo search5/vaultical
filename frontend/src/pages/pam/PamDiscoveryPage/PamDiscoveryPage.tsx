@@ -52,6 +52,8 @@ import { usePopUp } from "@app/hooks/usePopUp";
 import { PAM_DISCOVERY_TABS } from "../components/pamResourceTabs";
 import { PamDocsUrls } from "../pam-docs-urls";
 import { AddDiscoverySourceSheet } from "./components/AddDiscoverySourceSheet";
+import { CePamDiscoverySection } from "../components/CePamSidePageSections";
+import { CePamWorkspace } from "../components/CePamWorkspace";
 import { DiscoverySourceDetailSheet } from "./components/DiscoverySourceDetailSheet";
 import { DiscoveryStatusBadge } from "./components/DiscoveryStatusBadge";
 
@@ -266,6 +268,7 @@ export const PamDiscoveryPage = () => {
             </Table>
           )}
         </Card>
+        <CePamDiscoverySection />
       </div>
 
       <AddDiscoverySourceSheet
@@ -291,6 +294,7 @@ export const PamDiscoveryPage = () => {
         confirmKey="confirm"
         onConfirm={handleDelete}
       />
+      <CePamWorkspace />
     </>
   );
 };

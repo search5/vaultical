@@ -20,6 +20,7 @@ import {
   useOrganization,
   useOrgPermission
 } from "@app/context";
+import { apiRequest } from "@app/config/request";
 import { getCeErrorMessage } from "@app/hooks/api/accessControlCe";
 import {
   useDeleteCeSamlConfig,
@@ -57,6 +58,9 @@ export const CeSamlSsoSection = () => {
   const [manageGroupMemberships, setManageGroupMemberships] = useState(false);
   const [allowIdpInitiated, setAllowIdpInitiated] = useState(false);
   const [wantAssertionsSigned, setWantAssertionsSigned] = useState(true);
+  const [enforceSso, setEnforceSso] = useState(false);
+  const [idpMetadataXml, setIdpMetadataXml] = useState("");
+  const [isParsingXml, setIsParsingXml] = useState(false);
 
   useEffect(() => {
     if (!config) {
@@ -77,6 +81,7 @@ export const CeSamlSsoSection = () => {
     setManageGroupMemberships(config.manageGroupMemberships);
     setAllowIdpInitiated(config.allowIdpInitiated);
     setWantAssertionsSigned(config.wantAssertionsSigned);
+    setEnforceSso(Boolean(config.enforceSso));
   }, [config, metadataUrl, issuer]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -96,7 +101,8 @@ export const CeSamlSsoSection = () => {
         allowedEmailDomains: allowedEmailDomains.trim() || null,
         manageGroupMemberships,
         allowIdpInitiated,
-        wantAssertionsSigned
+        wantAssertionsSigned,
+        enforceSso
       });
       setIdpCert("");
       createNotification({
@@ -177,22 +183,32 @@ export const CeSamlSsoSection = () => {
                   {metadataUrl}
                 </a>
               </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={async () => {
-                  await navigator.clipboard?.writeText(metadataUrl);
-                  createNotification({
-                    type: "success",
-                    text: t("ce.samlSso.spMetadataUrlCopied", {
-                      defaultValue: "SP Metadata URL copied."
-                    })
-                  });
-                }}
-              >
-                {t("ce.common.copy", { defaultValue: "Copy" })}
-              </Button>
+              <div className="flex items-center gap-1">
+                <a
+                  href={metadataUrl}
+                  download={`infisical-sp-metadata-${orgSlug || "org"}.xml`}
+                  className="rounded border border-border px-2 py-0.5 text-xs hover:bg-mineshaft-700"
+                  data-testid="ce-saml-download-metadata-btn"
+                >
+                  {t("ce.samlSso.downloadMetadataXml", { defaultValue: "Download XML" })}
+                </a>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={async () => {
+                    await navigator.clipboard?.writeText(metadataUrl);
+                    createNotification({
+                      type: "success",
+                      text: t("ce.samlSso.spMetadataUrlCopied", {
+                        defaultValue: "SP Metadata URL copied."
+                      })
+                    });
+                  }}
+                >
+                  {t("ce.common.copy", { defaultValue: "Copy" })}
+                </Button>
+              </div>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span>
@@ -390,6 +406,66 @@ export const CeSamlSsoSection = () => {
                 defaultValue: "Require Signed Assertions"
               })}
             </label>
+            <label htmlFor="ce-saml-enforce-sso" className="flex items-center gap-2">
+              <input
+                id="ce-saml-enforce-sso"
+                type="checkbox"
+                checked={enforceSso}
+                onChange={(e) => setEnforceSso(e.target.checked)}
+              />
+              {t("ce.sso.enforceSsoLabel", { defaultValue: "Enforce SSO (Lockout-safe)" })}
+            </label>
+          </div>
+
+          <div className="rounded-md border border-border p-3 space-y-2">
+            <div className="text-xs font-medium text-muted">
+              {t("ce.samlSso.importIdpMetadataTitle", {
+                defaultValue: "Import IdP Metadata XML (Auto-fill Entry Point, Issuer & Certificate)"
+              })}
+            </div>
+            <textarea
+              rows={3}
+              className="w-full rounded-md border border-border bg-container p-2 font-mono text-xs text-foreground"
+              placeholder="<EntityDescriptor entityID=...>"
+              value={idpMetadataXml}
+              onChange={(e) => setIdpMetadataXml(e.target.value)}
+            />
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              isPending={isParsingXml}
+              isDisabled={!idpMetadataXml.trim()}
+              onClick={async () => {
+                setIsParsingXml(true);
+                try {
+                  const { data } = await apiRequest.post<{
+                    entryPoint: string;
+                    idpIssuer: string;
+                    idpCert: string;
+                  }>("/api/v1/ce/sso/saml/config/parse-idp-metadata", { xml: idpMetadataXml });
+                  setEntryPoint(data.entryPoint);
+                  setIdpIssuer(data.idpIssuer);
+                  setIdpCert(data.idpCert);
+                  setIdpMetadataXml("");
+                  createNotification({
+                    type: "success",
+                    text: t("ce.samlSso.metadataImported", {
+                      defaultValue: "IdP Metadata XML imported into form fields."
+                    })
+                  });
+                } catch (err) {
+                  createNotification({
+                    type: "error",
+                    text: getCeErrorMessage(err, "Failed to parse SAML IdP Metadata XML.")
+                  });
+                } finally {
+                  setIsParsingXml(false);
+                }
+              }}
+            >
+              {t("ce.samlSso.importMetadataButton", { defaultValue: "Parse & Fill Metadata XML" })}
+            </Button>
           </div>
 
           <div className="flex items-center gap-2">

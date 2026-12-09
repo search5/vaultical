@@ -78,7 +78,11 @@ import {
   TGetASecretByIdDTO,
   TRedactSecretVersionValueDTO
 } from "../secret/secret-types";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { TAccessApprovalCeServiceFactory } from "../access-control-ce/access-approval-ce-service";
 import { secretMetadataServiceFactory } from "./secret-metadata-service";
+import { TSecretPitrCeDALFactory } from "./secret-pitr-ce-dal";
+import { TPitrChangeType } from "./secret-pitr-ce-fns";
 import { expandSecretReferencesFactory, getAllSecretReferences } from "./secret-reference-fns";
 import {
   assertRewrittenSecretsWithinSizeLimits,
@@ -200,6 +204,8 @@ type TSecretV2BridgeServiceFactoryDep = {
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
   secretVersionRetentionDAL?: Pick<TSecretVersionRetentionDALFactory, "findByProjectId">;
+  secretPitrDAL?: Pick<TSecretPitrCeDALFactory, "createCommitWithChanges">;
+  accessApprovalCeService?: Pick<TAccessApprovalCeServiceFactory, "checkChangePolicyEnforcement">;
 };
 
 export type TSecretV2BridgeServiceFactory = ReturnType<typeof secretV2BridgeServiceFactory>;
@@ -229,8 +235,93 @@ export const secretV2BridgeServiceFactory = ({
   secretValidationRuleService,
   projectFolderGrantDAL,
   orgDAL,
-  secretVersionRetentionDAL
+  secretVersionRetentionDAL,
+  secretPitrDAL,
+  accessApprovalCeService
 }: TSecretV2BridgeServiceFactoryDep) => {
+  const enforceChangeApprovalPolicyIfHard = async ({
+    projectId,
+    envSlug,
+    secretPath,
+    actor
+  }: {
+    projectId: string;
+    envSlug: string;
+    secretPath: string;
+    actor: TActorContext;
+  }) => {
+    if (!accessApprovalCeService) return;
+    const matched = await accessApprovalCeService.checkChangePolicyEnforcement({
+      projectId,
+      envSlug,
+      secretPath,
+      actorType: actor.principal.type === ActorType.IDENTITY ? "identity" : "user"
+    });
+    if (matched?.enforcementLevel === "hard") {
+      throw new ForbiddenRequestError({
+        message: `Secret change approval policy '${matched.name}' requires an approved change request for ${envSlug}:${secretPath}.`
+      });
+    }
+  };
+
+  const recordPitrCommitIfShared = async ({
+    projectId,
+    envSlug,
+    folderId,
+    secretPath,
+    actor,
+    message,
+    changes
+  }: {
+    projectId: string;
+    envSlug: string;
+    folderId: string;
+    secretPath: string;
+    actor: TActorContext;
+    message: string;
+    changes: Array<{
+      secretKey: string;
+      changeType: TPitrChangeType;
+      value?: string;
+      comment?: string;
+    }>;
+  }) => {
+    if (!secretPitrDAL || !changes.length) return;
+    try {
+      const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
+        type: KmsDataKey.SecretManager,
+        projectId
+      });
+      await secretPitrDAL.createCommitWithChanges(
+        {
+          projectId,
+          envSlug,
+          folderId,
+          secretPath,
+          actorType: actor.principal.type,
+          actorId: actor.principal.id,
+          message
+        },
+        changes.map((c) => ({
+          secretKey: c.secretKey,
+          changeType: c.changeType,
+          encryptedSnapshot: encryptor({
+            plainText: Buffer.from(
+              JSON.stringify({
+                key: c.secretKey,
+                value: c.value ?? "",
+                comment: c.comment ?? ""
+              }),
+              "utf8"
+            )
+          }).cipherTextBlob
+        }))
+      );
+    } catch {
+      // PITR commit failure must not abort primary secret mutations
+    }
+  };
+
   const pruneRetentionForSecrets = async (projectId: string, secretIds: string[]) => {
     if (!secretVersionRetentionDAL || !secretIds.length) return;
     const retentionPolicy = await secretVersionRetentionDAL.findByProjectId(projectId);
@@ -383,6 +474,14 @@ export const secretV2BridgeServiceFactory = ({
 
     if (ActorType.USER !== actor.principal.type && inputSecret.type === SecretType.Personal) {
       throw new BadRequestError({ message: "Must be user to create personal secret" });
+    }
+    if (inputSecret.type === SecretType.Shared) {
+      await enforceChangeApprovalPolicyIfHard({
+        projectId,
+        envSlug: folder.environment.slug,
+        secretPath,
+        actor
+      });
     }
 
     const doesSecretExist = await secretDAL.findOne({
@@ -548,6 +647,22 @@ export const secretV2BridgeServiceFactory = ({
           }
         ]
       });
+      await recordPitrCommitIfShared({
+        projectId,
+        envSlug: folder.environment.slug,
+        folderId: folder.id,
+        secretPath,
+        actor,
+        message: `Create secret ${secret.key}`,
+        changes: [
+          {
+            secretKey: secret.key,
+            changeType: "create",
+            value: inputSecret.secretValue,
+            comment: inputSecret.secretComment || ""
+          }
+        ]
+      });
     }
 
     return reshapeBridgeSecret(
@@ -597,6 +712,14 @@ export const secretV2BridgeServiceFactory = ({
 
     if (ActorType.USER !== actor.principal.type && inputSecret.type === SecretType.Personal) {
       throw new BadRequestError({ message: "Must be user to create personal secret" });
+    }
+    if (inputSecret.type === SecretType.Shared) {
+      await enforceChangeApprovalPolicyIfHard({
+        projectId,
+        envSlug: folder.environment.slug,
+        secretPath,
+        actor
+      });
     }
 
     if (inputSecret.newSecretName && inputSecret.type === SecretType.Personal) {
@@ -893,6 +1016,22 @@ export const secretV2BridgeServiceFactory = ({
           }
         ]
       });
+      await recordPitrCommitIfShared({
+        projectId,
+        envSlug: folder.environment.slug,
+        folderId: folder.id,
+        secretPath,
+        actor,
+        message: `Update secret ${inputSecret.newSecretName || secret.key}`,
+        changes: [
+          {
+            secretKey: inputSecret.newSecretName || secret.key,
+            changeType: "update",
+            value: inputSecret.secretValue || "",
+            comment: inputSecret.secretComment || ""
+          }
+        ]
+      });
     }
 
     await pruneRetentionForSecrets(projectId, [secretId]);
@@ -946,6 +1085,12 @@ export const secretV2BridgeServiceFactory = ({
     if (inputSecret.type === SecretType.Shared) {
       if (secretToDelete.isHoneyTokenSecret)
         throw new BadRequestError({ message: "Cannot delete honey token secrets" });
+      await enforceChangeApprovalPolicyIfHard({
+        projectId,
+        envSlug: folder.environment.slug,
+        secretPath,
+        actor
+      });
     }
 
     if (inputSecret.type === SecretType.Personal) {
@@ -1020,6 +1165,15 @@ export const secretV2BridgeServiceFactory = ({
               secretKeys: [secretToDelete.key]
             }
           ]
+        });
+        await recordPitrCommitIfShared({
+          projectId,
+          envSlug: folder.environment.slug,
+          folderId: folder.id,
+          secretPath,
+          actor,
+          message: `Delete secret ${secretToDelete.key}`,
+          changes: [{ secretKey: secretToDelete.key, changeType: "delete" }]
         });
       }
 

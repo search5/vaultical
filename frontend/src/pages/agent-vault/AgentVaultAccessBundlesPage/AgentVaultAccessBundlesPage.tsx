@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
+
+import { CeAvBundlesSection } from "../components/CeAgentVaultSections";
 import {
   ChevronDownIcon,
   MoreHorizontalIcon,
@@ -503,6 +505,7 @@ export const AgentVaultAccessBundlesPage = () => {
           if (!isOpen) setBundleToDelete(null);
         }}
       />
+      <CeAvBundlesSection />
     </div>
   );
 };

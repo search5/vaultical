@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
+
+import { CePamWorkspace } from "@app/pages/pam/components/CePamWorkspace";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -265,6 +267,7 @@ export const PamDiscoveryPage = () => {
         onClose={sheet.closeSheet}
       />
       <DeleteSourceDialog source={deleting} onClose={() => setDeleting(undefined)} />
+      <CePamWorkspace />
     </TooltipProvider>
   );
 };

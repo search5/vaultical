@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
+
+import { CePamWorkspace } from "@app/pages/pam/components/CePamWorkspace";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -384,6 +386,7 @@ export const PamSessionsPage = () => {
         projectId={projectId}
         onClose={() => setTerminating(undefined)}
       />
+      <CePamWorkspace />
     </TooltipProvider>
   );
 };

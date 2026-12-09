@@ -2,6 +2,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ShieldIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
+
+import { CeAvDelegationsSection } from "../components/CeAgentVaultSections";
 import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@app/components/v3";
 import {
   ProjectPermissionMemberActions,
@@ -87,6 +89,7 @@ export const AgentVaultAccessControlPage = () => {
         description="Manage access for users, machine identities, and groups."
       />
       <AgentVaultAccessControlTabsWithPermission />
+      <CeAvDelegationsSection />
     </div>
   );
 };

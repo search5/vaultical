@@ -37,6 +37,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AgentVaultDocs, nameList, plural } from "../resources/agent-vault-utils";
+import { CeAvV4AccessBundlesPanel } from "../ce-agent-vault-v4-panels";
 import { ManageAccessSheet } from "../resources/manage-access-sheet";
 import { DateCell, ServiceIconStack } from "../resources/shared";
 
@@ -382,5 +383,10 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
 
 export const AgentVaultAccessBundlesPage = () => {
   const { orgId, projectId } = useParams({ from: route });
-  return <AccessBundles key={projectId} orgId={orgId} projectId={projectId} />;
+  return (
+    <Stack gap={24}>
+      <AccessBundles key={projectId} orgId={orgId} projectId={projectId} />
+      <CeAvV4AccessBundlesPanel projectId={projectId} />
+    </Stack>
+  );
 };

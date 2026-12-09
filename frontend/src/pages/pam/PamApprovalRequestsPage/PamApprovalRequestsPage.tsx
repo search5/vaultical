@@ -40,6 +40,7 @@ import { TPamAccessRequest } from "@app/hooks/api/pam/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { AccessTypeBadge } from "../components/AccessTypeBadge";
+import { CePamWorkspace } from "../components/CePamWorkspace";
 import { AccountPlatformIcon } from "../components/AccountPlatformIcon";
 import { getRequestStatusInfo } from "../components/approvalRequestStatus";
 import { formatDuration } from "../components/formatDuration";
@@ -283,6 +284,7 @@ export const PamApprovalRequestsPage = () => {
         )}
       </Card>
 
+      <CePamWorkspace />
       <ApprovalRequestDetailSheet
         request={selectedRequest}
         isOpen={!!selectedRequest}

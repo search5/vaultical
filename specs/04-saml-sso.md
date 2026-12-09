@@ -130,3 +130,50 @@
   2. 네이티브 로그인 화면 **View SSO options → SAML → Work Email** → SP-Initiated AuthnRequest → Mock IdP 자동 POST 폼 → ACS 검증 → JIT 신규 사용자 로그인 완료 대시보드 (스크린샷)
   3. SAML 그룹 속성 자동 동기화 결과 확인 (스크린샷)
   4. 비허용 도메인 403 차단 및 위조 서명 400 거부 확인 (스크린샷)
+
+
+---
+
+## 7. 프론트엔드 정밀 감사 Full-Feature 보완 명세 (v1.2)
+
+> 2026-12-09 v3/v4 프론트엔드 전수 감사 결과를 반영한 보완 명세입니다.
+
+### 7.1 SP Metadata XML 직접 다운로드 컨트롤 추가 (v3 & v4)
+- **대상 파일**:
+  - v3: `frontend/src/pages/organization/SettingsPage/components/OrgSsoTab/CeSamlSsoSection.tsx`
+  - v4: `frontend/src/pages/v4/organization/SsoPage/sso/ce-saml-section.tsx`
+- **동작 명세**:
+  - SP Metadata URL 행에 기존 `Copy` 버튼 옆에 `Download XML` 버튼(`data-testid="ce-saml-download-metadata-btn"`)을 배치한다.
+  - 클릭 시 `/api/v1/ce/sso/saml/metadata/:orgSlug` 응답을 `infisical-sp-metadata-<orgSlug>.xml` 파일명으로 즉시 로컬 다운로드한다(`download` 속성 또는 `fetch` + `Blob` 다운로드, 백엔드 `Content-Disposition: attachment` 옵션 호환).
+  - 번역 키: `ce.samlSso.downloadMetadataXml` (`"Download XML"` / `"XML 다운로드"`).
+
+### 7.2 SAML 로그인 페이지 v3/v4 `ko` i18n 전면 적용
+- 3단계 `ce.auth.*` 공통 키(`ssoPageTitle`, `ssoHeading`, `workEmailLabel`, `continueWithProvider`, `backToLogin`, `invalidWorkEmail`)를 v3 `LoginSsoPage.tsx` 및 v4 `SsoLoginPage.tsx`의 `type="SAML"` 경로에도 동일하게 적용한다.
+
+### 7.3 보완 검증 기준
+- Playwright E2E(`e2e/tests/ce-saml-sso.spec.ts`)에서 `ce-saml-download-metadata-btn` 클릭 시 `download` 이벤트가 발생하고 다운로드된 XML 본문에 `<EntityDescriptor` 및 `AssertionConsumerService`가 포함됨을 검증한다.
+
+
+### 7.4 교차 감사 추가 정책·IdP Metadata 임포트·v4 어댑터·i18n 계약 (v1.3)
+1. **조직 Enforce SSO · Break-Glass · Auto-Provision · 그룹 Full Sync**:
+   - `ce_saml_sso_configs`에 `enforceSso` (boolean 기본 `false`), `autoProvisionUsers` (boolean 기본 `true`), `pruneRemovedGroupMemberships` (boolean 기본 `true`)를 추가하며, 3단계와 동일한 Break-Glass 관리자 복구 및 그룹 Full Sync 규칙을 적용한다.
+2. **IdP Metadata XML 임포트 및 Non-Goal 범위 명시**:
+   - 관리자가 IdP Metadata XML URL 또는 XML 파일을 붙여넣기/업로드하면 `entryPoint`, `idpIssuer`, `idpCert`를 자동 추출하는 `POST /api/v1|v4/ce/sso/saml/config/parse-idp-metadata` 및 UI 임포트 버튼을 제공한다.
+   - **Non-Goal 명시**: SAML Single Logout (SLO) 및 XML `EncryptedAssertion` 복호화는 본 CE 범위 외로 명시하며, 수신 시 `400`으로 명확한 안내 메시지를 반환한다.
+3. **v4 어댑터 및 설정 화면 `ko` i18n**:
+   - `frontend/src/pages/v4/data/sso/{contract,live,demo}.ts`에 `useCeSamlConfig`, `useUpsertCeSamlConfig`, `useDeleteCeSamlConfig`, `useParseCeSamlIdpMetadata` 및 데모 픽스처를 등록하고, v3/v4 `CeSamlSsoSection` 전체 필드에 `ce.samlSso.*` `en`/`ko` 키를 적용한다.
+
+
+### 7.5 백그라운드 스케줄러 명세
+- **`ce-saml-cert-expiry-monitor`** (Cron: 매일 03:00 UTC, 분산 락 적용):
+  - 활성화된 `ce_saml_sso_configs`의 IdP X.509 인증서 만료일(`notAfter`)을 점검하여 만료 30일·7일·1일 전 및 만료 시 조직 관리자에게 경고 알림(이메일/Webhook/공통 Alerting, 동일 임계치 1회 중복 억제) 및 감사 로그를 기록한다.
+- **`ce-saml-replay-cache-cleanup`**: SAML `Assertion ID` 및 `InResponseTo` 리플레이 방지 키는 Redis TTL로 자동 만료한다.
+
+
+### 7.6 설정 저장·변경·삭제 후 런타임 반응 계약 (Post-Save Runtime Semantics)
+- **설정 저장(`PUT`) 직후**:
+  - 새 `idpCert`가 전달되면 즉시 X.509 파싱을 수행해 `certFingerprint`와 `certExpiresAt`을 재계산·저장하고, 이전 인증서의 만료 알림 Dedup 키를 무효화한다(`idpCert` 생략 시 기존 KMS 암호화 인증서 보존).
+  - `allowIdpInitiated`, `wantAssertionsSigned`, `allowedEmailDomains`, 속성 매핑 변경은 **다음 AuthnRequest 및 ACS POST 요청부터 즉시 적용**된다.
+- **조직 잠김(Lockout) 방지 안전장치**:
+  - `enforceSso: true` 저장은 `isActive === true`이고 `entryPoint`, `idpCert`가 유효하게 설정된 경우에만 허용한다(미완성 시 `400 BadRequestError`).
+  - `isActive: false`로 비활성화하거나 설정 삭제(`DELETE`) 시 `enforceSso`를 **자동으로 `false`로 안전 해제**하며, SAML 리졸버 및 ACS 엔드포인트가 즉시 요청을 거부한다.

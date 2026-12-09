@@ -12,6 +12,7 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { splitFullName, TSsoCeSessionServiceFactory } from "@app/services/sso-ce/sso-ce-session-service";
 
+import { normalizeEnforceSsoFlag } from "../sso-ce/sso-ce-policy-fns";
 import { TCeOAuth2ConfigRow, TOAuth2SsoCeDALFactory } from "./oauth2-sso-ce-dal";
 import {
   buildAuthorizationUrl,
@@ -81,6 +82,9 @@ const formatPublicConfig = (row: TCeOAuth2ConfigRow) => ({
   allowedEmailDomains: row.allowedEmailDomains,
   manageGroupMemberships: row.manageGroupMemberships,
   usePkce: row.usePkce,
+  enforceSso: Boolean(row.enforceSso),
+  autoProvisionUsers: row.autoProvisionUsers ?? true,
+  pruneRemovedGroupMemberships: row.pruneRemovedGroupMemberships ?? true,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt
 });
@@ -191,7 +195,10 @@ export const oauth2SsoCeServiceFactory = ({
     groupsClaim,
     allowedEmailDomains,
     manageGroupMemberships,
-    usePkce
+    usePkce,
+    enforceSso = false,
+    autoProvisionUsers = true,
+    pruneRemovedGroupMemberships = true
   }: {
     actor: TActorContext;
     protocolMode: TCeOAuth2ProtocolMode;
@@ -213,6 +220,9 @@ export const oauth2SsoCeServiceFactory = ({
     allowedEmailDomains?: string | null;
     manageGroupMemberships: boolean;
     usePkce: boolean;
+    enforceSso?: boolean;
+    autoProvisionUsers?: boolean;
+    pruneRemovedGroupMemberships?: boolean;
   }) => {
     await assertOrgSsoPerm(actor, OrgPermissionActions.Edit);
     validateOAuth2ConfigInput(
@@ -266,7 +276,15 @@ export const oauth2SsoCeServiceFactory = ({
       groupsClaim: groupsClaim.trim() || "groups",
       allowedEmailDomains: allowedEmailDomains?.trim() || null,
       manageGroupMemberships,
-      usePkce
+      usePkce,
+      enforceSso: normalizeEnforceSsoFlag({
+        enforceSso,
+        isActive,
+        isConfigComplete: Boolean(clientId.trim()),
+        providerLabel: "OAuth 2.0 / OIDC"
+      }),
+      autoProvisionUsers,
+      pruneRemovedGroupMemberships
     });
 
     return formatPublicConfig(saved);

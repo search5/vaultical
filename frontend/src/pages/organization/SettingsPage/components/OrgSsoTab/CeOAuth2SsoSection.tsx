@@ -62,6 +62,7 @@ export const CeOAuth2SsoSection = () => {
   const [allowedEmailDomains, setAllowedEmailDomains] = useState("");
   const [manageGroupMemberships, setManageGroupMemberships] = useState(false);
   const [usePkce, setUsePkce] = useState(true);
+  const [enforceSso, setEnforceSso] = useState(false);
   const [discoveryPreview, setDiscoveryPreview] = useState<TCeOAuth2DiscoveryResult | null>(null);
 
   useEffect(() => {
@@ -86,6 +87,7 @@ export const CeOAuth2SsoSection = () => {
     setAllowedEmailDomains(config.allowedEmailDomains ?? "");
     setManageGroupMemberships(config.manageGroupMemberships);
     setUsePkce(config.usePkce);
+    setEnforceSso(Boolean(config.enforceSso));
   }, [config]);
 
   const callbackUrl =
@@ -121,7 +123,8 @@ export const CeOAuth2SsoSection = () => {
         groupsClaim,
         allowedEmailDomains: allowedEmailDomains.trim() || null,
         manageGroupMemberships,
-        usePkce
+        usePkce,
+        enforceSso
       });
       setClientSecret("");
       createNotification({
@@ -565,6 +568,15 @@ export const CeOAuth2SsoSection = () => {
                 onChange={(e) => setManageGroupMemberships(e.target.checked)}
               />
               {t("ce.oauth2Sso.syncGroupsLabel", { defaultValue: "Sync Group Memberships" })}
+            </label>
+            <label htmlFor="ce-oauth2-enforce-sso" className="flex items-center gap-2">
+              <input
+                id="ce-oauth2-enforce-sso"
+                type="checkbox"
+                checked={enforceSso}
+                onChange={(e) => setEnforceSso(e.target.checked)}
+              />
+              {t("ce.sso.enforceSsoLabel", { defaultValue: "Enforce SSO (Lockout-safe)" })}
             </label>
           </div>
 

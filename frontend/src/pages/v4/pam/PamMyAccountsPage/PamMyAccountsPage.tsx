@@ -1,6 +1,8 @@
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+
+import { CePamWorkspace } from "@app/pages/pam/components/CePamWorkspace";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
@@ -48,6 +50,7 @@ export const PamMyAccountsPage = () => {
         />
       </Stack>
       {overlays.overlays}
+      <CePamWorkspace />
     </TooltipProvider>
   );
 };

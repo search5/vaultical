@@ -1,4 +1,31 @@
 import type {
+  TCePamAccessRequest,
+  TCePamAccount,
+  TCePamDiscoveredAsset,
+  TCePamDiscoverySource,
+  TCePamFolder,
+  TCePamPosturePolicy,
+  TCePamSession,
+  useCePamResources,
+  useCreateCePamAccessRequest,
+  useCreateCePamAccount,
+  useCreateCePamDiscoverySource,
+  useCreateCePamFolder,
+  useCreateCePamPosturePolicy,
+  useCreateCePamResource,
+  useDeleteCePamPosturePolicy,
+  useDeleteCePamResource,
+  useExecuteCePamSql,
+  useHeartbeatCePamResource,
+  useImportCePamDiscoveredAsset,
+  useIssueCePamSessionTicket,
+  useReviewCePamAccessRequest,
+  useRotateCePamAccount,
+  useSaveCePamRecording,
+  useScanCePamDiscoverySource,
+  useTerminateCePamSession
+} from "@app/hooks/api/pamCe";
+import type {
   TPamAccessRequest,
   TPamAccount,
   useCreatePamAccount,
@@ -80,4 +107,31 @@ export type PamAdapter = PamSubdomainAdapters & {
   usePendingMyApproval: () => V4QueryResult<TPamAccessRequest[]>;
   useReviewAccessRequest: MutationOf<typeof useReviewPamAccessRequest>;
   useRevokeAccessRequest: MutationOf<typeof useRevokePamAccessRequest>;
+  useCeFolders: () => V4QueryResult<TCePamFolder[]>;
+  useCreateCeFolder: MutationOf<typeof useCreateCePamFolder>;
+  useCeResources: () => ReturnType<typeof useCePamResources>;
+  useCreateCeResource: MutationOf<typeof useCreateCePamResource>;
+  useDeleteCeResource: MutationOf<typeof useDeleteCePamResource>;
+  useHeartbeatCeResource: MutationOf<typeof useHeartbeatCePamResource>;
+  useCeAccounts: () => V4QueryResult<TCePamAccount[]>;
+  useCreateCeAccount: MutationOf<typeof useCreateCePamAccount>;
+  useRotateCeAccount: MutationOf<typeof useRotateCePamAccount>;
+  useCeAccessRequests: () => V4QueryResult<TCePamAccessRequest[]>;
+  useCreateCeAccessRequest: MutationOf<typeof useCreateCePamAccessRequest>;
+  useReviewCeAccessRequest: MutationOf<typeof useReviewCePamAccessRequest>;
+  useCeSessions: () => V4QueryResult<TCePamSession[]>;
+  useIssueCeSessionTicket: MutationOf<typeof useIssueCePamSessionTicket>;
+  useTerminateCeSession: MutationOf<typeof useTerminateCePamSession>;
+  useExecuteCeSql: MutationOf<typeof useExecuteCePamSql>;
+  useSaveCeRecording: MutationOf<typeof useSaveCePamRecording>;
+  useCeDiscovery: () => V4QueryResult<{
+    sources: TCePamDiscoverySource[];
+    assets: TCePamDiscoveredAsset[];
+  }>;
+  useCreateCeDiscoverySource: MutationOf<typeof useCreateCePamDiscoverySource>;
+  useScanCeDiscoverySource: MutationOf<typeof useScanCePamDiscoverySource>;
+  useImportCeDiscoveredAsset: MutationOf<typeof useImportCePamDiscoveredAsset>;
+  useCePosturePolicies: () => V4QueryResult<TCePamPosturePolicy[]>;
+  useCreateCePosturePolicy: MutationOf<typeof useCreateCePamPosturePolicy>;
+  useDeleteCePosturePolicy: MutationOf<typeof useDeleteCePamPosturePolicy>;
 };

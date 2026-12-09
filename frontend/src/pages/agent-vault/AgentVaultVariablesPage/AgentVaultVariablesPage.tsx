@@ -2,6 +2,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { BracesIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
+
+import { CeAvVariablesSection } from "../components/CeAgentVaultSections";
 import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@app/components/v3";
 import {
   ProjectPermissionAgentVaultVariableActions,
@@ -74,6 +76,7 @@ export const AgentVaultVariablesPage = () => {
       ) : (
         <VariablesCard scope={AgentVaultVariableScope.Personal} />
       )}
+      <CeAvVariablesSection />
     </div>
   );
 };

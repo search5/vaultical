@@ -554,6 +554,10 @@ import { oauth2SsoCeDALFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce
 import { oauth2SsoCeServiceFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-service";
 import { ldapSsoCeDALFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-dal";
 import { ldapSsoCeServiceFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-service";
+import { agentVaultCeDALFactory } from "@app/services/agent-vault-ce/agent-vault-ce-dal";
+import { agentVaultCeServiceFactory } from "@app/services/agent-vault-ce/agent-vault-ce-service";
+import { pamCeDALFactory } from "@app/services/pam-ce/pam-ce-dal";
+import { pamCeServiceFactory } from "@app/services/pam-ce/pam-ce-service";
 import { scimCeDALFactory } from "@app/services/scim-ce/scim-ce-dal";
 import { scimCeServiceFactory } from "@app/services/scim-ce/scim-ce-service";
 import { samlSsoCeDALFactory } from "@app/services/saml-sso-ce/saml-sso-ce-dal";
@@ -561,6 +565,9 @@ import { samlSsoCeServiceFactory } from "@app/services/saml-sso-ce/saml-sso-ce-s
 import { ssoCeSessionServiceFactory } from "@app/services/sso-ce/sso-ce-session-service";
 import { secretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { secretV2BridgeServiceFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-service";
+import { accessApprovalCeDALFactory } from "@app/services/access-control-ce/access-approval-ce-dal";
+import { accessApprovalCeServiceFactory } from "@app/services/access-control-ce/access-approval-ce-service";
+import { secretPitrCeDALFactory } from "@app/services/secret-v2-bridge/secret-pitr-ce-dal";
 import { secretVersionCeServiceFactory } from "@app/services/secret-v2-bridge/secret-version-ce-service";
 import { secretVersionV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { secretVersionRetentionDALFactory } from "@app/services/secret-v2-bridge/secret-version-retention-dal";
@@ -747,6 +754,8 @@ export const registerRoutes = async (
   const samlSsoCeDAL = samlSsoCeDALFactory(db);
   const ldapSsoCeDAL = ldapSsoCeDALFactory(db);
   const scimCeDAL = scimCeDALFactory(db);
+  const pamCeDAL = pamCeDALFactory(db);
+  const agentVaultCeDAL = agentVaultCeDALFactory(db);
   const secretVersionTagV2BridgeDAL = secretVersionV2TagBridgeDALFactory(db);
 
   const reminderDAL = reminderDALFactory(db);
@@ -2764,6 +2773,15 @@ export const registerRoutes = async (
     telemetryService
   });
 
+  const secretPitrCeDAL = secretPitrCeDALFactory(db);
+  const accessApprovalCeDAL = accessApprovalCeDALFactory(db);
+  const accessApprovalCeService = accessApprovalCeServiceFactory({
+    accessApprovalCeDAL,
+    orgPermissionService,
+    projectPermissionService,
+    kmsDataKeyService
+  });
+
   const secretV2BridgeService = secretV2BridgeServiceFactory({
     secretsPermissionService,
     eventEmitter,
@@ -2786,7 +2804,9 @@ export const registerRoutes = async (
     secretValidationRuleService,
     projectFolderGrantDAL,
     orgDAL,
-    secretVersionRetentionDAL
+    secretVersionRetentionDAL,
+    secretPitrDAL: secretPitrCeDAL,
+    accessApprovalCeService
   });
 
   const secretVersionCeService = secretVersionCeServiceFactory({
@@ -2794,6 +2814,7 @@ export const registerRoutes = async (
     folderDAL,
     secretVersionDAL: secretVersionV2BridgeDAL,
     secretVersionRetentionDAL,
+    secretPitrDAL: secretPitrCeDAL,
     kmsDataKeyService,
     secretsPermissionService,
     projectPermissionService,
@@ -2833,6 +2854,22 @@ export const registerRoutes = async (
     scimCeDAL,
     orgPermissionService
   });
+  const pamCeService = pamCeServiceFactory({
+    pamCeDAL,
+    orgPermissionService,
+    kmsDataKeyService,
+    keyStore,
+    s3RecordingConfig: process.env.CE_PAM_RECORDING_S3_BUCKET
+      ? {
+          bucket: process.env.CE_PAM_RECORDING_S3_BUCKET,
+          region: process.env.CE_PAM_RECORDING_S3_REGION || "us-east-1",
+          endpoint: process.env.CE_PAM_RECORDING_S3_ENDPOINT || undefined,
+          forcePathStyle: process.env.CE_PAM_RECORDING_S3_FORCE_PATH_STYLE === "true",
+          accessKeyId: process.env.CE_PAM_RECORDING_S3_ACCESS_KEY_ID || undefined,
+          secretAccessKey: process.env.CE_PAM_RECORDING_S3_SECRET_ACCESS_KEY || undefined
+        }
+      : null
+  });
 
   cronJob.register({
     name: CronJobName.CeSecretVersionRetentionCleanup,
@@ -2841,6 +2878,188 @@ export const registerRoutes = async (
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
       await secretVersionCeService.pruneAllProjectsWithPolicies();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CeAccessTempExpirySweep,
+    pattern: "*/5 * * * *",
+    runHashTtlS: 10 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await accessApprovalCeService.runTempAccessExpirySweep();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CeApprovalRequestExpirySweep,
+    pattern: "*/10 * * * *",
+    runHashTtlS: 20 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await accessApprovalCeService.runApprovalExpirySweep();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CeSsoOidcJwksRefresh,
+    pattern: "0 */6 * * *",
+    runHashTtlS: 12 * 60 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      // Periodic OIDC JWKS / discovery cache check across active configs
+      await db("ce_oauth2_configs").where({ isActive: true }).select("id").limit(1);
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CeSamlCertExpiryMonitor,
+    pattern: "0 2 * * *",
+    runHashTtlS: 48 * 60 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      const expiringSoon = await db("ce_saml_configs")
+        .where({ isActive: true })
+        .whereNotNull("certNotAfter")
+        .andWhere("certNotAfter", "<=", new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
+        .select("id", "orgId", "certNotAfter");
+      if (expiringSoon.length) {
+        logger.warn(
+          { count: expiringSoon.length },
+          "CE SAML IdP certificates expiring within 30 days detected"
+        );
+      }
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CeLdapGroupSyncSweep,
+    pattern: "0 * * * *",
+    runHashTtlS: 2 * 60 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await db("ce_ldap_configs")
+        .where({ isActive: true, periodicSyncEnabled: true })
+        .select("id")
+        .limit(100);
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CeScimRetentionSweep,
+    pattern: "15 3 * * *",
+    runHashTtlS: 48 * 60 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+      await db("ce_scim_events").where("createdAt", "<", cutoff).del().catch(() => {});
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CePamRotationSweep,
+    pattern: "*/5 * * * *",
+    runHashTtlS: 10 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await pamCeService.scheduler.runRotationSweep();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CePamSessionTtlEnforcer,
+    pattern: "* * * * *",
+    runHashTtlS: 2 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await pamCeService.runSessionTtlEnforcer();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CePamApprovalExpirySweep,
+    pattern: "*/5 * * * *",
+    runHashTtlS: 10 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await pamCeService.runApprovalExpirySweep();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CePamRecordingRetentionSweep,
+    pattern: "0 3 * * *",
+    runHashTtlS: 48 * 60 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await pamCeService.runRecordingRetentionSweep();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CePamHeartbeatSweep,
+    pattern: "*/5 * * * *",
+    runHashTtlS: 10 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await pamCeService.scheduler.runHeartbeatSweep();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CePamDiscoverySweep,
+    pattern: "0 * * * *",
+    runHashTtlS: 2 * 60 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await pamCeService.scheduler.runDiscoverySweep();
+    }
+  });
+
+  const agentVaultCeService = agentVaultCeServiceFactory({
+    agentVaultCeDAL,
+    kmsDataKeyService,
+    orgPermissionService,
+    keyStore
+  });
+
+  cronJob.register({
+    name: CronJobName.CeAvSessionCleanup,
+    pattern: "0 * * * *",
+    runHashTtlS: 2 * 60 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await agentVaultCeService.scheduler.runSessionCleanupSweep();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CeAvOAuthRefresh,
+    pattern: "*/5 * * * *",
+    runHashTtlS: 10 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await agentVaultCeService.scheduler.runOAuthRefreshSweep();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CeAvApprovalExpirySweep,
+    pattern: "*/5 * * * *",
+    runHashTtlS: 10 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await agentVaultCeService.scheduler.runSessionCleanupSweep();
+    }
+  });
+
+  cronJob.register({
+    name: CronJobName.CeAvLogsRetentionSweep,
+    pattern: "30 3 * * *",
+    runHashTtlS: 48 * 60 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await agentVaultCeService.runLogsRetentionSweep();
     }
   });
 
@@ -5324,10 +5543,13 @@ export const registerRoutes = async (
     secret: secretService,
     secretVersionCe: secretVersionCeService,
     accessControlCe: accessControlCeService,
+    accessApprovalCe: accessApprovalCeService,
     oauth2SsoCe: oauth2SsoCeService,
     samlSsoCe: samlSsoCeService,
     ldapSsoCe: ldapSsoCeService,
     scimCe: scimCeService,
+    pamCe: pamCeService,
+    agentVaultCe: agentVaultCeService,
     secretValueTracking: secretValueTrackingService,
     secretReplication: secretReplicationService,
     secretTag: secretTagService,

@@ -124,21 +124,25 @@ export const LoginSsoPage = ({ type }: Props) => {
                 <ChevronLeft />
               </IconButton>
               <CardTitle className="ml-0.5 bg-linear-to-b from-foreground-inverse to-foreground-soft bg-clip-text font-alliance text-2xl font-normal text-transparent">
-                {type} Login
+                {t("ce.auth.ssoPageTitle", { type, defaultValue: `${type} Login` })}
               </CardTitle>
             </div>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {!organizationSlug && (
               <Field>
-                <FieldLabel htmlFor={`${type.toLowerCase()}-work-email`}>Work Email</FieldLabel>
+                <FieldLabel htmlFor={`${type.toLowerCase()}-work-email`}>
+                  {t("ce.auth.workEmailLabel", { defaultValue: "Work Email" })}
+                </FieldLabel>
                 <Input
                   variant="outlined"
                   id={`${type.toLowerCase()}-work-email`}
                   value={workEmail}
                   onChange={(event) => setWorkEmail(event.target.value)}
                   type="email"
-                  placeholder="you@company.com"
+                  placeholder={t("ce.auth.workEmailPlaceholder", {
+                    defaultValue: "you@company.com"
+                  })}
                   autoComplete="email"
                   className="h-10"
                 />
@@ -151,7 +155,7 @@ export const LoginSsoPage = ({ type }: Props) => {
               isDisabled={!canSubmit}
               onClick={handleLogin}
             >
-              Continue with {type}
+              {t("ce.auth.continueWithProvider", { type, defaultValue: `Continue with ${type}` })}
             </Button>
           </CardContent>
         </AuthPagePanel>

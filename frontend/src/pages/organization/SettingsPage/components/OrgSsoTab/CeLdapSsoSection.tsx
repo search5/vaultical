@@ -64,6 +64,10 @@ export const CeLdapSsoSection = () => {
   const [groupNameAttribute, setGroupNameAttribute] = useState("cn");
   const [caCert, setCaCert] = useState("");
   const [tlsRejectUnauthorized, setTlsRejectUnauthorized] = useState(true);
+  const [useStartTls, setUseStartTls] = useState(false);
+  const [enforceSso, setEnforceSso] = useState(false);
+  const [resolveNestedGroups, setResolveNestedGroups] = useState(false);
+  const [periodicSyncEnabled, setPeriodicSyncEnabled] = useState(false);
   const [allowedEmailDomains, setAllowedEmailDomains] = useState("");
   const [autoProvisionUsers, setAutoProvisionUsers] = useState(true);
   const [manageGroupMemberships, setManageGroupMemberships] = useState(false);
@@ -109,6 +113,10 @@ export const CeLdapSsoSection = () => {
     setGroupNameAttribute(config.groupNameAttribute);
     setCaCert(config.caCert ?? "");
     setTlsRejectUnauthorized(config.tlsRejectUnauthorized);
+    setUseStartTls(Boolean(config.useStartTls));
+    setEnforceSso(Boolean(config.enforceSso));
+    setResolveNestedGroups(Boolean(config.resolveNestedGroups));
+    setPeriodicSyncEnabled(Boolean(config.periodicSyncEnabled));
     setAllowedEmailDomains(config.allowedEmailDomains.join(", "));
     setAutoProvisionUsers(config.autoProvisionUsers);
     setManageGroupMemberships(config.manageGroupMemberships);
@@ -133,6 +141,10 @@ export const CeLdapSsoSection = () => {
         groupNameAttribute: groupNameAttribute.trim() || "cn",
         caCert: caCert.trim() || null,
         tlsRejectUnauthorized,
+        useStartTls,
+        enforceSso,
+        resolveNestedGroups,
+        periodicSyncEnabled,
         allowedEmailDomains: parseDomainsInput(allowedEmailDomains),
         autoProvisionUsers,
         manageGroupMemberships
@@ -281,6 +293,46 @@ export const CeLdapSsoSection = () => {
                   onChange={(e) => setTlsRejectUnauthorized(e.target.checked)}
                 />
                 {t("ce.ldapSso.verifyTlsLabel", { defaultValue: "Verify TLS certificate" })}
+              </label>
+              <label htmlFor="ce-ldap-starttls" className="flex items-center gap-2 text-sm">
+                <input
+                  id="ce-ldap-starttls"
+                  type="checkbox"
+                  checked={useStartTls}
+                  disabled={!canEdit}
+                  onChange={(e) => setUseStartTls(e.target.checked)}
+                />
+                {t("ce.ldapSso.useStartTlsLabel", { defaultValue: "Use StartTLS" })}
+              </label>
+              <label htmlFor="ce-ldap-nested-groups" className="flex items-center gap-2 text-sm">
+                <input
+                  id="ce-ldap-nested-groups"
+                  type="checkbox"
+                  checked={resolveNestedGroups}
+                  disabled={!canEdit}
+                  onChange={(e) => setResolveNestedGroups(e.target.checked)}
+                />
+                {t("ce.ldapSso.resolveNestedGroupsLabel", { defaultValue: "Resolve Nested Groups (AD)" })}
+              </label>
+              <label htmlFor="ce-ldap-periodic-sync" className="flex items-center gap-2 text-sm">
+                <input
+                  id="ce-ldap-periodic-sync"
+                  type="checkbox"
+                  checked={periodicSyncEnabled}
+                  disabled={!canEdit}
+                  onChange={(e) => setPeriodicSyncEnabled(e.target.checked)}
+                />
+                {t("ce.ldapSso.periodicSyncLabel", { defaultValue: "Periodic Group Sync" })}
+              </label>
+              <label htmlFor="ce-ldap-enforce-sso" className="flex items-center gap-2 text-sm">
+                <input
+                  id="ce-ldap-enforce-sso"
+                  type="checkbox"
+                  checked={enforceSso}
+                  disabled={!canEdit}
+                  onChange={(e) => setEnforceSso(e.target.checked)}
+                />
+                {t("ce.sso.enforceSsoLabel", { defaultValue: "Enforce SSO (Lockout-safe)" })}
               </label>
             </div>
 

@@ -291,6 +291,17 @@
       "actorUuidPlaceholder": "액터 UUID (비워 두면 현재 사용자)",
       "noAssignments": "아직 할당된 항목이 없습니다."
     },
+    "secretVersioning": {
+      "valueChanged": "값 변경됨",
+      "commentChanged": "코멘트 변경됨",
+      "tagsChanged": "태그 변경됨",
+      "addedTags": "추가된 태그:",
+      "removedTags": "제거된 태그:",
+      "showDiffValues": "Diff 값 표시",
+      "hideDiffValues": "Diff 값 숨기기",
+      "restoreButton": "버전 복원",
+      "restoreRedactedWarning": "이 버전은 마스킹(삭제)되었습니다. 복원하면 현재 값이 빈 문자열로 덮어써집니다."
+    },
     "secretVersionRetention": {
       "title": "시크릿 버전 보존 정책 (CE)",
       "v4Title": "시크릿 버전 보존 정책 (CE)",
@@ -309,7 +320,11 @@
       "invalidRetentionDays": "보존 일수는 1-3650 사이의 정수이거나 무제한을 위해 비워 두어야 합니다.",
       "v4InvalidRetentionDays": "보존 일수는 1-3650 사이의 정수이거나 비워 두어야 합니다.",
       "updated": "시크릿 버전 보존 정책이 업데이트되었습니다.",
-      "v4Updated": "시크릿 버전 보존 정책이 업데이트되었습니다"
+      "v4Updated": "시크릿 버전 보존 정책이 업데이트되었습니다",
+      "maxPitrCommitsLabel": "폴더당 최대 PITR 커밋 수 (1-1000)",
+      "pitrRetentionDaysLabel": "PITR 보존 일수 (1-3650)",
+      "invalidMaxPitrCommits": "최대 PITR 커밋 수는 1-1000 사이의 정수이거나 무제한을 위해 비워 두어야 합니다.",
+      "invalidPitrRetentionDays": "PITR 보존 일수는 1-3650 사이의 정수이거나 무제한을 위해 비워 두어야 합니다."
     },
     "orgGroups": {
       "title": "CE 조직 그룹",
@@ -393,6 +408,14 @@
       "unassignRoleFailed": "조직 역할 할당 해제에 실패했습니다.",
       "v4UnassignRoleFailed": "조직 역할 할당 해제에 실패했습니다"
     },
+    "orgPrivileges": {
+      "title": "CE 조직 추가 권한",
+      "description": "사용자 또는 머신 아이덴티티에 기간 제한 또는 영구 추가 조직 권한을 부여합니다.",
+      "created": "조직 추가 권한이 부여되었습니다.",
+      "slugPlaceholder": "권한 슬러그 (예: temp-member-audit)",
+      "grantButton": "권한 부여",
+      "empty": "추가 조직 권한이 없습니다."
+    },
     "projectAccess": {
       "rolesTitle": "CE 사용자 지정 역할",
       "rolesDescription": "엔터프라이즈 플랜 제한 없이 CASL 권한 규칙 기반의 세분화된 프로젝트 역할을 생성합니다.",
@@ -413,6 +436,9 @@
       "v4CreateRoleFailed": "사용자 지정 역할 생성에 실패했습니다",
       "roleUpdated": "역할 {{slug}}이(가) 업데이트되었습니다.",
       "v4RoleUpdated": "역할 {{slug}}이(가) 업데이트되었습니다",
+      "temporaryLabel": "임시",
+      "addRule": "규칙",
+      "additionalRulesTitle": "추가 권한 규칙",
       "updateRoleFailed": "역할 업데이트에 실패했습니다.",
       "v4UpdateRoleFailed": "역할 업데이트에 실패했습니다",
       "deleteRoleAria": "역할 {{slug}} 삭제",
@@ -468,6 +494,9 @@
       "evaluateButton": "평가",
       "evaluateFailed": "권한 평가에 실패했습니다.",
       "v4EvaluateFailed": "권한 평가에 실패했습니다"
+    },
+    "sso": {
+      "enforceSsoLabel": "SSO 강제 적용 (잠금 방지)"
     },
     "oauth2Sso": {
       "title": "CE OAuth 2.0 / OIDC SSO",
@@ -593,7 +622,11 @@
       "deleted": "CE SAML 2.0 SSO 구성이 삭제되었습니다.",
       "v4Deleted": "CE SAML 2.0 SSO 구성이 삭제되었습니다",
       "deleteFailed": "SAML 2.0 SSO 구성 삭제에 실패했습니다.",
-      "v4DeleteFailed": "SAML 2.0 SSO 구성 삭제에 실패했습니다"
+      "v4DeleteFailed": "SAML 2.0 SSO 구성 삭제에 실패했습니다",
+      "downloadMetadataXml": "XML 다운로드",
+      "importIdpMetadataTitle": "IdP 메타데이터 XML 가져오기 (Entry Point, 발급자 및 인증서 자동 입력)",
+      "metadataImported": "IdP 메타데이터 XML을 양식 필드로 가져왔습니다.",
+      "importMetadataButton": "메타데이터 XML 파싱 및 입력"
     },
     "ldapSso": {
       "title": "CE LDAP SSO",
@@ -632,11 +665,30 @@
       "testSucceeded": "LDAP 연결에 성공했습니다 ({{latencyMs}}ms, 샘플 항목: {{sampleEntryCount}}개).",
       "testFailed": "LDAP 연결 테스트에 실패했습니다.",
       "deleted": "CE LDAP SSO 구성이 삭제되었습니다.",
-      "deleteFailed": "CE LDAP SSO 구성 삭제에 실패했습니다."
+      "deleteFailed": "CE LDAP SSO 구성 삭제에 실패했습니다.",
+      "useStartTlsLabel": "StartTLS 사용",
+      "resolveNestedGroupsLabel": "중첩 그룹 확인 (AD)",
+      "periodicSyncLabel": "주기적 그룹 동기화"
     },
     "auth": {
       "ssoSignInFailed": "SSO 로그인 실패",
-      "ldapSignInFailed": "LDAP 로그인 실패"
+      "ldapSignInFailed": "LDAP 로그인 실패",
+      "ssoPageTitle": "{{type}} 로그인",
+      "ssoHeading": "{{type}}로 로그인",
+      "workEmailLabel": "업무용 이메일",
+      "workEmailPlaceholder": "you@company.com",
+      "continueWithProvider": "{{type}}로 계속하기",
+      "backToLogin": "뒤로",
+      "invalidWorkEmail": "올바른 업무용 이메일을 먼저 입력해 주세요.",
+      "ldapPageTitle": "LDAP 로그인",
+      "ldapHeading": "LDAP로 로그인",
+      "orgSlugLabel": "조직 슬러그",
+      "orgSlugPlaceholder": "조직 슬러그를 입력하세요...",
+      "ldapUsernameLabel": "사용자명",
+      "ldapUsernamePlaceholder": "LDAP 사용자명을 입력하세요...",
+      "ldapPasswordLabel": "비밀번호",
+      "ldapPasswordPlaceholder": "LDAP 비밀번호를 입력하세요...",
+      "continueWithLdap": "LDAP로 계속하기"
     },
     "scim": {
       "title": "CE SCIM 2.0 프로비저닝",
@@ -680,6 +732,59 @@
       "colResource": "리소스",
       "colStatus": "상태",
       "colSummary": "요약"
+    },
+    "pam": {
+      "title": "CE 특권 접근 관리 (PAM)",
+      "description": "무상시 권한 볼팅, JIT 승인, 웹·네이티브 세션 브로커링, 암호화 녹화, 자동 탐색 및 디바이스 보안 상태 검증을 제공합니다.",
+      "recordingBackend": "녹화 저장소: {{backend}}",
+      "resourcesCount": "리소스",
+      "tabVault": "리소스 및 계정",
+      "tabRequests": "JIT 접근 요청",
+      "tabSessions": "세션 및 SQL 콘솔",
+      "tabGovernance": "탐색 및 보안 상태",
+      "addResourceTitle": "특권 리소스 추가",
+      "createResourceBtn": "리소스 생성",
+      "addAccountTitle": "특권 계정 볼팅",
+      "requireApproval": "세션 시작 전 JIT 승인 필수",
+      "vaultAccountBtn": "계정 저장",
+      "resourcesHeading": "특권 리소스 목록",
+      "accountsHeading": "볼팅된 계정 목록",
+      "requestAccessTitle": "임시 JIT 접근 요청",
+      "resourceCreated": "PAM 리소스가 생성되었습니다.",
+      "accountCreated": "PAM 계정이 KMS로 암호화 저장되었습니다.",
+      "accountRotated": "PAM 계정 자격 증명이 로테이션되었습니다.",
+      "breakGlassGranted": "긴급(Break-Glass) 접근이 승인되었습니다.",
+      "requestSubmitted": "JIT 접근 요청이 제출되었습니다.",
+      "sessionStarted": "PAM 브로커 세션이 시작되었습니다.",
+      "recordingSaved": "암호화된 세션 녹화가 저장되었습니다."
+    },
+    "agentVault": {
+      "servicesTitle": "CE Agent Vault 자격 증명 및 SSRF 정책",
+      "servicesDesc": "API 키를 KMS 암호화로 저장하고 호스트·메서드·SSRF 정책으로 통제합니다. 에이전트에는 평문이 노출되지 않습니다.",
+      "credentialCreated": "Agent Vault 자격 증명이 KMS로 안전하게 저장되었습니다.",
+      "personalOverrideTitle": "개인 자격 증명 재정의 (사용자별)",
+      "oauthTitle": "3-Legged OAuth 연결",
+      "oauthAuthorize": "권한 부여",
+      "bundlesTitle": "CE Agent Vault 액세스 번들",
+      "bundlesDesc": "자격 증명과 엔드포인트 규칙을 AI 에이전트 세션용 재사용 번들로 묶어 관리합니다.",
+      "sessionsTitle": "CE Agent Vault 세션 및 단기 토큰",
+      "sessionsDesc": "AI 에이전트용 단기 av_sess_ 토큰을 발급합니다. 토큰은 한 번만 표시되며 SHA-256으로 해시 저장됩니다.",
+      "liveConsoleTitle": "실시간 브로커 테스트 콘솔",
+      "liveConsoleRun": "브로커 호출 실행",
+      "skillsTitle": "CE Agent Vault 스킬 레지스트리",
+      "skillsDesc": "자격 증명 기반 비밀번호 및 변수 주입이 적용된 호출 가능 에이전트 도구를 정의합니다.",
+      "hooksTitle": "CE Agent Vault 가드레일 훅",
+      "hooksDesc": "PII 마스킹, 정규식 차단, 외부 웹훅 및 승인 게이트를 위한 실시간 사전/사후 훅을 구성합니다.",
+      "variablesTitle": "CE Agent Vault 변수",
+      "variablesDesc": "에이전트와 공유하는 비밀이 아닌 런타임 구성 값입니다.",
+      "proxiesTitle": "CE Agent Vault 프록시 CA 및 로컬 CLI 프록시",
+      "proxiesDesc": "HTTPS 포워드 프록시용 프로젝트 프록시 CA PEM을 발급하고 agent-vault-ce-cli serve로 에이전트를 연결합니다.",
+      "auditTitle": "CE Agent Vault 사용량, 할당량 및 세션 감사 로그",
+      "auditDesc": "실시간 LLM 토큰·비용 측정, RPM·일간·월간 할당량 및 브로커 호출 로그를 확인합니다.",
+      "delegationsTitle": "CE Agent Vault 권한 위임",
+      "delegationsDesc": "AI 에이전트에 범위·시간·호출 횟수가 제한된 액세스를 위임하고 언제든지 철회합니다.",
+      "settingsTitle": "CE Agent Vault 프로젝트 할당량 및 SSRF 가드레일",
+      "settingsDesc": "기본 RPM, 일간 요청 수 및 월간 LLM 토큰 한도를 설정합니다. 사설 RFC1918 및 클라우드 메타데이터 IP는 기본적으로 차단됩니다."
     }
   }
 }

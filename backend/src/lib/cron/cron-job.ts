@@ -58,7 +58,23 @@ export const CronJobName = {
   InstanceUpdateCheck: "instance-update-check",
   SecretReadActivityFlush: "secret-read-activity-flush",
   SecretReadActivityPrune: "secret-read-activity-prune",
-  CeSecretVersionRetentionCleanup: "ce-secret-version-retention-cleanup"
+  CeSecretVersionRetentionCleanup: "ce-secret-version-retention-cleanup",
+  CeAccessTempExpirySweep: "ce-access-temp-expiry-sweep",
+  CeApprovalRequestExpirySweep: "ce-approval-request-expiry-sweep",
+  CeSsoOidcJwksRefresh: "ce-sso-oidc-jwks-refresh",
+  CeSamlCertExpiryMonitor: "ce-saml-cert-expiry-monitor",
+  CeLdapGroupSyncSweep: "ce-ldap-group-sync-sweep",
+  CeScimRetentionSweep: "ce-scim-retention-sweep",
+  CePamRotationSweep: "ce-pam-rotation-sweep",
+  CePamHeartbeatSweep: "ce-pam-heartbeat-sweep",
+  CePamDiscoverySweep: "ce-pam-discovery-sweep",
+  CePamSessionTtlEnforcer: "ce-pam-session-ttl-enforcer",
+  CePamApprovalExpirySweep: "ce-pam-approval-expiry-sweep",
+  CePamRecordingRetentionSweep: "ce-pam-recording-retention-sweep",
+  CeAvSessionCleanup: "ce-av-session-cleanup",
+  CeAvOAuthRefresh: "ce-av-oauth-refresh",
+  CeAvApprovalExpirySweep: "ce-av-approval-expiry-sweep",
+  CeAvLogsRetentionSweep: "ce-av-logs-retention-sweep"
 } as const;
 
 const JITTER_INTERVAL_FRACTION = 0.25; // keep below ~0.48 so 30s retry fits before next 1-min fire

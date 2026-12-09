@@ -188,6 +188,9 @@ export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService }: TScimC
     const safeStart = Math.max(1, startIndex);
     const safeCount = Math.min(Math.max(1, count), 200);
     const parsedFilter = parseScimFilter(filter);
+    if (filter && filter.trim() && !parsedFilter) {
+      throw new ScimHttpError(400, `Unsupported or invalid SCIM filter: '${filter}'.`, "invalidFilter");
+    }
     const { users, totalResults } = await scimCeDAL.listOrgUsers(orgId, {
       filter: parsedFilter,
       startIndex: safeStart,
@@ -425,6 +428,9 @@ export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService }: TScimC
     const safeStart = Math.max(1, startIndex);
     const safeCount = Math.min(Math.max(1, count), 200);
     const parsedFilter = parseScimFilter(filter);
+    if (filter && filter.trim() && !parsedFilter) {
+      throw new ScimHttpError(400, `Unsupported or invalid SCIM filter: '${filter}'.`, "invalidFilter");
+    }
     const { groups, totalResults } = await scimCeDAL.listOrgGroups(orgId, {
       filter: parsedFilter,
       startIndex: safeStart,

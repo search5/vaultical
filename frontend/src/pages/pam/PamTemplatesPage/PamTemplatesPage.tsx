@@ -56,6 +56,8 @@ import { CopyIdMenuItem } from "../components/CopyIdMenuItem";
 import { PAM_TEMPLATE_TABS } from "../components/pamResourceTabs";
 import { PamDocsUrls } from "../pam-docs-urls";
 import { CreateTemplateModal } from "./components/CreateTemplateModal";
+import { CePamTemplatesSection } from "../components/CePamSidePageSections";
+import { CePamWorkspace } from "../components/CePamWorkspace";
 import { DeleteTemplateModal } from "./components/DeleteTemplateModal";
 import { MissingTemplatesCallout } from "./components/MissingTemplatesCallout";
 import { TemplateDetailSheet } from "./components/TemplateDetailSheet";
@@ -292,6 +294,7 @@ export const PamTemplatesPage = () => {
             </Table>
           )}
         </Card>
+        <CePamTemplatesSection />
       </div>
 
       <CreateTemplateModal
@@ -319,6 +322,7 @@ export const PamTemplatesPage = () => {
         onConfirm={handleDelete}
         isDeleting={deleteTemplate.isPending}
       />
+      <CePamWorkspace />
     </>
   );
 };

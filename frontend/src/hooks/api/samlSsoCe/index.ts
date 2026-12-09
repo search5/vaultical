@@ -21,6 +21,9 @@ export type TCeSamlConfig = {
   manageGroupMemberships: boolean;
   allowIdpInitiated: boolean;
   wantAssertionsSigned: boolean;
+  enforceSso?: boolean;
+  autoProvisionUsers?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -40,6 +43,9 @@ export type TCeSamlUpsertInput = {
   manageGroupMemberships: boolean;
   allowIdpInitiated: boolean;
   wantAssertionsSigned: boolean;
+  enforceSso?: boolean;
+  autoProvisionUsers?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
 };
 
 export const ceSamlSsoKeys = {

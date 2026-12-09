@@ -1,5 +1,7 @@
 import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+
+import { CePamWorkspace } from "@app/pages/pam/components/CePamWorkspace";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -132,6 +134,7 @@ export const PamFolderPage = () => {
         />
       </Stack>
       {overlays.overlays}
+      <CePamWorkspace />
     </TooltipProvider>
   );
 };

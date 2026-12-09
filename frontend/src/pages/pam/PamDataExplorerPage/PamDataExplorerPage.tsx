@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "@tanstack/react-router";
+
+import { CePamWorkspace } from "../components/CePamWorkspace";
 import {
   AlertTriangleIcon,
   DatabaseIcon,
@@ -524,6 +526,7 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
           </span>
         </div>
       </div>
+      <CePamWorkspace />
     </div>
   );
 };

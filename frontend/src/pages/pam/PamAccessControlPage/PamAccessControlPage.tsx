@@ -15,6 +15,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { GroupsTab } from "./components/GroupsTab";
 import { IdentitiesTab } from "./components/IdentitiesTab";
 import { MembersTab } from "./components/MembersTab";
+import { CePamPostureSection } from "../components/CePamSidePageSections";
 
 export enum PamAccessControlTab {
   Members = "members",
@@ -82,6 +83,7 @@ export const PamAccessControlPage = () => {
           <IdentitiesTab />
         </TabsContent>
       </Tabs>
+      <CePamPostureSection />
     </div>
   );
 };

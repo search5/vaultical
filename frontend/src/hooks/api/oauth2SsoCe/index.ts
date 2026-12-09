@@ -27,6 +27,9 @@ export type TCeOAuth2Config = {
   allowedEmailDomains: string | null;
   manageGroupMemberships: boolean;
   usePkce: boolean;
+  enforceSso?: boolean;
+  autoProvisionUsers?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -51,6 +54,9 @@ export type TCeOAuth2UpsertInput = {
   allowedEmailDomains?: string | null;
   manageGroupMemberships: boolean;
   usePkce: boolean;
+  enforceSso?: boolean;
+  autoProvisionUsers?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
 };
 
 export type TCeOAuth2DiscoveryResult = {

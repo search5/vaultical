@@ -38,6 +38,7 @@ import {
   TableRow
 } from "@app/components/v3";
 import { ConfirmationAlertDialog, PageHeader } from "@app/components/v3/platform";
+import { CePamWorkspace } from "../components/CePamWorkspace";
 import { useOrganization, useProject } from "@app/context";
 import {
   getUserTablePreference,
@@ -380,6 +381,7 @@ export const PamSessionsPage = () => {
         onTerminate={requestTerminate}
       />
 
+      <CePamWorkspace />
       <ConfirmationAlertDialog
         isOpen={!!sessionToTerminate}
         onOpenChange={(open) => {

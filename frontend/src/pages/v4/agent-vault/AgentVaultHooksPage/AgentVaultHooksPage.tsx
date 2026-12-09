@@ -36,6 +36,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { CeAvV4HooksPanel } from "../ce-agent-vault-v4-panels";
 import { DeleteHookDialog, HookFormSheet, HookUsedBy, HookViewSheet } from "../resources/hooks";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/hooks");
@@ -274,7 +275,10 @@ export const AgentVaultHooksPage = () => {
     <TooltipProvider>
       <PageTitle title="Hooks" />
       {isPending || canRead ? (
-        <Hooks key={projectId} orgId={orgId} projectId={projectId} />
+        <Stack gap={24}>
+          <Hooks key={projectId} orgId={orgId} projectId={projectId} />
+          <CeAvV4HooksPanel projectId={projectId} />
+        </Stack>
       ) : (
         <AccessRestricted
           missing={[

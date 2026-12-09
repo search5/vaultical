@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Alert } from "@infisical/cipher/ui/alert";
 import {
   AlertDialog,
@@ -40,6 +41,15 @@ const actorIcons = { user: undefined, identity: "machine" as const, platform: Se
 const actorName = (version: SecretVersion) =>
   version.actorType === "platform" ? "System" : version.actor;
 
+const formatDiffValue = (
+  side: { isRedacted: boolean; secretValueHidden: boolean; value: string | null },
+  visible: boolean
+) => {
+  if (side.isRedacted) return "[REDACTED]";
+  if (side.secretValueHidden) return "[HIDDEN]";
+  return visible ? (side.value ?? "") : "••••••••••••";
+};
+
 function VersionItem({
   secretId,
   version,
@@ -65,6 +75,7 @@ function VersionItem({
   onRestore: (value: string) => void;
   onRedact: () => void;
 }) {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   const [diffOpen, setDiffOpen] = useState(false);
   const [diffValuesVisible, setDiffValuesVisible] = useState(false);
@@ -165,9 +176,9 @@ function VersionItem({
                   }}
                 />
               )}
-              {!managed && !version.redacted && !hidden && !current && (
+              {!managed && !hidden && !current && (
                 <ActionButton
-                  label="Restore version"
+                  label={t("ce.secretVersioning.restoreButton", { defaultValue: "Restore version" })}
                   icon={RotateCcwIcon}
                   disabledReason={editBlock}
                   onClick={() => {
@@ -205,47 +216,67 @@ function VersionItem({
             <div className={styles.versionHead}>
               <span className={styles.versionMeta}>
                 <span>{`Diff v${version.version} -> v${currentVersion}`}</span>
-                {versionDiff?.valueChanged && <Badge tone="info">Value Changed</Badge>}
-                {versionDiff?.commentChanged && <Badge tone="outline">Comment Changed</Badge>}
-                {versionDiff?.tagsChanged && <Badge tone="outline">Tags Changed</Badge>}
+                {versionDiff?.valueChanged && (
+                  <Badge tone="info">
+                    {t("ce.secretVersioning.valueChanged", { defaultValue: "Value Changed" })}
+                  </Badge>
+                )}
+                {versionDiff?.commentChanged && (
+                  <Badge tone="outline">
+                    {t("ce.secretVersioning.commentChanged", { defaultValue: "Comment Changed" })}
+                  </Badge>
+                )}
+                {versionDiff?.tagsChanged && (
+                  <Badge tone="outline">
+                    {t("ce.secretVersioning.tagsChanged", { defaultValue: "Tags Changed" })}
+                  </Badge>
+                )}
               </span>
               {versionDiff &&
                 !(versionDiff.from.secretValueHidden && versionDiff.to.secretValueHidden) && (
                   <ActionButton
-                    label={diffValuesVisible ? "Hide diff values" : "Show diff values"}
+                    label={
+                      diffValuesVisible
+                        ? t("ce.secretVersioning.hideDiffValues", {
+                            defaultValue: "Hide diff values"
+                          })
+                        : t("ce.secretVersioning.showDiffValues", {
+                            defaultValue: "Show diff values"
+                          })
+                    }
                     name="eye"
                     onClick={() => setDiffValuesVisible((prev) => !prev)}
                   />
                 )}
             </div>
-            {diffPending ? (
-              <Skeleton height={44} />
-            ) : versionDiff ? (
+            {diffPending && <Skeleton height={44} />}
+            {!diffPending && versionDiff && (
               <Stack gap={4}>
                 <div className={styles.versionValue}>
-                  {`- v${versionDiff.fromVersion}: ${
-                    versionDiff.from.isRedacted
-                      ? "[REDACTED]"
-                      : versionDiff.from.secretValueHidden
-                        ? "[HIDDEN]"
-                        : diffValuesVisible
-                          ? (versionDiff.from.value ?? "")
-                          : "••••••••••••"
-                  }`}
+                  {`- v${versionDiff.fromVersion}: ${formatDiffValue(versionDiff.from, diffValuesVisible)}`}
                 </div>
                 <div className={styles.versionValue}>
-                  {`+ v${versionDiff.toVersion}: ${
-                    versionDiff.to.isRedacted
-                      ? "[REDACTED]"
-                      : versionDiff.to.secretValueHidden
-                        ? "[HIDDEN]"
-                        : diffValuesVisible
-                          ? (versionDiff.to.value ?? "")
-                          : "••••••••••••"
-                  }`}
+                  {`+ v${versionDiff.toVersion}: ${formatDiffValue(versionDiff.to, diffValuesVisible)}`}
                 </div>
+                {versionDiff.commentChanged && (
+                  <div className={styles.muted}>
+                    {`Comment: "${versionDiff.from.comment}" -> "${versionDiff.to.comment}"`}
+                  </div>
+                )}
+                {versionDiff.addedTags.length > 0 && (
+                  <div data-testid="v4-secret-diff-added-tags">
+                    {t("ce.secretVersioning.addedTags", { defaultValue: "Added tags:" })}{" "}
+                    {versionDiff.addedTags.map((tag) => `+${tag}`).join(", ")}
+                  </div>
+                )}
+                {versionDiff.removedTags.length > 0 && (
+                  <div data-testid="v4-secret-diff-removed-tags">
+                    {t("ce.secretVersioning.removedTags", { defaultValue: "Removed tags:" })}{" "}
+                    {versionDiff.removedTags.map((tag) => `-${tag}`).join(", ")}
+                  </div>
+                )}
               </Stack>
-            ) : null}
+            )}
           </Stack>
         )}
         <span className={styles.versionActor}>
@@ -272,9 +303,18 @@ function VersionItem({
               {confirm === "redact" ? "Redact secret version" : "Restore secret version"}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {confirm === "redact"
-                ? `Permanently removes the value of version ${version.version}.`
-                : `Overwrites the current value with version ${version.version}.`}
+              {(() => {
+                if (confirm === "redact") {
+                  return `Permanently removes the value of version ${version.version}.`;
+                }
+                if (version.redacted) {
+                  return t("ce.secretVersioning.restoreRedactedWarning", {
+                    defaultValue:
+                      "This version is redacted. Restoring it will overwrite the current value with an empty string."
+                  });
+                }
+                return `Overwrites the current value with version ${version.version}.`;
+              })()}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {confirm === "restore" && valuePending && <Spinner label="Loading version value" />}
@@ -309,7 +349,7 @@ function VersionItem({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant={confirm === "redact" ? "destructive" : "default"}
-              disabled={confirm === "restore" && !canRestore}
+              disabled={confirm === "restore" && !version.redacted && !canRestore}
               onClick={(event) => {
                 if (confirm === "redact") {
                   onRedact();
@@ -317,15 +357,14 @@ function VersionItem({
                 }
                 if (
                   confirm !== "restore" ||
-                  !canRestore ||
-                  loaded === undefined ||
+                  (!version.redacted && (!canRestore || loaded === undefined)) ||
                   restoreSubmitted.current
                 ) {
                   event.preventDefault();
                   return;
                 }
                 restoreSubmitted.current = true;
-                onRestore(loaded);
+                onRestore(version.redacted ? "" : (loaded ?? ""));
               }}
             >
               {confirm === "redact" ? "Redact" : "Restore"}

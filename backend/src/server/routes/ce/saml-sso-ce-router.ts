@@ -4,6 +4,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
+import { parseSamlIdpMetadataXml } from "@app/services/sso-ce/sso-ce-policy-fns";
 import { authRateLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
@@ -26,6 +27,9 @@ const SamlConfigResponseSchema = z.object({
   manageGroupMemberships: z.boolean(),
   allowIdpInitiated: z.boolean(),
   wantAssertionsSigned: z.boolean(),
+  enforceSso: z.boolean().optional(),
+  autoProvisionUsers: z.boolean().optional(),
+  pruneRemovedGroupMemberships: z.boolean().optional(),
   createdAt: z.date(),
   updatedAt: z.date()
 });
@@ -44,7 +48,10 @@ const UpsertSamlConfigBodySchema = z.object({
   allowedEmailDomains: z.string().trim().max(1024).nullable().optional(),
   manageGroupMemberships: z.boolean().default(false),
   allowIdpInitiated: z.boolean().default(false),
-  wantAssertionsSigned: z.boolean().default(true)
+  wantAssertionsSigned: z.boolean().default(true),
+  enforceSso: z.boolean().optional().default(false),
+  autoProvisionUsers: z.boolean().optional().default(true),
+  pruneRemovedGroupMemberships: z.boolean().optional().default(true)
 });
 
 const resolveRequestOrigin = (req: {
@@ -138,6 +145,26 @@ const registerManagementRoutes = async (
       });
       return result;
     }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/config/parse-idp-metadata",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceParseSamlIdpMetadata${versionTag}`,
+      body: z.object({ xml: z.string().min(10).max(524288) }),
+      response: {
+        200: z.object({
+          entryPoint: z.string(),
+          idpIssuer: z.string(),
+          idpCert: z.string()
+        })
+      }
+    },
+    onRequest: auth,
+    handler: async (req) => parseSamlIdpMetadataXml(req.body.xml)
   });
 };
 

@@ -1,0 +1,102 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
+import { Input } from "@infisical/cipher/ui/input";
+import { Stack } from "@infisical/cipher/ui/layout";
+import { SettingsCard } from "@infisical/cipher/ui/settings-card";
+import { toast } from "@infisical/cipher/ui/sonner";
+
+import {
+  useCeAvCredentials,
+  useCeAvUsageSummary,
+  useCreateCeAvCredential,
+  useDeleteCeAvCredential
+} from "@app/hooks/api/agentVaultCe";
+
+export const CeAgentVaultPanel = ({ projectId }: { projectId: string }) => {
+  const { t } = useTranslation();
+  const { data: credentials = [] } = useCeAvCredentials(projectId);
+  const { data: usage } = useCeAvUsageSummary(projectId);
+  const createCred = useCreateCeAvCredential(projectId);
+  const deleteCred = useDeleteCeAvCredential(projectId);
+
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [secret, setSecret] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+
+  return (
+    <Stack gap={12} data-testid="ce-av-v4-panel">
+      <SettingsCard
+        title={t("ce.agentVault.servicesTitle", {
+          defaultValue: "CE Agent Vault Credentials & SSRF Policy"
+        })}
+        description={t("ce.agentVault.servicesDesc", {
+          defaultValue:
+            "Store API keys with KMS encryption and strict host/method/SSRF policies. Plaintext is never exposed to agents."
+        })}
+        badges={
+          <Badge tone="outline">
+            {usage?.totalRequests ?? 0} reqs · {usage?.totalTokens ?? 0} tokens
+          </Badge>
+        }
+      >
+        <Stack gap={8}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input placeholder="Slug" value={slug} onChange={(e) => setSlug(e.target.value)} />
+            <Input
+              type="password"
+              placeholder="Bearer Token / API Key"
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+            />
+            <Input
+              placeholder="Base URL"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+            />
+            <Button
+              type="button"
+              variant="accent"
+              disabled={!name.trim() || !secret.trim() || createCred.isPending}
+              onClick={async () => {
+                await createCred.mutateAsync({
+                  name: name.trim(),
+                  slug: slug.trim() || name.trim().toLowerCase().replace(/\s+/g, "-"),
+                  authType: "bearer_token",
+                  payload: { token: secret },
+                  baseUrl: baseUrl.trim() || undefined
+                });
+                setName("");
+                setSlug("");
+                setSecret("");
+                toast.success("Agent Vault credential vaulted.");
+              }}
+            >
+              Vault Credential
+            </Button>
+          </div>
+          {credentials.map((c) => (
+            <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+              <span>
+                {c.name} ({c.slug}) — {c.authType}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={async () => {
+                  await deleteCred.mutateAsync(c.id);
+                }}
+              >
+                Delete
+              </Button>
+            </div>
+          ))}
+        </Stack>
+      </SettingsCard>
+    </Stack>
+  );
+};

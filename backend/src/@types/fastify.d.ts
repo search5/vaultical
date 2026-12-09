@@ -176,9 +176,12 @@ import { TOfflineUsageReportServiceFactory } from "@app/services/offline-usage-r
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgProductStatsServiceFactory } from "@app/services/org-product-stats/org-product-stats-service";
 import { TOrgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
+import { TAccessApprovalCeServiceFactory } from "@app/services/access-control-ce/access-approval-ce-service";
 import { TAccessControlCeServiceFactory } from "@app/services/access-control-ce/access-control-ce-service";
 import { TOAuth2SsoCeServiceFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-service";
 import { TLdapSsoCeServiceFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-service";
+import { TAgentVaultCeServiceFactory } from "@app/services/agent-vault-ce/agent-vault-ce-service";
+import { TPamCeServiceFactory } from "@app/services/pam-ce/pam-ce-service";
 import { TScimCeServiceFactory } from "@app/services/scim-ce/scim-ce-service";
 import { TSamlSsoCeServiceFactory } from "@app/services/saml-sso-ce/saml-sso-ce-service";
 import { TOrgServiceFactory } from "@app/services/org/org-service";
@@ -376,10 +379,13 @@ declare module "fastify" {
     secret: TSecretServiceFactory;
     secretVersionCe: TSecretVersionCeServiceFactory;
     accessControlCe: TAccessControlCeServiceFactory;
+    accessApprovalCe: TAccessApprovalCeServiceFactory;
     oauth2SsoCe: TOAuth2SsoCeServiceFactory;
     samlSsoCe: TSamlSsoCeServiceFactory;
     ldapSsoCe: TLdapSsoCeServiceFactory;
     scimCe: TScimCeServiceFactory;
+    pamCe: TPamCeServiceFactory;
+    agentVaultCe: TAgentVaultCeServiceFactory;
     secretValueTracking: TSecretValueTrackingServiceFactory;
     secretReplication: TSecretReplicationServiceFactory;
     secretTag: TSecretTagServiceFactory;

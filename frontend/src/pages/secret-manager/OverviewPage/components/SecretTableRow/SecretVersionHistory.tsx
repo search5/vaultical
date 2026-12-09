@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { subject } from "@casl/ability";
 import { Link, linkOptions } from "@tanstack/react-router";
 import { format } from "date-fns";
@@ -75,6 +76,15 @@ type VersionItemProps = {
   isLast: boolean;
 };
 
+const formatDiffValue = (
+  side: { isRedacted: boolean; secretValueHidden: boolean; value: string | null },
+  visible: boolean
+) => {
+  if (side.isRedacted) return "[REDACTED]";
+  if (side.secretValueHidden) return "[HIDDEN]";
+  return visible ? (side.value ?? "") : "••••••••••••";
+};
+
 function VersionItem({
   secretId,
   secretKey,
@@ -87,6 +97,7 @@ function VersionItem({
   onRestoreSuccess,
   isLast
 }: VersionItemProps) {
+  const { t } = useTranslation();
   const { currentProject } = useProject();
   const { mutateAsync: rollbackSecretVersion, isPending: isRestoring } =
     useRollbackSecretVersion();
@@ -484,9 +495,21 @@ function VersionItem({
                 <span>
                   Diff v{version.version} → v{currentVersion}
                 </span>
-                {versionDiff?.valueChanged && <Badge variant="info">Value Changed</Badge>}
-                {versionDiff?.commentChanged && <Badge variant="neutral">Comment Changed</Badge>}
-                {versionDiff?.tagsChanged && <Badge variant="neutral">Tags Changed</Badge>}
+                {versionDiff?.valueChanged && (
+                  <Badge variant="info">
+                    {t("ce.secretVersioning.valueChanged", { defaultValue: "Value Changed" })}
+                  </Badge>
+                )}
+                {versionDiff?.commentChanged && (
+                  <Badge variant="neutral">
+                    {t("ce.secretVersioning.commentChanged", { defaultValue: "Comment Changed" })}
+                  </Badge>
+                )}
+                {versionDiff?.tagsChanged && (
+                  <Badge variant="neutral">
+                    {t("ce.secretVersioning.tagsChanged", { defaultValue: "Tags Changed" })}
+                  </Badge>
+                )}
               </div>
               {versionDiff &&
                 !(versionDiff.from.secretValueHidden && versionDiff.to.secretValueHidden) && (
@@ -495,41 +518,40 @@ function VersionItem({
                       <IconButton
                         variant="ghost"
                         size="xs"
-                        aria-label={isDiffValueVisible ? "Hide diff values" : "Show diff values"}
+                        aria-label={
+                          isDiffValueVisible
+                            ? t("ce.secretVersioning.hideDiffValues", {
+                                defaultValue: "Hide diff values"
+                              })
+                            : t("ce.secretVersioning.showDiffValues", {
+                                defaultValue: "Show diff values"
+                              })
+                        }
                         onClick={() => setIsDiffValueVisible((prev) => !prev)}
                       >
                         {isDiffValueVisible ? <EyeOffIcon /> : <EyeIcon />}
                       </IconButton>
                     </TooltipTrigger>
                     <TooltipContent>
-                      {isDiffValueVisible ? "Hide Diff Values" : "Show Diff Values"}
+                      {isDiffValueVisible
+                        ? t("ce.secretVersioning.hideDiffValues", {
+                            defaultValue: "Hide Diff Values"
+                          })
+                        : t("ce.secretVersioning.showDiffValues", {
+                            defaultValue: "Show Diff Values"
+                          })}
                     </TooltipContent>
                   </Tooltip>
                 )}
             </div>
-            {isDiffLoading ? (
-              <Skeleton className="h-12 w-full" />
-            ) : versionDiff ? (
+            {isDiffLoading && <Skeleton className="h-12 w-full" />}
+            {!isDiffLoading && versionDiff && (
               <div className="space-y-1.5 font-mono">
                 <div className="rounded bg-danger/10 px-2 py-1 text-danger">
-                  - v{versionDiff.fromVersion}:{" "}
-                  {versionDiff.from.isRedacted
-                    ? "[REDACTED]"
-                    : versionDiff.from.secretValueHidden
-                      ? "[HIDDEN]"
-                      : isDiffValueVisible
-                        ? (versionDiff.from.value ?? "")
-                        : "••••••••••••"}
+                  - v{versionDiff.fromVersion}: {formatDiffValue(versionDiff.from, isDiffValueVisible)}
                 </div>
                 <div className="rounded bg-success/10 px-2 py-1 text-success">
-                  + v{versionDiff.toVersion}:{" "}
-                  {versionDiff.to.isRedacted
-                    ? "[REDACTED]"
-                    : versionDiff.to.secretValueHidden
-                      ? "[HIDDEN]"
-                      : isDiffValueVisible
-                        ? (versionDiff.to.value ?? "")
-                        : "••••••••••••"}
+                  + v{versionDiff.toVersion}: {formatDiffValue(versionDiff.to, isDiffValueVisible)}
                 </div>
                 {versionDiff.commentChanged && (
                   <div className="text-muted">
@@ -537,8 +559,32 @@ function VersionItem({
                     {versionDiff.to.comment}&rdquo;
                   </div>
                 )}
+                {versionDiff.addedTags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1" data-testid="secret-diff-added-tags">
+                    <span className="text-muted">
+                      {t("ce.secretVersioning.addedTags", { defaultValue: "Added tags:" })}
+                    </span>
+                    {versionDiff.addedTags.map((tag) => (
+                      <Badge key={tag} variant="success">
+                        +{tag}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+                {versionDiff.removedTags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1" data-testid="secret-diff-removed-tags">
+                    <span className="text-muted">
+                      {t("ce.secretVersioning.removedTags", { defaultValue: "Removed tags:" })}
+                    </span>
+                    {versionDiff.removedTags.map((tag) => (
+                      <Badge key={tag} variant="danger" className="line-through">
+                        -{tag}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
               </div>
-            ) : null}
+            )}
           </div>
         )}
 

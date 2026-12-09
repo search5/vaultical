@@ -38,6 +38,7 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { CeAvV4SkillsPanel } from "../ce-agent-vault-v4-panels";
 import { DateCell } from "../resources/shared";
 import { downloadSkillVersion } from "../resources/skill-download";
 import { CreateSkillDialog, DeleteSkillDialog, SkillSheet } from "../resources/skills";
@@ -298,7 +299,10 @@ export const AgentVaultSkillsPage = () => {
     <TooltipProvider>
       <PageTitle title="Skills" />
       {isPending || canManageAgentVaultSkills(permission) ? (
-        <Skills key={projectId} projectId={projectId} />
+        <Stack gap={24}>
+          <Skills key={projectId} projectId={projectId} />
+          <CeAvV4SkillsPanel projectId={projectId} />
+        </Stack>
       ) : (
         <AccessRestricted
           missing={[

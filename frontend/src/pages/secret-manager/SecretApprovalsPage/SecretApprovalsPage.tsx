@@ -12,6 +12,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { AccessApprovalRequest } from "./components/AccessApprovalRequest";
 import { ApprovalPolicyList } from "./components/ApprovalPolicyList";
+import { CeApprovalWorkflowsSection } from "./components/CeApprovalWorkflowsSection";
 import { SecretApprovalRequest } from "./components/SecretApprovalRequest";
 
 enum TabSection {
@@ -128,6 +129,7 @@ export const SecretApprovalsPage = () => {
             />
           </TabsContent>
         </Tabs>
+        <CeApprovalWorkflowsSection />
       </div>
     </div>
   );

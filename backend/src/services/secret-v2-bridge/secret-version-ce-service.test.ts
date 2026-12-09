@@ -320,6 +320,8 @@ describe("secretVersionCeService", () => {
         projectId: "proj-1",
         maxVersions: null,
         retentionDays: null,
+        maxPitrCommits: null,
+        pitrRetentionDays: null,
         updatedAt: null
       });
     });
@@ -344,7 +346,9 @@ describe("secretVersionCeService", () => {
       expect(upsertRetention).toHaveBeenCalledWith({
         projectId: "proj-1",
         maxVersions: 1,
-        retentionDays: 90
+        retentionDays: 90,
+        maxPitrCommits: null,
+        pitrRetentionDays: null
       });
       expect(policy.maxVersions).toBe(1);
       expect(policy.retentionDays).toBe(90);
@@ -363,7 +367,7 @@ describe("secretVersionCeService", () => {
 
       const summary = await service.pruneAllProjectsWithPolicies();
 
-      expect(summary).toEqual({ projectsProcessed: 1, prunedCount: 1 });
+      expect(summary).toEqual({ projectsProcessed: 1, prunedCount: 1, prunedCommits: 0 });
       expect(deleteVersions).toHaveBeenCalledWith({ $in: { id: ["ver-1"] } });
     });
 

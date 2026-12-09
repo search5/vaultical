@@ -30,6 +30,9 @@ export type TCeOAuth2ConfigRow = {
   allowedEmailDomains: string | null;
   manageGroupMemberships: boolean;
   usePkce: boolean;
+  enforceSso?: boolean;
+  autoProvisionUsers?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -54,6 +57,9 @@ export type TCeOAuth2ConfigUpsertData = {
   allowedEmailDomains: string | null;
   manageGroupMemberships: boolean;
   usePkce: boolean;
+  enforceSso?: boolean;
+  autoProvisionUsers?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
 };
 
 export type TOAuth2SsoCeDALFactory = ReturnType<typeof oauth2SsoCeDALFactory>;

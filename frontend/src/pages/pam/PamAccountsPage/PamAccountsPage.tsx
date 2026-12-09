@@ -57,6 +57,7 @@ import { usePamSheetState } from "@app/hooks/usePamSheetState";
 import { usePopUp } from "@app/hooks/usePopUp";
 import { useSlashFocusSearch } from "@app/hooks/useSlashFocusSearch";
 
+import { CePamWorkspace } from "../components/CePamWorkspace";
 import { LaunchSessionSheet } from "../components/LaunchSessionSheet";
 import { RequestAccessSheet } from "../components/RequestAccessSheet";
 import { MY_ACCOUNTS_ACTION } from "../constants";
@@ -510,6 +511,7 @@ export const PamAccountsPage = () => {
           if (!open) setCredentialAccount(null);
         }}
       />
+      <CePamWorkspace />
     </div>
   );
 };

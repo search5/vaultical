@@ -10,6 +10,7 @@ import {
 import { useProjectPermission } from "../../../access/permissions";
 import { useProjectScope } from "../../../access/project/scope";
 import { useV4Adapter } from "../../../data/adapters";
+import { CePitrTimelineSection } from "@app/pages/secret-manager/SettingsPage/components/SecretVersionRetentionSection/CePitrTimelineSection";
 import { CrossProjectSharingSection } from "./cross-project-sharing";
 import { PreferencesSection } from "./preferences";
 import { SecretDetectionSection } from "./secret-detection";
@@ -64,6 +65,7 @@ export const PoliciesSettings = () => {
         project={project}
         lockedReason={canEditSettings ? undefined : ADMIN_ONLY}
       />
+      <CePitrTimelineSection key={`ce-pitr-${project.id}`} projectOverride={project} />
       {gates?.paramsFolderSecretDetectionEnabled && (
         <SecretDetectionSection
           key={`detection-${project.id}`}

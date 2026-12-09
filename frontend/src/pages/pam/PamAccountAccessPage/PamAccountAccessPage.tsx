@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 
+import { CePamWorkspace } from "../components/CePamWorkspace";
+
 import { PageTitle } from "@app/components/PageTitle";
 import { PamAccountType, TPamAccount, useGetPamAccountById } from "@app/hooks/api/pam";
 import { PamDataExplorerPage } from "@app/pages/pam/PamDataExplorerPage/PamDataExplorerPage";
@@ -173,6 +175,7 @@ export const PamAccountAccessPage = () => {
       <PageTitle title="Web Access" />
       <link rel="icon" href="/infisical.ico" />
       <PageContent />
+      <CePamWorkspace />
     </>
   );
 };

@@ -7,6 +7,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 
+import { apiRequest } from "@app/config/request";
 import { OrgPermissionSsoActions, OrgPermissionSubjects } from "@app/context";
 
 import { useOrgPermission } from "../../../access/permissions";
@@ -46,6 +47,8 @@ export const CeSamlSsoSection = () => {
   const [manageGroupMemberships, setManageGroupMemberships] = useState(false);
   const [allowIdpInitiated, setAllowIdpInitiated] = useState(false);
   const [wantAssertionsSigned, setWantAssertionsSigned] = useState(true);
+  const [enforceSso, setEnforceSso] = useState(false);
+  const [idpMetadataXml, setIdpMetadataXml] = useState("");
 
   useEffect(() => {
     if (!config) {
@@ -66,6 +69,7 @@ export const CeSamlSsoSection = () => {
     setManageGroupMemberships(config.manageGroupMemberships);
     setAllowIdpInitiated(config.allowIdpInitiated);
     setWantAssertionsSigned(config.wantAssertionsSigned);
+    setEnforceSso(Boolean(config.enforceSso));
   }, [config, metadataUrl, issuer]);
 
   return (
@@ -93,18 +97,25 @@ export const CeSamlSsoSection = () => {
               {metadataUrl}
             </a>
           </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={async () => {
-              await navigator.clipboard?.writeText(metadataUrl);
-              saved(
-                t("ce.samlSso.v4SpMetadataUrlCopied", { defaultValue: "SP Metadata URL copied" })
-              );
-            }}
-          >
-            {t("ce.common.copy", { defaultValue: "Copy" })}
-          </Button>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <Button variant="ghost" size="sm" asChild data-testid="ce-saml-download-metadata-btn">
+              <a href={metadataUrl} download={`infisical-sp-metadata-${orgSlug || "org"}.xml`}>
+                {t("ce.samlSso.downloadMetadataXml", { defaultValue: "Download XML" })}
+              </a>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={async () => {
+                await navigator.clipboard?.writeText(metadataUrl);
+                saved(
+                  t("ce.samlSso.v4SpMetadataUrlCopied", { defaultValue: "SP Metadata URL copied" })
+                );
+              }}
+            >
+              {t("ce.common.copy", { defaultValue: "Copy" })}
+            </Button>
+          </div>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
           <span>
@@ -242,6 +253,52 @@ export const CeSamlSsoSection = () => {
             defaultValue: "Require signed assertions"
           })}
         </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+          <input
+            type="checkbox"
+            checked={enforceSso}
+            onChange={(e) => setEnforceSso(e.target.checked)}
+          />
+          {t("ce.sso.enforceSsoLabel", { defaultValue: "Enforce SSO (Lockout-safe)" })}
+        </label>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <textarea
+            rows={2}
+            placeholder="<EntityDescriptor entityID=...>"
+            value={idpMetadataXml}
+            onChange={(e) => setIdpMetadataXml(e.target.value)}
+            style={{ width: "100%", fontFamily: "monospace", fontSize: 12, padding: 8 }}
+          />
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!idpMetadataXml.trim()}
+              onClick={async () => {
+                try {
+                  const { data } = await apiRequest.post<{
+                    entryPoint: string;
+                    idpIssuer: string;
+                    idpCert: string;
+                  }>("/api/v1/ce/sso/saml/config/parse-idp-metadata", { xml: idpMetadataXml });
+                  setEntryPoint(data.entryPoint);
+                  setIdpIssuer(data.idpIssuer);
+                  setIdpCert(data.idpCert);
+                  setIdpMetadataXml("");
+                  saved(
+                    t("ce.samlSso.metadataImported", {
+                      defaultValue: "IdP Metadata XML imported into form fields."
+                    })
+                  );
+                } catch (err) {
+                  failed("Failed to parse SAML IdP Metadata XML", err);
+                }
+              }}
+            >
+              {t("ce.samlSso.importMetadataButton", { defaultValue: "Parse & Fill Metadata XML" })}
+            </Button>
+          </div>
+        </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button
             disabled={!canEdit}
@@ -261,7 +318,8 @@ export const CeSamlSsoSection = () => {
                   allowedEmailDomains: allowedEmailDomains.trim() || null,
                   manageGroupMemberships,
                   allowIdpInitiated,
-                  wantAssertionsSigned
+                  wantAssertionsSigned,
+                  enforceSso
                 });
                 setIdpCert("");
                 saved(

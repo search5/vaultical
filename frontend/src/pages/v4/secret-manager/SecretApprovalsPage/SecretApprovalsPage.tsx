@@ -5,6 +5,7 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PolicyType } from "@app/hooks/api/policies/enums";
+import { CeApprovalWorkflowsSection } from "@app/pages/secret-manager/SecretApprovalsPage/components/CeApprovalWorkflowsSection";
 
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, v4Path } from "../../links";
@@ -127,6 +128,7 @@ export const SecretApprovalsPage = () => {
         }
       />
       {body()}
+      {project && <CeApprovalWorkflowsSection projectOverride={project} />}
     </Stack>
   );
 };

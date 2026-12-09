@@ -398,6 +398,17 @@
       "actorUuidPlaceholder": "Actor UUID (blank = current user)",
       "noAssignments": "No assignments yet."
     },
+    "secretVersioning": {
+      "valueChanged": "Value Changed",
+      "commentChanged": "Comment Changed",
+      "tagsChanged": "Tags Changed",
+      "addedTags": "Added tags:",
+      "removedTags": "Removed tags:",
+      "showDiffValues": "Show diff values",
+      "hideDiffValues": "Hide diff values",
+      "restoreButton": "Restore version",
+      "restoreRedactedWarning": "This version is redacted. Restoring it will overwrite the current value with an empty string."
+    },
     "secretVersionRetention": {
       "title": "Secret Version Retention Policy (CE)",
       "v4Title": "Secret version retention policy (CE)",
@@ -416,7 +427,11 @@
       "invalidRetentionDays": "Retention days must be an integer between 1 and 3650, or blank for unlimited.",
       "v4InvalidRetentionDays": "Retention days must be an integer between 1 and 3650, or blank.",
       "updated": "Secret version retention policy updated.",
-      "v4Updated": "Secret version retention policy updated"
+      "v4Updated": "Secret version retention policy updated",
+      "maxPitrCommitsLabel": "Max PITR Commits per Folder (1-1000)",
+      "pitrRetentionDaysLabel": "PITR Retention Days (1-3650)",
+      "invalidMaxPitrCommits": "Max PITR commits must be an integer between 1 and 1000, or blank for unlimited.",
+      "invalidPitrRetentionDays": "PITR retention days must be an integer between 1 and 3650, or blank for unlimited."
     },
     "orgGroups": {
       "title": "CE Organization Groups",
@@ -500,6 +515,14 @@
       "unassignRoleFailed": "Failed to unassign organization role.",
       "v4UnassignRoleFailed": "Failed to unassign organization role"
     },
+    "orgPrivileges": {
+      "title": "CE Organization Additional Privileges",
+      "description": "Grant time-bounded or permanent additional organization privileges to users or machine identities.",
+      "created": "Organization additional privilege granted.",
+      "slugPlaceholder": "Privilege slug (e.g. temp-member-audit)",
+      "grantButton": "Grant Privilege",
+      "empty": "No additional organization privileges."
+    },
     "projectAccess": {
       "rolesTitle": "CE Custom Roles",
       "rolesDescription": "Create fine-grained project roles backed by CASL permission rules without enterprise plan gates.",
@@ -520,6 +543,9 @@
       "v4CreateRoleFailed": "Failed to create custom role",
       "roleUpdated": "Updated role {{slug}}.",
       "v4RoleUpdated": "Updated role {{slug}}",
+      "temporaryLabel": "Temporary",
+      "addRule": "Rule",
+      "additionalRulesTitle": "Additional Permission Rules",
       "updateRoleFailed": "Failed to update role.",
       "v4UpdateRoleFailed": "Failed to update role",
       "deleteRoleAria": "Delete role {{slug}}",
@@ -575,6 +601,9 @@
       "evaluateButton": "Evaluate",
       "evaluateFailed": "Failed to evaluate permission.",
       "v4EvaluateFailed": "Failed to evaluate permission"
+    },
+    "sso": {
+      "enforceSsoLabel": "Enforce SSO (Lockout-safe)"
     },
     "oauth2Sso": {
       "title": "CE OAuth 2.0 / OIDC SSO",
@@ -700,7 +729,11 @@
       "deleted": "CE SAML 2.0 SSO configuration deleted.",
       "v4Deleted": "CE SAML 2.0 SSO configuration deleted",
       "deleteFailed": "Failed to delete SAML 2.0 SSO configuration.",
-      "v4DeleteFailed": "Failed to delete SAML 2.0 SSO configuration"
+      "v4DeleteFailed": "Failed to delete SAML 2.0 SSO configuration",
+      "downloadMetadataXml": "Download XML",
+      "importIdpMetadataTitle": "Import IdP Metadata XML (Auto-fill Entry Point, Issuer & Certificate)",
+      "metadataImported": "IdP Metadata XML imported into form fields.",
+      "importMetadataButton": "Parse & Fill Metadata XML"
     },
     "ldapSso": {
       "title": "CE LDAP SSO",
@@ -739,11 +772,30 @@
       "testSucceeded": "LDAP connection succeeded ({{latencyMs}}ms, sample entries: {{sampleEntryCount}}).",
       "testFailed": "LDAP connection test failed.",
       "deleted": "CE LDAP SSO configuration deleted.",
-      "deleteFailed": "Failed to delete CE LDAP SSO configuration."
+      "deleteFailed": "Failed to delete CE LDAP SSO configuration.",
+      "useStartTlsLabel": "Use StartTLS",
+      "resolveNestedGroupsLabel": "Resolve Nested Groups (AD)",
+      "periodicSyncLabel": "Periodic Group Sync"
     },
     "auth": {
       "ssoSignInFailed": "SSO Sign-In Failed",
-      "ldapSignInFailed": "LDAP Sign-In Failed"
+      "ldapSignInFailed": "LDAP Sign-In Failed",
+      "ssoPageTitle": "{{type}} Login",
+      "ssoHeading": "Log in with {{type}}",
+      "workEmailLabel": "Work Email",
+      "workEmailPlaceholder": "you@company.com",
+      "continueWithProvider": "Continue with {{type}}",
+      "backToLogin": "Back",
+      "invalidWorkEmail": "Enter a valid work email first",
+      "ldapPageTitle": "LDAP Login",
+      "ldapHeading": "Log in with LDAP",
+      "orgSlugLabel": "Organization slug",
+      "orgSlugPlaceholder": "Enter your organization slug...",
+      "ldapUsernameLabel": "Username",
+      "ldapUsernamePlaceholder": "Enter your LDAP username...",
+      "ldapPasswordLabel": "Password",
+      "ldapPasswordPlaceholder": "Enter your LDAP password...",
+      "continueWithLdap": "Continue with LDAP"
     },
     "scim": {
       "title": "CE SCIM 2.0 Provisioning",
@@ -787,6 +839,59 @@
       "colResource": "Resource",
       "colStatus": "Status",
       "colSummary": "Summary"
+    },
+    "pam": {
+      "title": "CE Privileged Access Manager (PAM)",
+      "description": "Zero-standing-privilege vaulting, JIT approvals, web & native session brokering, encrypted recordings, discovery, and device posture.",
+      "recordingBackend": "Recording: {{backend}}",
+      "resourcesCount": "Resources",
+      "tabVault": "Resources & Accounts",
+      "tabRequests": "JIT Access Requests",
+      "tabSessions": "Sessions & SQL Console",
+      "tabGovernance": "Discovery & Posture",
+      "addResourceTitle": "Add Privileged Resource",
+      "createResourceBtn": "Create Resource",
+      "addAccountTitle": "Vault Privileged Account",
+      "requireApproval": "Require JIT Approval before session launch",
+      "vaultAccountBtn": "Vault Account",
+      "resourcesHeading": "Privileged Resources",
+      "accountsHeading": "Vaulted Accounts",
+      "requestAccessTitle": "Request Temporary JIT Access",
+      "resourceCreated": "PAM resource created.",
+      "accountCreated": "PAM account vaulted with KMS.",
+      "accountRotated": "PAM account credentials rotated.",
+      "breakGlassGranted": "Break-glass access granted.",
+      "requestSubmitted": "JIT access request submitted.",
+      "sessionStarted": "PAM brokered session started.",
+      "recordingSaved": "Encrypted session recording saved."
+    },
+    "agentVault": {
+      "servicesTitle": "CE Agent Vault Credentials & SSRF Policy",
+      "servicesDesc": "Store API keys with KMS encryption and strict host/method/SSRF policies. Plaintext is never exposed to agents.",
+      "credentialCreated": "Agent Vault credential vaulted with KMS.",
+      "personalOverrideTitle": "Personal Credential Override (Per-User)",
+      "oauthTitle": "3-Legged OAuth Connections",
+      "oauthAuthorize": "Authorize",
+      "bundlesTitle": "CE Agent Vault Access Bundles",
+      "bundlesDesc": "Group credentials and endpoint rules into reusable bundles for AI agent sessions.",
+      "sessionsTitle": "CE Agent Vault Sessions & Short-Lived Tokens",
+      "sessionsDesc": "Issue short-lived av_sess_ tokens for AI agents. Tokens are shown once and hashed with SHA-256.",
+      "liveConsoleTitle": "Live Broker Test Console",
+      "liveConsoleRun": "Run Brokered Call",
+      "skillsTitle": "CE Agent Vault Skills Registry",
+      "skillsDesc": "Define callable agent tools with credential-backed password/variable injection.",
+      "hooksTitle": "CE Agent Vault Guardrail Hooks",
+      "hooksDesc": "Real-time pre/post hooks for PII scrubbing, regex blocking, external webhooks, and approval gates.",
+      "variablesTitle": "CE Agent Vault Variables",
+      "variablesDesc": "Non-secret runtime configuration values shared with agents.",
+      "proxiesTitle": "CE Agent Vault Proxy CA & Local CLI Proxy",
+      "proxiesDesc": "Issue project Proxy CA PEM for HTTPS forward proxy and connect agents via agent-vault-ce-cli serve.",
+      "auditTitle": "CE Agent Vault Usage, Quotas & Session Audit Logs",
+      "auditDesc": "Real-time LLM token/cost metering, RPM/daily/monthly quotas, and brokered call logs.",
+      "delegationsTitle": "CE Agent Vault Delegations",
+      "delegationsDesc": "Delegate scoped, time- and call-limited access to AI agents and revoke anytime.",
+      "settingsTitle": "CE Agent Vault Project Quotas & SSRF Guardrails",
+      "settingsDesc": "Configure default RPM, daily request, and monthly LLM token limits. Private RFC1918 and cloud metadata IPs are blocked by default."
     }
   }
 }

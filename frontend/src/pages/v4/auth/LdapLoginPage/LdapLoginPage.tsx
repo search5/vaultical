@@ -100,15 +100,15 @@ export const LdapLoginPage = () => {
   return (
     <AuthPage
       variant="focused"
-      pageTitle="Login"
-      title="Log in with LDAP"
+      pageTitle={t("ce.auth.ldapPageTitle", { defaultValue: "LDAP Login" })}
+      title={t("ce.auth.ldapHeading", { defaultValue: "Log in with LDAP" })}
       titleAction={
         <Button
           type="button"
           variant="link"
           onClick={() => navigate({ to: isAdminLogin ? v4Path("/login/admin") : v4Path("/login") })}
         >
-          Back
+          {t("ce.auth.backToLogin", { defaultValue: "Back" })}
         </Button>
       }
     >
@@ -124,7 +124,7 @@ export const LdapLoginPage = () => {
             </Alert>
           )}
           {!config.defaultAuthOrgSlug && !passedOrgSlug && (
-            <Field label="Organization slug">
+            <Field label={t("ce.auth.orgSlugLabel", { defaultValue: "Organization slug" })}>
               <Input
                 size="lg"
                 value={organizationSlug}
@@ -133,7 +133,7 @@ export const LdapLoginPage = () => {
               />
             </Field>
           )}
-          <Field label="Username">
+          <Field label={t("ce.auth.ldapUsernameLabel", { defaultValue: "Username" })}>
             <Input
               size="lg"
               value={username}
@@ -143,7 +143,7 @@ export const LdapLoginPage = () => {
               readOnly={passedUsername !== undefined}
             />
           </Field>
-          <Field label="Password">
+          <Field label={t("ce.auth.ldapPasswordLabel", { defaultValue: "Password" })}>
             <PasswordInput
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -160,7 +160,7 @@ export const LdapLoginPage = () => {
             disabledReason={ldapReason}
           >
             <ProviderMark provider="ldap" />
-            Continue with LDAP
+            {t("ce.auth.continueWithLdap", { defaultValue: "Continue with LDAP" })}
           </Button>
         </Stack>
       </form>

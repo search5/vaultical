@@ -431,6 +431,8 @@ export type TSecretVersionRetentionPolicy = {
   projectId: string;
   maxVersions: number | null;
   retentionDays: number | null;
+  maxPitrCommits?: number | null;
+  pitrRetentionDays?: number | null;
   updatedAt: string | null;
 };
 
@@ -438,4 +440,6 @@ export type TUpsertSecretVersionRetentionPolicyDTO = {
   projectId: string;
   maxVersions: number | null;
   retentionDays: number | null;
+  maxPitrCommits?: number | null;
+  pitrRetentionDays?: number | null;
 };

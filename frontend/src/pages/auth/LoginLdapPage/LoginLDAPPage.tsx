@@ -130,7 +130,7 @@ export const LoginLdapPage = () => {
                 <ChevronLeft />
               </IconButton>
               <CardTitle className="ml-0.5 bg-linear-to-b from-foreground-inverse to-foreground-soft bg-clip-text font-alliance text-2xl font-normal text-transparent">
-                LDAP Login
+                {t("ce.auth.ldapPageTitle", { defaultValue: "LDAP Login" })}
               </CardTitle>
             </div>
           </CardHeader>
@@ -147,7 +147,9 @@ export const LoginLdapPage = () => {
                 value={organizationSlug}
                 onChange={(e) => setOrganizationSlug(e.target.value)}
                 type="text"
-                placeholder="Enter your organization slug..."
+                placeholder={t("ce.auth.orgSlugPlaceholder", {
+                  defaultValue: "Enter your organization slug..."
+                })}
                 required
                 className="h-10"
               />
@@ -158,7 +160,9 @@ export const LoginLdapPage = () => {
               onChange={(e) => setUsername(e.target.value)}
               type="text"
               autoComplete="username"
-              placeholder="Enter your LDAP username..."
+              placeholder={t("ce.auth.ldapUsernamePlaceholder", {
+                defaultValue: "Enter your LDAP username..."
+              })}
               required
               disabled={passedUsername !== undefined}
               className="h-10"
@@ -168,7 +172,9 @@ export const LoginLdapPage = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               type="password"
-              placeholder="Enter your LDAP password..."
+              placeholder={t("ce.auth.ldapPasswordPlaceholder", {
+                defaultValue: "Enter your LDAP password..."
+              })}
               required
               autoComplete="current-password"
               className="h-10"
@@ -181,7 +187,7 @@ export const LoginLdapPage = () => {
               isPending={isSubmitting}
               isDisabled={!isFormValid || isSubmitting}
             >
-              Continue with LDAP
+              {t("ce.auth.continueWithLdap", { defaultValue: "Continue with LDAP" })}
             </Button>
           </CardContent>
         </AuthPagePanel>

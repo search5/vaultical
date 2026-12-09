@@ -80,6 +80,11 @@ export const CeAccessControlsSection = () => {
   const [selectedRoleId, setSelectedRoleId] = useState("");
   const [assignActorType, setAssignActorType] = useState<"user" | "identity" | "group">("user");
   const [assignActorId, setAssignActorId] = useState("");
+  const [assignIsTemporary, setAssignIsTemporary] = useState(false);
+  const [assignTempRange, setAssignTempRange] = useState("2h");
+  const [extraRules, setExtraRules] = useState<
+    Array<{ action: string; subject: string; environment: string; effect: "allow" | "deny" }>
+  >([]);
   const { data: roleAssignments = [] } = useListCeProjectRoleAssignments(projectId, selectedRoleId);
 
   const [privName, setPrivName] = useState("");
@@ -109,11 +114,18 @@ export const CeAccessControlsSection = () => {
             subject: "secrets",
             conditions: { environment: roleEnv.trim() || "dev" },
             inverted: roleEffect === "deny"
-          }
+          },
+          ...extraRules.map((r) => ({
+            action: [r.action.trim() || "readValue"],
+            subject: r.subject.trim() || "secrets",
+            conditions: r.environment.trim() ? { environment: r.environment.trim() } : undefined,
+            inverted: r.effect === "deny"
+          }))
         ]
       });
       setRoleName("");
       setRoleSlug("");
+      setExtraRules([]);
       createNotification({
         type: "success",
         text: t("ce.projectAccess.roleCreated", { defaultValue: "Custom role created." })
@@ -264,12 +276,92 @@ export const CeAccessControlsSection = () => {
                 </option>
               </select>
             </Field>
-            <div className="flex items-end">
+            <div className="flex items-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setExtraRules((prev) => [
+                    ...prev,
+                    { action: "readValue", subject: "secrets", environment: roleEnv || "dev", effect: "allow" }
+                  ])
+                }
+              >
+                + {t("ce.projectAccess.addRule", { defaultValue: "Rule" })}
+              </Button>
               <Button type="submit" isPending={isCreatingRole} isDisabled={!canCreateRole}>
                 {t("ce.projectAccess.createRoleButton", { defaultValue: "Create Role" })}
               </Button>
             </div>
           </form>
+          {extraRules.length > 0 && (
+            <div className="space-y-2 rounded-md border border-border p-3 text-xs">
+              <div className="font-medium text-muted">
+                {t("ce.projectAccess.additionalRulesTitle", {
+                  defaultValue: "Additional Permission Rules"
+                })}
+              </div>
+              {extraRules.map((rule, idx) => (
+                <div key={idx} className="flex flex-wrap items-center gap-2">
+                  <Input
+                    value={rule.action}
+                    placeholder="action (e.g. create)"
+                    className="w-36"
+                    onChange={(e) =>
+                      setExtraRules((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, action: e.target.value } : r))
+                      )
+                    }
+                  />
+                  <Input
+                    value={rule.subject}
+                    placeholder="subject (e.g. secrets)"
+                    className="w-32"
+                    onChange={(e) =>
+                      setExtraRules((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, subject: e.target.value } : r))
+                      )
+                    }
+                  />
+                  <Input
+                    value={rule.environment}
+                    placeholder="env (e.g. prod)"
+                    className="w-28"
+                    onChange={(e) =>
+                      setExtraRules((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, environment: e.target.value } : r))
+                      )
+                    }
+                  />
+                  <select
+                    className="h-9 rounded-md border border-border bg-container px-2 text-xs text-foreground"
+                    value={rule.effect}
+                    onChange={(e) =>
+                      setExtraRules((prev) =>
+                        prev.map((r, i) =>
+                          i === idx ? { ...r, effect: e.target.value as "allow" | "deny" } : r
+                        )
+                      )
+                    }
+                  >
+                    <option value="allow">{t("ce.common.allow", { defaultValue: "Allow" })}</option>
+                    <option value="deny">
+                      {t("ce.common.denyCannot", { defaultValue: "Deny (cannot)" })}
+                    </option>
+                  </select>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setExtraRules((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-2" data-testid="ce-custom-roles-list">
             {roles.map((role) => (
@@ -406,7 +498,10 @@ export const CeAccessControlsSection = () => {
                         projectId,
                         roleId: selectedRoleId,
                         actorType: assignActorType,
-                        actorId: targetId
+                        actorId: targetId,
+                        ...(assignIsTemporary && assignTempRange.trim()
+                          ? { isTemporary: true, temporaryRange: assignTempRange.trim() }
+                          : {})
                       });
                       setAssignActorId("");
                       createNotification({
@@ -452,6 +547,22 @@ export const CeAccessControlsSection = () => {
                     onChange={(e) => setAssignActorId(e.target.value)}
                     className="w-64"
                   />
+                  <label className="flex items-center gap-1.5 text-xs text-muted">
+                    <input
+                      type="checkbox"
+                      checked={assignIsTemporary}
+                      onChange={(e) => setAssignIsTemporary(e.target.checked)}
+                    />
+                    {t("ce.projectAccess.temporaryLabel", { defaultValue: "Temporary" })}
+                  </label>
+                  {assignIsTemporary && (
+                    <Input
+                      placeholder="2h / 7d"
+                      value={assignTempRange}
+                      onChange={(e) => setAssignTempRange(e.target.value)}
+                      className="w-24"
+                    />
+                  )}
                   <Button type="submit" size="sm">
                     {t("ce.projectAccess.assignRoleButton", { defaultValue: "Assign Role" })}
                   </Button>

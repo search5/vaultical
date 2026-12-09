@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, linkOptions } from "@tanstack/react-router";
 import { format } from "date-fns";
+
+import { CeAvSessionsSection } from "../components/CeAgentVaultSections";
 import {
   BanIcon,
   BookOpenTextIcon,
@@ -743,6 +745,7 @@ export const AgentVaultSessionsPage = () => {
         onOpenChange={setIsUpgradeOpen}
         storageType={sessionLogSettings?.storage.type}
       />
+      <CeAvSessionsSection />
     </div>
   );
 };

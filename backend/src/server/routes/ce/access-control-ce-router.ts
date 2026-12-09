@@ -936,6 +936,255 @@ const registerAccessControlCeRoutes = async (
       });
     }
   });
+
+  // Approval Policies & Requests & Access Grants (Stage 2 v2.1)
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/approval-policies",
+    config: { rateLimit: readLimit },
+    schema: { hide, operationId: `ceListApprovalPolicies${versionTag}`, params: ProjectIdParamSchema },
+    onRequest: auth,
+    handler: async (req) => ({
+      policies: await server.services.accessApprovalCe.listPolicies(req.actor, req.params.projectId)
+    })
+  });
+
+  server.route({
+    method: "POST",
+    url: "/projects/:projectId/approval-policies",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceCreateApprovalPolicy${versionTag}`,
+      params: ProjectIdParamSchema,
+      body: z.object({
+        name: z.string().trim().min(1).max(128),
+        policyType: z.enum(["secret_access", "secret_change"]),
+        envSlug: z.string().trim().min(1).max(64),
+        secretPath: z.string().max(256).optional(),
+        approverUserIds: z.array(z.string().uuid()).default([]),
+        approverGroupIds: z.array(z.string().uuid()).optional(),
+        approvalsRequired: z.number().int().min(1).max(20).optional(),
+        allowSelfApproval: z.boolean().optional(),
+        enforcementLevel: z.enum(["hard", "soft"]).optional(),
+        bypassForMachineIdentities: z.boolean().optional(),
+        isActive: z.boolean().optional()
+      })
+    },
+    onRequest: auth,
+    handler: async (req) => ({
+      policy: await server.services.accessApprovalCe.createPolicy(req.actor, req.params.projectId, req.body)
+    })
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/projects/:projectId/approval-policies/:policyId",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceUpdateApprovalPolicy${versionTag}`,
+      params: ProjectIdParamSchema.extend({ policyId: z.string().uuid() }),
+      body: z.object({
+        name: z.string().trim().min(1).max(128).optional(),
+        envSlug: z.string().trim().min(1).max(64).optional(),
+        secretPath: z.string().max(256).optional(),
+        approverUserIds: z.array(z.string().uuid()).optional(),
+        approverGroupIds: z.array(z.string().uuid()).optional(),
+        approvalsRequired: z.number().int().min(1).max(20).optional(),
+        allowSelfApproval: z.boolean().optional(),
+        enforcementLevel: z.enum(["hard", "soft"]).optional(),
+        bypassForMachineIdentities: z.boolean().optional(),
+        isActive: z.boolean().optional()
+      })
+    },
+    onRequest: auth,
+    handler: async (req) => ({
+      policy: await server.services.accessApprovalCe.updatePolicy(
+        req.actor,
+        req.params.projectId,
+        req.params.policyId,
+        req.body
+      )
+    })
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/projects/:projectId/approval-policies/:policyId",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceDeleteApprovalPolicy${versionTag}`,
+      params: ProjectIdParamSchema.extend({ policyId: z.string().uuid() })
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.accessApprovalCe.deletePolicy(req.actor, req.params.projectId, req.params.policyId)
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/approval-requests",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide,
+      operationId: `ceListApprovalRequests${versionTag}`,
+      params: ProjectIdParamSchema,
+      querystring: z.object({
+        status: z.enum(["open", "approved", "rejected", "merged", "expired"]).optional(),
+        requestType: z.enum(["secret_access", "secret_change"]).optional()
+      })
+    },
+    onRequest: auth,
+    handler: async (req) => ({
+      requests: await server.services.accessApprovalCe.listRequests(
+        req.actor,
+        req.params.projectId,
+        req.query
+      )
+    })
+  });
+
+  server.route({
+    method: "POST",
+    url: "/projects/:projectId/approval-requests",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceCreateApprovalRequest${versionTag}`,
+      params: ProjectIdParamSchema,
+      body: z.object({
+        policyId: z.string().uuid(),
+        justification: z.string().max(1000).optional(),
+        isTemporary: z.boolean().optional(),
+        ttlMinutes: z.number().int().min(1).max(43200).nullable().optional(),
+        commits: z.array(z.record(z.unknown())).optional()
+      })
+    },
+    onRequest: auth,
+    handler: async (req) => ({
+      request: await server.services.accessApprovalCe.createRequest(
+        req.actor,
+        req.params.projectId,
+        req.body
+      )
+    })
+  });
+
+  server.route({
+    method: "POST",
+    url: "/projects/:projectId/approval-requests/:requestId/review",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceReviewApprovalRequest${versionTag}`,
+      params: ProjectIdParamSchema.extend({ requestId: z.string().uuid() }),
+      body: z.object({
+        decision: z.enum(["approved", "rejected"]),
+        comment: z.string().max(1000).optional()
+      })
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.accessApprovalCe.reviewRequest(
+        req.actor,
+        req.params.projectId,
+        req.params.requestId,
+        req.body
+      )
+  });
+
+  server.route({
+    method: "POST",
+    url: "/projects/:projectId/approval-requests/:requestId/merge",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceMergeApprovalRequest${versionTag}`,
+      params: ProjectIdParamSchema.extend({ requestId: z.string().uuid() })
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.accessApprovalCe.mergeRequest(
+        req.actor,
+        req.params.projectId,
+        req.params.requestId
+      )
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/access-grants",
+    config: { rateLimit: readLimit },
+    schema: { hide, operationId: `ceListAccessGrants${versionTag}`, params: ProjectIdParamSchema },
+    onRequest: auth,
+    handler: async (req) => ({
+      grants: await server.services.accessApprovalCe.listGrants(req.actor, req.params.projectId)
+    })
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/projects/:projectId/access-grants/:grantId",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceRevokeAccessGrant${versionTag}`,
+      params: ProjectIdParamSchema.extend({ grantId: z.string().uuid() })
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.accessApprovalCe.revokeGrant(req.actor, req.params.projectId, req.params.grantId)
+  });
+
+  // Organization Additional Privileges (Stage 2 v2.1)
+  server.route({
+    method: "GET",
+    url: "/org/additional-privileges",
+    config: { rateLimit: readLimit },
+    schema: { hide, operationId: `ceListOrgAdditionalPrivileges${versionTag}` },
+    onRequest: auth,
+    handler: async (req) => ({
+      privileges: await server.services.accessApprovalCe.listOrgAdditionalPrivileges(req.actor)
+    })
+  });
+
+  server.route({
+    method: "POST",
+    url: "/org/additional-privileges",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceCreateOrgAdditionalPrivilege${versionTag}`,
+      body: z.object({
+        actorType: z.enum(["user", "identity"]),
+        actorId: z.string().uuid(),
+        slug: z.string().trim().min(1).max(64),
+        permissions: z.array(PermissionRuleSchema).min(1).max(200),
+        isTemporary: z.boolean().optional(),
+        temporaryRange: z.string().max(32).nullable().optional()
+      })
+    },
+    onRequest: auth,
+    handler: async (req) => ({
+      privilege: await server.services.accessApprovalCe.createOrgAdditionalPrivilege(req.actor, req.body)
+    })
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/org/additional-privileges/:privilegeId",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceDeleteOrgAdditionalPrivilege${versionTag}`,
+      params: z.object({ privilegeId: z.string().uuid() })
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.accessApprovalCe.deleteOrgAdditionalPrivilege(req.actor, req.params.privilegeId)
+  });
 };
 
 export const registerAccessControlCeV1Router = async (server: FastifyZodProvider) => {

@@ -172,3 +172,83 @@
 2. 프로젝트 Access Control 화면에서 CE Custom Role 생성(예: `secret-reader-dev`, `dev` 환경 `secrets` 읽기 허용 + `prod` 거부) 확인 (스크린샷)
 3. Permission Evaluator로 `secrets:read` 평가 결과(`Allowed` / `Denied`) 확인 (스크린샷)
 4. 프로젝트 추가 권한(임시 1시간) 생성·노출·삭제 및 v4 공개 API 검증 (스크린샷)
+
+
+---
+
+## 6. 프론트엔드 및 README.md 정밀 감사 Full-Feature 보완 명세 (v2.0)
+
+> 2026-12-09 `README.md` 및 v3/v4 프론트엔드 전수 감사 결과를 반영한 Full-Feature 확장 명세입니다.
+
+### 6.1 Access Requests & Approval Workflows CE 클린룸 설계 (`README.md:114`)
+
+#### 6.1.1 목적 및 기능 범위
+- **Access Requests (시크릿 접근 승인)**: 특정 환경·경로의 시크릿에 대한 임시 접근 권한을 요청하고, 지정된 승인자(사용자/CE 그룹)의 승인을 거쳐 TTL 기반 임시 권한(`ce_access_grants`)을 자동 부여·만료/철회한다.
+- **Approval Workflows (시크릿 변경 승인)**: 보호된 환경·경로(예: `prod` `/`)의 시크릿 생성·수정·삭제를 즉시 반영하지 않고 변경 요청(PR 스타일)으로 큐잉하며, `approvalsRequired` 수만큼 승인(자가 승인 금지 옵션 지원)을 받은 뒤 원자적으로 병합(Merge)한다.
+
+#### 6.1.2 데이터 모델 (신규 마이그레이션: `ce_approval_workflows`)
+- **`ce_approval_policies`**:
+  - `id` (uuid PK), `projectId` (uuid FK), `name` (text), `policyType` (`'secret_access' | 'secret_change'`), `envSlug` (text), `secretPath` (text, glob 지원), `approverUserIds` (jsonb `string[]`), `approverGroupIds` (jsonb `string[]`), `approvalsRequired` (int, >= 1), `allowSelfApproval` (boolean, 기본 `false`), `enforcementLevel` (`'hard' | 'soft'`), `bypassForMachineIdentities` (boolean), `isActive` (boolean), `timestamps`
+- **`ce_approval_requests`**:
+  - `id` (uuid PK), `projectId` (uuid FK), `policyId` (uuid FK), `requestType` (`'secret_access' | 'secret_change'`), `requesterUserId` (uuid), `status` (`'open' | 'approved' | 'rejected' | 'merged' | 'expired'`), `justification` (text), `isTemporary` (boolean), `ttlMinutes` (int nullable), `expiresAt` (timestamptz nullable), `encryptedCommits` (bytea nullable, 변경 요청 시 시크릿 키·작업·암호화 값·코멘트), `mergedAt` (timestamptz nullable), `mergedByUserId` (uuid nullable), `timestamps`
+- **`ce_approval_reviews`**:
+  - `id` (uuid PK), `requestId` (uuid FK), `reviewerUserId` (uuid), `decision` (`'approved' | 'rejected'`), `comment` (text nullable), `createdAt` (timestamptz), UNIQUE `(requestId, reviewerUserId)`
+- **`ce_access_grants`**:
+  - `id` (uuid PK), `projectId` (uuid FK), `requestId` (uuid FK), `granteeUserId` (uuid), `envSlug` (text), `secretPath` (text), `actions` (jsonb `string[]`), `expiresAt` (timestamptz), `revokedAt` (timestamptz nullable), `createdAt` (timestamptz)
+
+#### 6.1.3 API 명세 (v1 & v4 미러링)
+- `GET/POST /api/v1|v4/ce/projects/:projectId/approval-policies`, `PATCH/DELETE .../approval-policies/:policyId`
+- `GET/POST /api/v1|v4/ce/projects/:projectId/approval-requests` (필터: `status`, `requestType`)
+- `POST /api/v1|v4/ce/projects/:projectId/approval-requests/:requestId/review` (`{ decision: "approved"|"rejected", comment?: string }`) — 승인자 자격 및 `allowSelfApproval` 검증, `approvalsRequired` 달성 시 `secret_access`는 즉시 `ce_access_grants` 생성, `secret_change`는 `approved` 상태로 전환.
+- `POST /api/v1|v4/ce/projects/:projectId/approval-requests/:requestId/merge` — `approved` 상태의 `secret_change` 요청을 트랜잭션 내에서 실제 시크릿으로 원자적 반영하고 `merged` 처리.
+- `GET /api/v1|v4/ce/projects/:projectId/access-grants`, `DELETE .../access-grants/:grantId` (즉시 철회).
+
+#### 6.1.4 프론트엔드 v3/v4 UI 및 어댑터
+- **v3**: `SecretApprovalsPage`의 `AccessApprovalRequest`, `ApprovalPolicyList`, `SecretApprovalRequest`에서 CE 모드일 때 `subscription.secretApproval` 게이트를 우회하고 `CeApprovalPoliciesSection`, `CeAccessRequestsSection`, `CeChangeRequestsSection`을 마운트한다.
+- **v4**: `v4/data/access-approvals/{contract,live,demo}.ts` 및 `v4/secret-manager/SecretApprovalsPage/`에 동일한 CE 정책/접근 요청/변경 요청 리뷰·병합 UI를 Cipher 컴포넌트로 통합한다.
+
+### 6.2 커스텀 역할 임시 할당·다중 규칙 편집 및 네이티브 안내 일원화
+1. **프로젝트·조직 커스텀 역할 임시 할당 UI**:
+   - v3(`CeAccessControlsSection.tsx`, `OrgCeGroupsSection.tsx`) 및 v4(`ce-access-controls-section.tsx`, `ce-groups-section.tsx`)의 역할 할당 폼에 `Permanent` / `Temporary` 토글과 `temporaryRange` (`1h`, `8h`, `24h`, `7d`, 직접 입력) 및 만료 예정 시각 배지를 추가한다.
+2. **다중 권한 규칙 빌더 및 `PATCH` 편집 모달**:
+   - 커스텀 역할 및 추가 권한 생성/수정 폼에서 복수 규칙(`+ Add Rule` / 행 삭제)을 구성할 수 있게 한다. 각 규칙은 `subject` 선택(`secrets`, `folders`, `roles`, `members`, `settings`, `audit-logs` 등), `action` 다중 체크박스(`read`, `create`, `edit`, `delete`, `describeSecret`, `readValue`), `conditions`(`environment`, `secretPath`, `secretName`)를 지원한다.
+   - v4 `ce-access-controls-section.tsx`의 추가 권한 고정값(`secrets: readValue/describeSecret`)을 제거하고 v3와 동일한 동적 규칙 빌더로 통일하며, 기존 이름 변경(Rename)만 지원하던 `PATCH`를 **규칙·조건·임시 기간 전체 수정 모달**로 확장한다.
+3. **네이티브 탭 페이월 일원화**:
+   - `ProjectRoleList.tsx`, `GroupsSection.tsx`, `OrgMembersTable.tsx`에서 구독 미보유 시 업그레이드 모달 대신 CE 커스텀 역할/그룹 섹션으로 스크롤·포커스되는 안내 배너를 제공한다.
+
+### 6.3 보완 검증 계획
+- **단위 테스트**: `access-control-ce-approvals.test.ts` (자가 승인 차단 403, 다중 승인자 임계치, 임시 Grant 만료·철회, 변경 요청 Merge 원자성).
+- **Playwright E2E (`e2e/tests/ce-access-controls.spec.ts` 확장)**:
+  1. 다중 규칙 커스텀 역할 생성 → 임시 1시간 할당 → 규칙 `PATCH` 수정 확인 + 스크린샷(`05-temp-role-and-multi-rule-edit.png`).
+  2. Approval Policy 생성(`approvalsRequired: 1`, `secret_access` & `secret_change`) → 요청 생성 → 리뷰 승인 → Grant 활성화 및 Change Merge 반영 확인 + 스크린샷(`06-ce-approval-workflows.png`).
+
+
+### 6.4 교차 감사 추가 백엔드 계약·머신 아이덴티티·Org 추가 권한·i18n (v2.1)
+1. **머신 아이덴티티 승인·임시 그랜트 지원 (`README.md:114`)**:
+   - `ce_approval_requests`는 `requesterType` (`'user' | 'identity'`) + `requesterId` (uuid)로, `ce_access_grants`는 `granteeType` (`'user' | 'identity'`) + `granteeId` (uuid)로 일반화하여 사용자와 머신 아이덴티티 모두 접근 요청·변경 요청·임시 그랜트 수령을 지원한다.
+2. **조직 단위 추가 권한 (Org Additional Privileges)**:
+   - 신규 테이블 `ce_org_additional_privileges` (`id`, `orgId`, `actorType`, `actorId`, `slug`, `permissions` jsonb, `isTemporary`, `temporaryRange`, `temporaryAccessEndTime`, `timestamps`) 및 API `GET/POST/PATCH/DELETE /api/v1|v4/ce/organizations/:orgId/additional-privileges`, v3/v4 조직 Access Control UI를 추가한다.
+3. **시크릿 변경 API 인터셉트·우선순위·권한·에러 코드·감사 로그**:
+   - `v3`/`v4` 시크릿 생성·수정·삭제 라우트에서 활성 `secret_change` 정책(`envSlug` 일치 + `secretPath` 가장 구체적인 경로 우선)을 매칭한다. `bypassForMachineIdentities: true`이고 요청자가 머신 아이덴티티면 우회하며, `enforcementLevel === "hard"`이면 직접 변경을 `403`으로 차단하고 변경 요청 생성 경로를 안내한다(`"soft"`이면 경고 헤더와 함께 허용 또는 요청 생성 선택).
+   - Approval API 권한: 정책 CRUD는 `ProjectPermissionSub.SecretApproval` `Create/Edit/Delete`, 요청 생성·조회는 프로젝트 멤버, 리뷰는 정책 지정 승인자(`approverUserIds` / `approverGroupIds` 소속), Merge는 요청자 또는 승인자.
+   - 표준 에러 코드: 비승인자 리뷰 `403`, 자가 승인 위반 `403`, 중복 리뷰 `409`, 미승인 상태 Merge `400`, 만료된 요청 리뷰/Merge `400`.
+   - DB 제약·스케줄러·감사 로그: 인덱스 `(projectId, status)`, `(granteeType, granteeId, expiresAt)`, `projectId` `ON DELETE CASCADE`, `encryptedCommits`는 조직 KMS 키(`orgId`) 암호화, 만료된 `ce_access_grants` 및 `ce_approval_requests` 정리 Cron(`ce-approval-expiry-sweep`), 감사 로그 `CE_APPROVAL_POLICY_*` / `CE_APPROVAL_REQUEST_*` / `CE_ACCESS_GRANT_*` 기록.
+4. **전체 `ko` i18n 키 계약 (`ce.accessControls.*`, `ce.approvals.*`)**:
+   - 프로젝트/조직 커스텀 역할 임시 할당, 다중 규칙 빌더, Org 추가 권한, Approval 정책/요청/리뷰/Merge UI의 모든 라벨·버튼·상태 배지·오류 메시지를 `en`/`ko` 동시 제공하고 `ko` 로케일 E2E에서 검증한다.
+
+
+### 6.5 백그라운드 스케줄러 명세
+- **`ce-access-temp-expiry-sweep`** (Cron: 매 5분 `*/5 * * * *`, 분산 락 적용):
+  - `temporaryAccessEndTime <= now()`인 프로젝트·조직 임시 커스텀 역할 할당, 프로젝트·조직 임시 추가 권한(`ce_project_additional_privileges`, `ce_org_additional_privileges`), `expiresAt <= now()`인 `ce_access_grants`를 자동 만료/정리하고 `auditLogService`에 만료 이벤트를 기록한다.
+- **`ce-approval-request-expiry-sweep`** (Cron: 매 10분 `*/10 * * * *`, 분산 락 적용):
+  - `status = 'open'`이면서 `expiresAt <= now()`인 미처리 `ce_approval_requests`를 `expired`로 자동 전이한다.
+
+
+### 6.6 설정 저장·변경·삭제 후 런타임 반응 계약 (Post-Save Runtime Semantics)
+- **역할(`PATCH`/`DELETE`) · 그룹 멤버 변경 · 추가 권한(프로젝트/조직) · 임시 Grant 철회 직후**:
+  - 대상 사용자/머신 아이덴티티의 권한 캐시를 **즉시 무효화**하여, 재로그인이나 토큰 재발급 없이 **다음 API 요청부터 0초 지연으로** 변경된 권한이 적용된다.
+  - 사용 중인 커스텀 역할 삭제 시 `400 BadRequestError`로 거부해 권한 공백을 방지한다.
+- **승인 정책(`ce_approval_policies`) 저장·수정·비활성화·삭제 직후**:
+  - `enforcementLevel`을 `soft` → `hard`로 변경하면 저장 직후 다음 `v3`/`v4` 시크릿 쓰기 요청부터 즉시 `403` 차단이 적용된다.
+  - 정책 비활성화(`isActive: false`) 또는 삭제 시, 이미 열려 있는(`open`) `ce_approval_requests`는 승인/거절 처리를 마칠 수 있도록 유지하되 신규 시크릿 변경에는 더 이상 해당 정책을 매칭하지 않는다.
+  - `approvalsRequired` 변경 시 기존 `open` 요청을 자동 병합하지 않고 다음 리뷰 이벤트 시점의 임계치로 재평가한다.

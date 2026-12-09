@@ -65,6 +65,7 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { CeAvV4ProxiesPanel } from "../ce-agent-vault-v4-panels";
 import { DateCell } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
@@ -808,7 +809,10 @@ export const AgentVaultProxiesPage = () => {
   return (
     <TooltipProvider>
       <PageTitle title="Proxies" />
-      <Proxies key={projectId} projectId={projectId} />
+      <Stack gap={24}>
+        <Proxies key={projectId} projectId={projectId} />
+        <CeAvV4ProxiesPanel projectId={projectId} />
+      </Stack>
     </TooltipProvider>
   );
 };

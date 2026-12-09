@@ -26,6 +26,8 @@ import {
 import { registerAccessControlCeV1Router } from "../ce/access-control-ce-router";
 import { registerLdapSsoCeV1Router } from "../ce/ldap-sso-ce-router";
 import { registerOAuth2SsoCeV1Router } from "../ce/oauth2-sso-ce-router";
+import { registerAgentVaultCeV1Router } from "../ce/agent-vault-ce-router";
+import { registerPamCeV1Router } from "../ce/pam-ce-router";
 import { registerSamlSsoCeV1Router } from "../ce/saml-sso-ce-router";
 import { registerScimCeV1Router } from "../ce/scim-ce-router";
 import { registerSecretVersionCeV1Router } from "../ce/secret-version-ce-router";
@@ -451,4 +453,6 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerSamlSsoCeV1Router, { prefix: "/ce/sso/saml" });
   await server.register(registerLdapSsoCeV1Router, { prefix: "/ce/sso/ldap" });
   await server.register(registerScimCeV1Router, { prefix: "/ce/scim" });
+  await server.register(registerPamCeV1Router, { prefix: "/ce/pam" });
+  await server.register(registerAgentVaultCeV1Router, { prefix: "/ce/agent-vault" });
 };

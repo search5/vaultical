@@ -19,6 +19,12 @@ export type TCeLdapConfigRow = {
   allowedEmailDomains: string[];
   autoProvisionUsers: boolean;
   manageGroupMemberships: boolean;
+  useStartTls?: boolean;
+  enforceSso?: boolean;
+  resolveNestedGroups?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
+  periodicSyncEnabled?: boolean;
+  syncIntervalMinutes?: number;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -46,6 +52,12 @@ export type TCeLdapConfigUpsertInput = {
   allowedEmailDomains?: string[];
   autoProvisionUsers?: boolean;
   manageGroupMemberships?: boolean;
+  useStartTls?: boolean;
+  enforceSso?: boolean;
+  resolveNestedGroups?: boolean;
+  pruneRemovedGroupMemberships?: boolean;
+  periodicSyncEnabled?: boolean;
+  syncIntervalMinutes?: number;
 };
 
 export type TCeLdapTestConnectionInput = {
