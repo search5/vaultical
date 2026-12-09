@@ -155,10 +155,12 @@ test.describe("CE Stages 1-8 Full-Screen Showcase & Verification (1600x1080)", (
 
     // Screenshot 1: Stage 1 Project Settings -> Policies (Secret Version & PITR Retention)
     await page.goto(
-      `${BASE_URL}/organizations/${orgId}/projects/secret-management/${smProj.id}/settings?selectedTab=tab-policies`,
+      `${BASE_URL}/organizations/${orgId}/projects/secret-management/${smProj.id}/settings`,
       { waitUntil: "domcontentloaded" }
     );
-    await page.waitForTimeout(2000);
+    await page.getByText("Policies", { exact: true }).first().click();
+    await expect(page.getByTestId("secret-version-retention-section")).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId("ce-pitr-timeline-section")).toBeVisible({ timeout: 25_000 });
     await dismissModal();
     await page.screenshot({
       path: path.join(SHOT_DIR, "01-stage1-secret-version-retention.png"),
@@ -182,7 +184,8 @@ test.describe("CE Stages 1-8 Full-Screen Showcase & Verification (1600x1080)", (
       `${BASE_URL}/organizations/${orgId}/projects/secret-management/${smProj.id}/access-management`,
       { waitUntil: "domcontentloaded" }
     );
-    await page.waitForTimeout(2000);
+    await page.getByText("Roles", { exact: true }).first().click();
+    await expect(page.getByTestId("ce-access-controls-section")).toBeVisible({ timeout: 25_000 });
     await dismissModal();
     await page.screenshot({
       path: path.join(SHOT_DIR, "02b-stage2-project-access-controls.png"),
@@ -213,11 +216,17 @@ test.describe("CE Stages 1-8 Full-Screen Showcase & Verification (1600x1080)", (
       fullPage: true
     });
 
-    // Screenshot 5: Stage 7 PAM Accounts & Resources (12 resource types incl. Active Directory)
+    // Verify Stage 7 PAM S3 Recording Storage Settings API
+    const pamRecGet = await page.request.get(`${BASE_URL}/api/v1/ce/pam/settings/recording-storage`, {
+      headers: authHeaders
+    });
+    expect(pamRecGet.ok()).toBeTruthy();
+
+    // Screenshot 5: Stage 7 PAM Accounts & Resources (12 resource types incl. Active Directory + S3/Policies)
     await page.goto(`${BASE_URL}/organizations/${orgId}/pam/accounts`, {
       waitUntil: "domcontentloaded"
     });
-    await page.waitForTimeout(2500);
+    await expect(page.getByTestId("ce-pam-settings-and-policies")).toBeVisible({ timeout: 25_000 });
     await dismissModal();
     await page.screenshot({
       path: path.join(SHOT_DIR, "05-stage7-pam-accounts-workspace.png"),
@@ -228,7 +237,7 @@ test.describe("CE Stages 1-8 Full-Screen Showcase & Verification (1600x1080)", (
     await page.goto(`${BASE_URL}/organizations/${orgId}/pam/discovery`, {
       waitUntil: "domcontentloaded"
     });
-    await page.waitForTimeout(2000);
+    await expect(page.getByTestId("ce-pam-settings-and-policies")).toBeVisible({ timeout: 25_000 });
     await dismissModal();
     await page.screenshot({
       path: path.join(SHOT_DIR, "06-stage7-pam-discovery.png"),
@@ -242,6 +251,13 @@ test.describe("CE Stages 1-8 Full-Screen Showcase & Verification (1600x1080)", (
     });
     expect(avProjRes.ok()).toBeTruthy();
     const { project: avProj } = (await avProjRes.json()) as { project: { id: string } };
+
+    // Verify Stage 8 Agent Vault S3 Session Log Storage & Usage Summary (byDay/byCredential) API
+    const avLogStorageRes = await page.request.get(
+      `${BASE_URL}/api/v1/ce/agent-vault/projects/${avProj.id}/session-log-storage`,
+      { headers: authHeaders }
+    );
+    expect(avLogStorageRes.ok()).toBeTruthy();
 
     // Verify Stage 8 MCP JSON-RPC 2.0 Server (initialize + tools/list)
     const mcpSkillRes = await page.request.post(
