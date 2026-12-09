@@ -1385,11 +1385,23 @@ export const agentVaultCeServiceFactory = ({
     }
 
     if (opts.method === "tools/list") {
-      const skills = await agentVaultCeDAL.listSkills(session.projectId);
+      const [ceSkills, nativeSkills] = await Promise.all([
+        agentVaultCeDAL.listSkills(session.projectId),
+        agentVaultCeDAL.listProjectAgentVaultSkills(session.projectId)
+      ]);
+      const baseTools = skillsToMcpToolList(ceSkills);
+      const existingNames = new Set(baseTools.map((t) => t.name));
+      const nativeTools = nativeSkills
+        .filter((s) => !existingNames.has(s.name))
+        .map((s) => ({
+          name: s.name,
+          description: s.description || `Agent Vault Skill (${s.name})`,
+          inputSchema: { type: "object", properties: {} }
+        }));
       return {
         jsonrpc: "2.0" as const,
         id: rpcId,
-        result: { tools: skillsToMcpToolList(skills) }
+        result: { tools: [...baseTools, ...nativeTools] }
       };
     }
 
@@ -1405,16 +1417,32 @@ export const agentVaultCeServiceFactory = ({
       const rawArgs = (opts.params?.arguments ?? {}) as Record<string, unknown>;
 
       if (toolName === "agent_vault_list_credentials") {
-        const creds = await agentVaultCeDAL.listCredentials(session.projectId);
-        const safeCreds = creds.map((c) => ({
-          id: c.id,
-          name: c.name,
-          slug: c.slug,
-          authType: c.authType,
-          baseUrl: c.baseUrl,
-          allowedHosts: c.allowedHosts,
-          allowPrivateNetwork: c.allowPrivateNetwork
-        }));
+        const [creds, nativeServices] = await Promise.all([
+          agentVaultCeDAL.listCredentials(session.projectId),
+          agentVaultCeDAL.listProjectAgentVaultServices(session.projectId)
+        ]);
+        const safeCreds = [
+          ...creds.map((c) => ({
+            id: c.id,
+            name: c.name,
+            slug: c.slug,
+            source: "ce",
+            authType: c.authType,
+            baseUrl: c.baseUrl,
+            allowedHosts: c.allowedHosts,
+            allowPrivateNetwork: c.allowPrivateNetwork
+          })),
+          ...nativeServices.map((s) => ({
+            id: s.id,
+            name: s.name,
+            slug: s.name,
+            source: "agent-vault",
+            authType: s.credentialType,
+            type: s.type,
+            hostPattern: s.hostPattern,
+            description: s.description
+          }))
+        ];
         return {
           jsonrpc: "2.0" as const,
           id: rpcId,
@@ -1426,16 +1454,28 @@ export const agentVaultCeServiceFactory = ({
       }
 
       if (toolName === "agent_vault_list_skills") {
-        const skills = await agentVaultCeDAL.listSkills(session.projectId);
-        const safeSkills = skills.map((s) => ({
-          id: s.id,
-          name: s.name,
-          method: s.method,
-          pathTemplate: s.pathTemplate,
-          riskLevel: s.riskLevel,
-          credentialId: s.credentialId,
-          inputSchema: s.inputSchema
-        }));
+        const [ceSkills, nativeSkills] = await Promise.all([
+          agentVaultCeDAL.listSkills(session.projectId),
+          agentVaultCeDAL.listProjectAgentVaultSkills(session.projectId)
+        ]);
+        const safeSkills = [
+          ...ceSkills.map((s) => ({
+            id: s.id,
+            name: s.name,
+            source: "ce",
+            method: s.method,
+            pathTemplate: s.pathTemplate,
+            riskLevel: s.riskLevel,
+            credentialId: s.credentialId,
+            inputSchema: s.inputSchema
+          })),
+          ...nativeSkills.map((s) => ({
+            id: s.id,
+            name: s.name,
+            source: "agent-vault",
+            description: s.description
+          }))
+        ];
         return {
           jsonrpc: "2.0" as const,
           id: rpcId,
@@ -1524,6 +1564,59 @@ export const agentVaultCeServiceFactory = ({
       } else if (typeof rawArgs.bodyTemplate === "string") {
         bodyTemplate = rawArgs.bodyTemplate;
       }
+      const ceSkillMatch = await agentVaultCeDAL.findSkillByName(session.projectId, toolName);
+      if (!ceSkillMatch) {
+        const nativeSkill = await agentVaultCeDAL.findProjectAgentVaultSkillByName(
+          session.projectId,
+          toolName
+        );
+        if (nativeSkill) {
+          let filesContent: unknown = null;
+          if (nativeSkill.latestVersion?.encryptedFiles) {
+            try {
+              const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
+                type: KmsDataKey.SecretManager,
+                projectId: session.projectId
+              });
+              const plain = decryptor({
+                cipherTextBlob: nativeSkill.latestVersion.encryptedFiles
+              }).toString("utf8");
+              try {
+                filesContent = JSON.parse(plain);
+              } catch {
+                filesContent = plain;
+              }
+            } catch {
+              filesContent = null;
+            }
+          }
+          return {
+            jsonrpc: "2.0" as const,
+            id: rpcId,
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify(
+                    {
+                      skill: nativeSkill.name,
+                      source: "agent-vault",
+                      description: nativeSkill.description,
+                      version: nativeSkill.latestVersion?.version ?? null,
+                      fileCount: nativeSkill.latestVersion?.fileCount ?? 0,
+                      ...(filesContent ? { files: filesContent } : {})
+                    },
+                    null,
+                    2
+                  )
+                }
+              ],
+              isError: false
+            }
+          };
+        }
+      }
+
       const execResult = await executeSkillByName({
         sessionToken: opts.sessionToken,
         skillName: toolName,

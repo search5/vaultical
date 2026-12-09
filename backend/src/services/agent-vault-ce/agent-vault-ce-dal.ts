@@ -620,6 +620,80 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
     }
   };
 
+  const listProjectAgentVaultSkills = async (
+    projectId: string
+  ): Promise<Array<{ id: string; projectId: string; name: string; description: string }>> => {
+    try {
+      const hasTable = await db.schema.hasTable("agent_vault_skills");
+      if (!hasTable) return [];
+      return await db
+        .replicaNode()("agent_vault_skills")
+        .where({ projectId })
+        .whereNull("sessionId")
+        .select("id", "projectId", "name", "description")
+        .orderBy("name", "asc");
+    } catch {
+      return [];
+    }
+  };
+
+  const findProjectAgentVaultSkillByName = async (
+    projectId: string,
+    name: string
+  ): Promise<{
+    id: string;
+    name: string;
+    description: string;
+    latestVersion?: { version: number; fileCount: number; encryptedFiles: Buffer | null } | null;
+  } | null> => {
+    try {
+      const hasTable = await db.schema.hasTable("agent_vault_skills");
+      if (!hasTable) return null;
+      const skill = await db
+        .replicaNode()("agent_vault_skills")
+        .where({ projectId, name })
+        .whereNull("sessionId")
+        .select("id", "name", "description")
+        .first();
+      if (!skill) return null;
+      const latestVersion = await db
+        .replicaNode()("agent_vault_skill_versions")
+        .where({ skillId: skill.id })
+        .orderBy("version", "desc")
+        .select("version", "fileCount", "encryptedFiles")
+        .first();
+      return { ...skill, latestVersion: latestVersion ?? null };
+    } catch {
+      return null;
+    }
+  };
+
+  const listProjectAgentVaultServices = async (
+    projectId: string
+  ): Promise<
+    Array<{
+      id: string;
+      name: string | null;
+      type: string;
+      hostPattern: string | null;
+      credentialType: string;
+      description: string | null;
+    }>
+  > => {
+    try {
+      const hasTable = await db.schema.hasTable("agent_vault_services");
+      if (!hasTable) return [];
+      return await db
+        .replicaNode()("agent_vault_services")
+        .where({ projectId })
+        .whereNull("sessionId")
+        .select("id", "name", "type", "hostPattern", "credentialType", "description")
+        .orderBy("name", "asc");
+    } catch {
+      return [];
+    }
+  };
+
   const upsertVariable = async (data: {
     projectId: string;
     key: string;
@@ -1156,6 +1230,9 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
     listExpiringOAuthTokens,
     listVariables,
     listProjectAgentVaultVariables,
+    listProjectAgentVaultSkills,
+    findProjectAgentVaultSkillByName,
+    listProjectAgentVaultServices,
     upsertVariable,
     deleteVariable,
     findLatestProxyCa,
