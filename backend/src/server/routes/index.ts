@@ -2969,7 +2969,7 @@ export const registerRoutes = async (
   cronJob.register({
     name: CronJobName.CePamSessionTtlEnforcer,
     pattern: "* * * * *",
-    runHashTtlS: 2 * 60,
+    runHashTtlS: 10 * 60,
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
       await pamCeService.runSessionTtlEnforcer();

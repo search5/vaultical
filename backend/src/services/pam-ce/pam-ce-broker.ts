@@ -2,10 +2,14 @@ import net from "node:net";
 import Redis from "ioredis";
 import { MongoClient } from "mongodb";
 import mysql from "mysql2/promise";
-import { Client as PgClient } from "pg";
-import { Client as SshClient } from "ssh2";
-import { Connection as MssqlConnection, Request as MssqlRequest } from "tedious";
+import pg from "pg";
+import ssh2 from "ssh2";
+import tedious from "tedious";
 import type WebSocket from "ws";
+
+const { Client: PgClient } = pg;
+const { Client: SshClient } = ssh2;
+const { Connection: MssqlConnection, Request: MssqlRequest } = tedious;
 
 import { BadRequestError } from "@app/lib/errors";
 

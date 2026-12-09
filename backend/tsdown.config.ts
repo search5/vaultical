@@ -32,7 +32,21 @@ export default defineConfig({
   sourcemap: true,
   shims: true,
   report: false,
-  deps: { onlyBundle: [] },
+  deps: {
+    onlyBundle: [],
+    neverBundle: [
+      "@node-saml/node-saml",
+      "xml-crypto",
+      "xml-encryption",
+      "@xmldom/xmldom",
+      "xpath",
+      "sax",
+      "debug",
+      "escape-html",
+      "has-flag",
+      "supports-color"
+    ]
+  },
   outputOptions: { keepNames: true },
   copy: [
     { from: "src/**/*.{pem,yaml,txt}", to: "dist", flatten: false },
