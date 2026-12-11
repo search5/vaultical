@@ -133,7 +133,7 @@
 
 각 단계는 테스트 우선으로 진행하고 단계마다 커밋한다. 자체 호스팅에 영향이 있으면(P4의 승인 경로 교체, P7의 데이터 삭제) `upgrade-impact/changes/*.yaml` 조각을 추가한다.
 
-## 8. 미확인과 위험
+8. **의도적으로 유지**: `webhook-fns.ts`의 `RequestState`, 승인 모듈 유니온의 `TSecretChangeRequestData`, `routes/index.ts`의 `ee` 팩토리 임포트는 레거시 `secret-change` 타입(자동 승인 카탈로그 라우트)이 아직 등록되어 있어 남긴다. `ee/` 내용을 열지 않는 규칙 때문에 값 확인 없이 대체하지 않는다.
 
 - `ee/`의 현재 요청 응답 형식을 클라이언트(공식 CLI, 프런트엔드)가 어디까지 의존하는지는 확인하지 않았다. 공개 API 문서와 프런트엔드 훅(`frontend/src/hooks/api/secretApprovalRequest`)을 기준으로 필드를 정하고, 어긋나면 그 필드만 보완한다.
 - `TApprovalRequestData` 유니온과 `ee` 비밀 변경 구현이 공존하는 동안, 같은 폴더에 두 타입 정책이 있으면 CE 배선은 `ce-secret-change`만 본다. 기존 `ee` 타입 정책 데이터를 `ce-secret-change`로 옮길지는 미결정(OQ 신규 항목으로 등록).
