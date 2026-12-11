@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Community Edition SCIM token creation requires SSO and a verified domain
+description: Creating a SCIM token now fails with a 400 unless the organization has a verified email domain and an active SAML or OIDC configuration. Existing tokens keep working.
+action: Verify the organization's email domain and activate SAML or OIDC before creating new SCIM tokens.
