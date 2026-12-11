@@ -1,0 +1,5 @@
+category: database
+impactLevel: medium
+title: The Community Edition PAM access request and approval policy tables and endpoints are removed
+description: The upgrade drops the ce_pam_access_requests, ce_pam_access_request_reviews and ce_pam_approval_policies tables and the /api/v1/ce/pam/access-requests and /api/v1/ce/pam/approval-policies endpoints. Existing PAM access requests, grants and policies are not carried over, and past sessions lose their link to the request that allowed them.
+action: Recreate PAM approval policies under /api/v1/ce/pam-approval/policies and request access through /api/v1/ce/pam-approval/requests. Take a database backup first, because the migration cannot be rolled back.

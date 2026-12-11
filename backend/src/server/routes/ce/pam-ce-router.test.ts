@@ -27,7 +27,7 @@ describe("pam-ce-router", () => {
     expect(urls).toContain("/folders");
     expect(urls).toContain("/resources/:id/heartbeat");
     expect(urls).toContain("/accounts/:id/rotate");
-    expect(urls).toContain("/access-requests/:id/approve");
+    expect(urls).not.toContain("/access-requests/:id/approve");
     expect(urls).toContain("/accounts/:id/session-ticket");
     expect(urls).toContain("/sessions/:id/sql");
     expect(urls).toContain("/sessions/:id/recording");

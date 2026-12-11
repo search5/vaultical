@@ -3021,6 +3021,7 @@ export const registerRoutes = async (
     canAccess: (projectId, userId, inputs) => pamCeApprovalResource.canAccess(projectId, userId, inputs as never)
   });
   const pamCeService = pamCeServiceFactory({
+    pamApproval: pamCeApprovalService,
     pamCeDAL,
     orgPermissionService,
     kmsDataKeyService,
@@ -3091,16 +3092,6 @@ export const registerRoutes = async (
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
       await pamCeService.runSessionTtlEnforcer();
-    }
-  });
-
-  cronJob.register({
-    name: CronJobName.CePamApprovalExpirySweep,
-    pattern: "*/5 * * * *",
-    runHashTtlS: 10 * 60,
-    enabled: !appCfg.isSecondaryInstance,
-    handler: async () => {
-      await pamCeService.runApprovalExpirySweep();
     }
   });
 

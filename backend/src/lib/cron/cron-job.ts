@@ -66,7 +66,6 @@ export const CronJobName = {
   CePamHeartbeatSweep: "ce-pam-heartbeat-sweep",
   CePamDiscoverySweep: "ce-pam-discovery-sweep",
   CePamSessionTtlEnforcer: "ce-pam-session-ttl-enforcer",
-  CePamApprovalExpirySweep: "ce-pam-approval-expiry-sweep",
   CePamRecordingRetentionSweep: "ce-pam-recording-retention-sweep",
   CeAvSessionCleanup: "ce-av-session-cleanup",
   CeAvOAuthRefresh: "ce-av-oauth-refresh",

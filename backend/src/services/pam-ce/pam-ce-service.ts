@@ -37,6 +37,8 @@ import {
   PamRecordingsNamespace,
   toPamObjectStorageConfig
 } from "./pam-ce-recording-storage";
+import { TPamCeApprovalService } from "@app/services/pam-ce-approval/pam-ce-approval-service";
+
 import { createPamCeScheduler } from "./pam-ce-scheduler";
 import {
   TPamAccountCredentials,
@@ -57,6 +59,7 @@ const PAM_TICKET_TTL_SECONDS = 60;
 
 type TPamCeServiceDeps = {
   pamCeDAL: TPamCeDALFactory;
+  pamApproval: Pick<TPamCeApprovalService, "findActiveGrant">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItemPrimary" | "deleteItem">;
@@ -86,6 +89,7 @@ const toPublicAccount = (row: TPamAccountRow): TPamAccountPublic => ({
 
 export const pamCeServiceFactory = ({
   pamCeDAL,
+  pamApproval,
   orgPermissionService,
   kmsDataKeyService,
   keyStore,
@@ -457,74 +461,6 @@ export const pamCeServiceFactory = ({
     return { deleted: true };
   };
 
-  // Phase 2: JIT Access Requests & Break-Glass
-  const listAccessRequests = async (actor: TActorContext) => {
-    await assertOrgMember(actor);
-    return pamCeDAL.listAccessRequests(actor.org.id);
-  };
-
-  const createAccessRequest = async (
-    actor: TActorContext,
-    input: { accountId: string; justification: string; ttlMinutes?: number; isBreakGlass?: boolean }
-  ) => {
-    await assertOrgMember(actor);
-    const userId = getActorUserId(actor);
-    const account = await pamCeDAL.findAccountById(actor.org.id, input.accountId);
-    if (!account) throw new NotFoundError({ message: `PAM account '${input.accountId}' not found.` });
-
-    const justification = input.justification.trim();
-    if (!justification) {
-      throw new BadRequestError({ message: "Justification is required for PAM access requests." });
-    }
-    const ttlMinutes = Math.min(
-      Math.max(1, input.ttlMinutes ?? account.maxSessionTtlMinutes),
-      account.maxSessionTtlMinutes
-    );
-    const isBreakGlass = Boolean(input.isBreakGlass);
-    const now = new Date();
-
-    return pamCeDAL.createAccessRequest({
-      orgId: actor.org.id,
-      accountId: account.id,
-      requesterUserId: userId,
-      status: isBreakGlass ? "approved" : "pending",
-      justification,
-      ttlMinutes,
-      isBreakGlass,
-      approverUserId: isBreakGlass ? userId : null,
-      reviewedAt: isBreakGlass ? now : null,
-      expiresAt: isBreakGlass ? new Date(now.getTime() + ttlMinutes * 60_000) : null
-    });
-  };
-
-  const reviewAccessRequest = async (
-    actor: TActorContext,
-    requestId: string,
-    decision: "approved" | "rejected",
-    comment?: string
-  ) => {
-    await assertOrgAdmin(actor);
-    const reviewerId = getActorUserId(actor);
-    const existing = await pamCeDAL.findAccessRequestById(actor.org.id, requestId);
-    if (!existing) {
-      throw new NotFoundError({ message: `PAM access request '${requestId}' not found.` });
-    }
-    if (existing.status !== "pending") {
-      throw new BadRequestError({
-        message: `Access request is already '${existing.status}' and cannot be reviewed again.`
-      });
-    }
-    const now = new Date();
-    const updated = await pamCeDAL.updateAccessRequest(actor.org.id, requestId, {
-      status: decision,
-      approverUserId: reviewerId,
-      reviewComment: comment?.trim() || null,
-      reviewedAt: now,
-      expiresAt: decision === "approved" ? new Date(now.getTime() + existing.ttlMinutes * 60_000) : null
-    });
-    return updated!;
-  };
-
   // Phase 2 & 4: Session Ticket Issuance + Device Posture Enforcement
   const issueSessionTicket = async (
     actor: TActorContext,
@@ -562,14 +498,14 @@ export const pamCeServiceFactory = ({
     );
 
     if (account.requireApproval) {
-      const grant = await pamCeDAL.findActiveApprovedGrant(actor.org.id, account.id, userId);
+      const grant = await pamApproval.findActiveGrant({ orgId: actor.org.id, userId, accountId: account.id });
       if (!grant) {
         throw new ForbiddenRequestError({
           message:
             "This PAM account requires an approved JIT access request (or break-glass grant) before starting a session."
         });
       }
-      accessRequestId = grant.id;
+      accessRequestId = grant.requestId;
       if (grant.expiresAt) {
         const remainingMin = Math.max(1, Math.ceil((new Date(grant.expiresAt).getTime() - Date.now()) / 60_000));
         ttlMinutes = Math.min(ttlMinutes, remainingMin);
@@ -1108,60 +1044,7 @@ export const pamCeServiceFactory = ({
     }
   };
 
-  const listApprovalPolicies = async (actor: TActorContext) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings });
-    return pamCeDAL.listApprovalPolicies(actor.org.id);
-  };
-
-  const createApprovalPolicy = async (
-    actor: TActorContext,
-    input: {
-      name: string;
-      targetType?: "account" | "folder" | "resource";
-      targetId: string;
-      approverUserIds?: string[];
-      approverGroupIds?: string[];
-      approvalsRequired?: number;
-      allowSelfApproval?: boolean;
-      maxTtlMinutes?: number;
-      isActive?: boolean;
-    }
-  ) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
-    return pamCeDAL.createApprovalPolicy({
-      orgId: actor.org.id,
-      name: input.name.trim(),
-      targetType: input.targetType ?? "account",
-      targetId: input.targetId,
-      approverUserIds: input.approverUserIds ?? [],
-      approverGroupIds: input.approverGroupIds ?? [],
-      approvalsRequired: Math.max(1, input.approvalsRequired ?? 1),
-      allowSelfApproval: Boolean(input.allowSelfApproval),
-      maxTtlMinutes: Math.max(5, Math.min(1440, input.maxTtlMinutes ?? 120)),
-      isActive: input.isActive ?? true
-    });
-  };
-
-  const updateApprovalPolicy = async (actor: TActorContext, policyId: string, updates: Record<string, unknown>) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
-    const updated = await pamCeDAL.updateApprovalPolicy(actor.org.id, policyId, updates);
-    if (!updated) throw new NotFoundError({ message: `PAM approval policy '${policyId}' not found.` });
-    return updated;
-  };
-
-  const deleteApprovalPolicy = async (actor: TActorContext, policyId: string) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
-    const deleted = await pamCeDAL.deleteApprovalPolicy(actor.org.id, policyId);
-    if (!deleted) throw new NotFoundError({ message: `PAM approval policy '${policyId}' not found.` });
-    return { deleted: true };
-  };
-
   const runSessionTtlEnforcer = async () => pamCeDAL.expireStaleSessions();
-  const runApprovalExpirySweep = async () => pamCeDAL.expireStaleApprovalRequests();
   const runRecordingRetentionSweep = async () => pamCeDAL.pruneExpiredRecordings(90);
 
   const scheduler = createPamCeScheduler({
@@ -1195,9 +1078,6 @@ export const pamCeServiceFactory = ({
     createTemplate,
     updateTemplate,
     deleteTemplate,
-    listAccessRequests,
-    createAccessRequest,
-    reviewAccessRequest,
     issueSessionTicket,
     consumeSessionTicket,
     listSessions,
@@ -1222,12 +1102,7 @@ export const pamCeServiceFactory = ({
     getRecordingStorageSettings,
     upsertRecordingStorageSettings,
     testRecordingStorageSettings,
-    listApprovalPolicies,
-    createApprovalPolicy,
-    updateApprovalPolicy,
-    deleteApprovalPolicy,
     runSessionTtlEnforcer,
-    runApprovalExpirySweep,
     runRecordingRetentionSweep
   };
 };

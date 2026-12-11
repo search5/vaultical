@@ -91,6 +91,7 @@ describe("pam-ce-service", () => {
 
     const svc = pamCeServiceFactory({
       pamCeDAL: dal,
+      pamApproval: { findActiveGrant: vi.fn() },
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
       keyStore: makeKeyStore(),
@@ -137,16 +138,17 @@ describe("pam-ce-service", () => {
           updatedAt: now
         }
       ]),
-      findActiveApprovedGrant: vi
-        .fn()
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce({ id: "req-1", expiresAt: new Date(Date.now() + 1_800_000) }),
       createSession: vi.fn().mockResolvedValue(sessionRow),
       createSessionActivity: vi.fn().mockResolvedValue({})
     } as unknown as TPamCeDALFactory;
 
+    const findActiveGrant = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ requestId: "req-1", expiresAt: new Date(Date.now() + 1_800_000) });
     const svc = pamCeServiceFactory({
       pamCeDAL: dal,
+      pamApproval: { findActiveGrant },
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
       keyStore: makeKeyStore(),
@@ -207,6 +209,7 @@ describe("pam-ce-service", () => {
 
     const svc = pamCeServiceFactory({
       pamCeDAL: dal,
+      pamApproval: { findActiveGrant: vi.fn() },
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
       keyStore: makeKeyStore(),
@@ -235,6 +238,7 @@ describe("pam-ce-service", () => {
 
     const svc = pamCeServiceFactory({
       pamCeDAL: dal,
+      pamApproval: { findActiveGrant: vi.fn() },
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
       keyStore: makeKeyStore(),
@@ -282,6 +286,7 @@ describe("pam-ce-service", () => {
 
     const svc = pamCeServiceFactory({
       pamCeDAL: dal,
+      pamApproval: { findActiveGrant: vi.fn() },
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
       keyStore: makeKeyStore(),

@@ -376,89 +376,6 @@ export const pamCeDALFactory = (db: TDbClient) => {
   };
 
   // Access Requests (JIT)
-  const listAccessRequests = async (orgId: string): Promise<TPamAccessRequestRow[]> => {
-    try {
-      return await db.replicaNode()<TPamAccessRequestRow>("ce_pam_access_requests")
-        .where({ orgId })
-        .orderBy("createdAt", "desc");
-    } catch (error) {
-      throw new DatabaseError({ error, name: "CePamListAccessRequests" });
-    }
-  };
-
-  const findAccessRequestById = async (orgId: string, id: string): Promise<TPamAccessRequestRow | null> => {
-    try {
-      const row = await db.replicaNode()<TPamAccessRequestRow>("ce_pam_access_requests")
-        .where({ orgId, id })
-        .first();
-      return row ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "CePamFindAccessRequestById" });
-    }
-  };
-
-  const findActiveApprovedGrant = async (
-    orgId: string,
-    accountId: string,
-    requesterUserId: string
-  ): Promise<TPamAccessRequestRow | null> => {
-    try {
-      const row = await db.replicaNode()<TPamAccessRequestRow>("ce_pam_access_requests")
-        .where({ orgId, accountId, requesterUserId, status: "approved" })
-        .andWhere("expiresAt", ">", new Date())
-        .orderBy("expiresAt", "desc")
-        .first();
-      return row ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "CePamFindActiveApprovedGrant" });
-    }
-  };
-
-  const createAccessRequest = async (data: {
-    orgId: string;
-    accountId: string;
-    requesterUserId: string;
-    status: TPamAccessRequestStatus;
-    justification: string;
-    ttlMinutes: number;
-    isBreakGlass: boolean;
-    approverUserId?: string | null;
-    reviewedAt?: Date | null;
-    expiresAt?: Date | null;
-  }): Promise<TPamAccessRequestRow> => {
-    try {
-      const [row] = await db<TPamAccessRequestRow>("ce_pam_access_requests")
-        .insert(data)
-        .returning("*");
-      return row;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "CePamCreateAccessRequest" });
-    }
-  };
-
-  const updateAccessRequest = async (
-    orgId: string,
-    id: string,
-    data: Partial<{
-      status: TPamAccessRequestStatus;
-      approverUserId: string | null;
-      reviewComment: string | null;
-      reviewedAt: Date | null;
-      expiresAt: Date | null;
-    }>
-  ): Promise<TPamAccessRequestRow | null> => {
-    try {
-      const [row] = await db<TPamAccessRequestRow>("ce_pam_access_requests")
-        .where({ orgId, id })
-        .update({ ...data, updatedAt: new Date() })
-        .returning("*");
-      return row ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "CePamUpdateAccessRequest" });
-    }
-  };
-
-  // Sessions
   const listSessions = async (orgId: string, limit = 100): Promise<TPamSessionRow[]> => {
     try {
       return await db.replicaNode()<TPamSessionRow>("ce_pam_sessions")
@@ -908,75 +825,12 @@ export const pamCeDALFactory = (db: TDbClient) => {
     return saved;
   };
 
-  const listApprovalPolicies = async (orgId: string) =>
-    db.replicaNode()("ce_pam_approval_policies").where({ orgId }).orderBy("created_at", "desc");
-
-  const createApprovalPolicy = async (data: {
-    orgId: string;
-    name: string;
-    targetType: string;
-    targetId: string;
-    approverUserIds: string[];
-    approverGroupIds: string[];
-    approvalsRequired: number;
-    allowSelfApproval: boolean;
-    maxTtlMinutes: number;
-    isActive: boolean;
-  }) => {
-    const [row] = await db("ce_pam_approval_policies")
-      .insert({
-        ...data,
-        approverUserIds: JSON.stringify(data.approverUserIds),
-        approverGroupIds: JSON.stringify(data.approverGroupIds)
-      })
-      .returning("*");
-    return row;
-  };
-
-  const updateApprovalPolicy = async (
-    orgId: string,
-    id: string,
-    updates: Record<string, unknown>
-  ) => {
-    const patch: Record<string, unknown> = { updated_at: new Date() };
-    if (updates.name !== undefined) patch.name = updates.name;
-    if (updates.approverUserIds !== undefined)
-      patch.approverUserIds = JSON.stringify(updates.approverUserIds);
-    if (updates.approverGroupIds !== undefined)
-      patch.approverGroupIds = JSON.stringify(updates.approverGroupIds);
-    if (updates.approvalsRequired !== undefined)
-      patch.approvalsRequired = updates.approvalsRequired;
-    if (updates.allowSelfApproval !== undefined)
-      patch.allowSelfApproval = updates.allowSelfApproval;
-    if (updates.maxTtlMinutes !== undefined) patch.maxTtlMinutes = updates.maxTtlMinutes;
-    if (updates.isActive !== undefined) patch.isActive = updates.isActive;
-    const [row] = await db("ce_pam_approval_policies")
-      .where({ id, orgId })
-      .update(patch)
-      .returning("*");
-    return row ?? null;
-  };
-
-  const deleteApprovalPolicy = async (orgId: string, id: string) => {
-    const count = await db("ce_pam_approval_policies").where({ id, orgId }).del();
-    return count > 0;
-  };
-
   const expireStaleSessions = async (now: Date = new Date()): Promise<number> => {
     return db("ce_pam_sessions")
       .where({ status: "active" })
       .whereNotNull("expiresAt")
       .andWhere("expiresAt", "<=", now)
       .update({ status: "terminated", endedAt: now })
-      .catch(() => 0);
-  };
-
-  const expireStaleApprovalRequests = async (now: Date = new Date()): Promise<number> => {
-    return db("ce_pam_access_requests")
-      .where({ status: "pending" })
-      .whereNotNull("expiresAt")
-      .andWhere("expiresAt", "<=", now)
-      .update({ status: "expired" })
       .catch(() => 0);
   };
 
@@ -1007,11 +861,6 @@ export const pamCeDALFactory = (db: TDbClient) => {
     createTemplate,
     updateTemplate,
     deleteTemplate,
-    listAccessRequests,
-    findAccessRequestById,
-    findActiveApprovedGrant,
-    createAccessRequest,
-    updateAccessRequest,
     listSessions,
     findSessionById,
     createSession,
@@ -1037,12 +886,7 @@ export const pamCeDALFactory = (db: TDbClient) => {
     deleteDevicePosturePolicy,
     getRecordingSettings,
     upsertRecordingSettings,
-    listApprovalPolicies,
-    createApprovalPolicy,
-    updateApprovalPolicy,
-    deleteApprovalPolicy,
     expireStaleSessions,
-    expireStaleApprovalRequests,
     pruneExpiredRecordings
   };
 };
