@@ -43,6 +43,7 @@ import {
   useCreateCeAvSkill,
   useDeleteCeAvAccessBundle,
   useDeleteCeAvCredential,
+  useUpdateCeAvCredential,
   useDeleteCeAvHook,
   useDeleteCeAvOAuthConnection,
   useDeleteCeAvSkill,
@@ -57,6 +58,46 @@ import {
   useUpsertCeAvVariable
 } from "@app/hooks/api/agentVaultCe";
 
+const parseTools = (raw: string) =>
+  raw
+    .split(",")
+    .map((tool) => tool.trim())
+    .filter(Boolean);
+
+const CeAvAllowedToolsEditor = ({
+  initial,
+  isPending,
+  onSave
+}: {
+  initial: string[] | null;
+  isPending: boolean;
+  onSave: (tools: string[] | null) => Promise<void>;
+}) => {
+  const [value, setValue] = useState((initial ?? []).join(", "));
+  return (
+    <div className="flex items-center gap-1" data-testid="ce-av-cred-tools-editor">
+      <Input
+        aria-label="Allowed tools"
+        placeholder="Allowed tools (empty allows all)"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        isPending={isPending}
+        onClick={() => {
+          const tools = parseTools(value);
+          onSave(tools.length > 0 ? tools : null);
+        }}
+      >
+        Save tools
+      </Button>
+    </div>
+  );
+};
+
 export const CeAvServicesSection = () => {
   const { t } = useTranslation();
   const { currentProject } = useProject();
@@ -65,6 +106,7 @@ export const CeAvServicesSection = () => {
   const { data: oauthConnections = [] } = useCeAvOAuthConnections(projectId);
   const createCred = useCreateCeAvCredential(projectId);
   const deleteCred = useDeleteCeAvCredential(projectId);
+  const updateCred = useUpdateCeAvCredential(projectId);
   const upsertPersonal = useUpsertCeAvPersonalValue(projectId);
   const createOAuth = useCreateCeAvOAuthConnection(projectId);
   const deleteOAuth = useDeleteCeAvOAuthConnection(projectId);
@@ -266,14 +308,27 @@ export const CeAvServicesSection = () => {
                 <Badge variant="neutral">{c.authType}</Badge>
                 <span className="font-mono text-muted">{c.baseUrl || c.allowedHosts.join(",")}</span>
               </div>
-              <Button
-                type="button"
-                size="xs"
-                variant="danger"
-                onClick={() => deleteCred.mutate(c.id)}
-              >
-                Delete
-              </Button>
+              <div className="flex items-center gap-2">
+                {c.serviceType === "mcp" && (
+                  <CeAvAllowedToolsEditor
+                    key={`${c.id}-${(c.allowedTools ?? []).join(",")}`}
+                    initial={c.allowedTools}
+                    isPending={updateCred.isPending}
+                    onSave={async (tools) => {
+                      await updateCred.mutateAsync({ id: c.id, allowedTools: tools });
+                      createNotification({ text: "Allowed tools updated.", type: "success" });
+                    }}
+                  />
+                )}
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="danger"
+                  onClick={() => deleteCred.mutate(c.id)}
+                >
+                  Delete
+                </Button>
+              </div>
             </div>
           ))}
         </div>

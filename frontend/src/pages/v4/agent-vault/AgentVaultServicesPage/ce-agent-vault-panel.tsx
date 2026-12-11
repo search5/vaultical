@@ -12,8 +12,45 @@ import {
   useCeAvUsageSummary,
   useCreateCeAvCredential,
   useDeleteCeAvCredential,
+  useUpdateCeAvCredential,
   type TCeAvMcpTransport
 } from "@app/hooks/api/agentVaultCe";
+
+const CeAvAllowedToolsEditor = ({
+  initial,
+  disabled,
+  onSave
+}: {
+  initial: string[] | null;
+  disabled: boolean;
+  onSave: (tools: string[] | null) => Promise<void>;
+}) => {
+  const [value, setValue] = useState((initial ?? []).join(", "));
+  return (
+    <div style={{ display: "flex", gap: 4 }} data-testid="ce-av-cred-tools-editor">
+      <Input
+        aria-label="Allowed tools"
+        placeholder="Allowed tools (empty allows all)"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <Button
+        type="button"
+        size="sm"
+        disabled={disabled}
+        onClick={async () => {
+          const tools = value
+            .split(",")
+            .map((tool) => tool.trim())
+            .filter(Boolean);
+          await onSave(tools.length > 0 ? tools : null);
+        }}
+      >
+        Save tools
+      </Button>
+    </div>
+  );
+};
 
 export const CeAgentVaultPanel = ({ projectId }: { projectId: string }) => {
   const { t } = useTranslation();
@@ -21,6 +58,7 @@ export const CeAgentVaultPanel = ({ projectId }: { projectId: string }) => {
   const { data: usage } = useCeAvUsageSummary(projectId);
   const createCred = useCreateCeAvCredential(projectId);
   const deleteCred = useDeleteCeAvCredential(projectId);
+  const updateCred = useUpdateCeAvCredential(projectId);
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -117,16 +155,29 @@ export const CeAgentVaultPanel = ({ projectId }: { projectId: string }) => {
                 {c.name} ({c.slug}) — {c.authType}
                 {c.serviceType === "mcp" ? " · MCP" : ""}
               </span>
-              <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                onClick={async () => {
-                  await deleteCred.mutateAsync(c.id);
-                }}
-              >
-                Delete
-              </Button>
+              <div style={{ display: "flex", gap: 8 }}>
+                {c.serviceType === "mcp" && (
+                  <CeAvAllowedToolsEditor
+                    key={`${c.id}-${(c.allowedTools ?? []).join(",")}`}
+                    initial={c.allowedTools}
+                    disabled={updateCred.isPending}
+                    onSave={async (tools) => {
+                      await updateCred.mutateAsync({ id: c.id, allowedTools: tools });
+                      toast.success("Allowed tools updated.");
+                    }}
+                  />
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  onClick={async () => {
+                    await deleteCred.mutateAsync(c.id);
+                  }}
+                >
+                  Delete
+                </Button>
+              </div>
             </div>
           ))}
         </Stack>
