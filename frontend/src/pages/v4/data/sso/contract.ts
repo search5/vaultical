@@ -32,6 +32,7 @@ import type {
   TCeScimCreateTokenInput,
   TCeScimCreateTokenResult,
   TCeScimEvent,
+  TCeScimPrerequisites,
   TCeScimToken
 } from "@app/hooks/api/scimCe";
 import type { TCeSamlConfig, TCeSamlUpsertInput } from "@app/hooks/api/samlSsoCe";
@@ -212,4 +213,5 @@ export type SsoAdapter = {
   useCreateCeScimToken: V4Mutation<TCeScimCreateTokenInput, TCeScimCreateTokenResult>;
   useDeleteCeScimToken: V4Mutation<string, { deleted: boolean }>;
   useCeScimEvents: (limit?: number) => V4QueryResult<TCeScimEvent[]>;
+  useCeScimPrerequisites: () => V4QueryResult<TCeScimPrerequisites>;
 };

@@ -38,7 +38,15 @@ export type TCeScimEvent = {
   createdAt: string;
 };
 
+export type TCeScimPrerequisites = {
+  ready: boolean;
+  hasVerifiedEmailDomain: boolean;
+  hasActiveSamlOrOidc: boolean;
+  missing: string[];
+};
+
 export const ceScimKeys = {
+  prerequisites: () => ["ce-scim-prerequisites"] as const,
   tokens: () => ["ce-scim-tokens"] as const,
   events: (limit: number) => ["ce-scim-events", limit] as const
 };
@@ -91,5 +99,14 @@ export const useListCeScimEvents = (limit = 50) =>
         params: { limit }
       });
       return data.events;
+    }
+  });
+
+export const useGetCeScimPrerequisites = () =>
+  useQuery({
+    queryKey: ceScimKeys.prerequisites(),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TCeScimPrerequisites>("/api/v1/ce/scim/prerequisites");
+      return data;
     }
   });

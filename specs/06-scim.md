@@ -296,7 +296,7 @@
 - [x] 아웃박스 이벤트(구현명 `com.infisical.scim.user.deactivated.v1`, 프레임워크가 `com.infisical.` 접두를 붙이며 `ce.` 접두는 소비자 이름 `ce-scim-user-deactivated`에만 둔다)와 소비자 신규(`domains/platform/events/` 규칙, 디렉터리 존재 확인), `server/routes/index.ts` 등록
 - [x] `services/alert/providers/`에 `scim.token` Provider 신규(디렉터리 존재 확인) + 레지스트리 등록 — 완료(2026-12-11, `scim-token-alert-*`, `server/routes/index.ts` 등록)
 - [x] `domains/platform/audit-log/ce/models/catalog/` (존재 확인): SCIM 이벤트 페이로드 스냅샷 타입 — 완료(2026-12-11, `CE_SCIM_USER_*`/`CE_SCIM_GROUP_*`)
-- [ ] 프론트엔드: `frontend/src/hooks/api/scimCe/`, v3 `OrgProvisioningTab/CeScimSection.tsx`, v4 `SsoPage/provisioning/ce-scim-section.tsx`, `pages/v4/data/sso/{contract,live,demo}.ts` (모두 존재 확인): 활성화 전제 안내와 비활성화 폼 상태 추가(v3·v4 양쪽)
+- [ ] 프론트엔드: `frontend/src/hooks/api/scimCe/`, v3 `OrgProvisioningTab/CeScimSection.tsx`, v4 `SsoPage/provisioning/ce-scim-section.tsx`, `pages/v4/data/sso/{contract,live,demo}.ts` (모두 존재 확인): 활성화 전제 안내와 비활성화 폼 상태 추가(v3·v4 양쪽) — **부분 완료(2026-12-11)**: `GET /api/v1/ce/scim/prerequisites`(v1·v4, SCIM read 권한, `ready`/`hasVerifiedEmailDomain`/`hasActiveSamlOrOidc`/`missing`)를 추가하고, v3 `CeScimSection`·v4 `ce-scim-section`(어댑터 `useCeScimPrerequisites` contract/live/demo)이 부족한 조건을 경고로 안내하며 입력·발급 버튼을 비활성화한다. i18n은 `defaultValue` 방식. e2e 시나리오는 미완료
 
 **마이그레이션**
 - [x] 신규 `20261211140000_ce-scim-user-external-ids-to-aliases.ts`: 사용자 externalId를 `user_aliases`로 이관, 그룹 행은 `ce_scim_external_ids`에 유지(전체 마이그레이션 체인 704건과 시드 데이터로 up/down/up 검증). `down`은 SCIM alias를 SSO alias와 구분할 수 없어 no-op

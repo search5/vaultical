@@ -41,6 +41,7 @@ import {
 import {
   useCreateCeScimToken,
   useDeleteCeScimToken,
+  useGetCeScimPrerequisites,
   useListCeScimEvents,
   useListCeScimTokens
 } from "@app/hooks/api/scimCe";
@@ -132,5 +133,6 @@ export const ssoLive: SsoAdapter = {
   useCeScimTokens: useListCeScimTokens,
   useCreateCeScimToken,
   useDeleteCeScimToken,
-  useCeScimEvents: useListCeScimEvents
+  useCeScimEvents: useListCeScimEvents,
+  useCeScimPrerequisites: useGetCeScimPrerequisites
 };

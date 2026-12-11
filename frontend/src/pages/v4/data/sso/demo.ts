@@ -638,5 +638,7 @@ export const ssoDemo: SsoAdapter = {
     };
   }),
   useDeleteCeScimToken: fixtureMutation(() => ({ deleted: true })),
-  useCeScimEvents: () => ready([])
+  useCeScimEvents: () => ready([]),
+  useCeScimPrerequisites: () =>
+    ready({ ready: true, hasVerifiedEmailDomain: true, hasActiveSamlOrOidc: true, missing: [] })
 };

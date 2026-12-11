@@ -40,6 +40,8 @@ export const CeScimSection = () => {
     isPending: isLoadingEvents,
     refetch: refetchEvents
   } = sso.useCeScimEvents(50);
+  const { data: prerequisites } = sso.useCeScimPrerequisites();
+  const prerequisitesMissing = prerequisites ? !prerequisites.ready : false;
   const createToken = sso.useCreateCeScimToken();
   const deleteToken = sso.useDeleteCeScimToken();
 
@@ -152,6 +154,19 @@ export const CeScimSection = () => {
             </div>
           </Field>
 
+          {prerequisitesMissing && (
+            <Alert
+              tone="warn"
+              data-testid="ce-scim-prerequisites-alert"
+              title={t("ce.scim.prerequisitesTitle", { defaultValue: "SCIM is not ready to be enabled" })}
+            >
+              {t("ce.scim.prerequisitesBody", {
+                defaultValue: "To issue a token, this organization needs {{missing}}.",
+                missing: prerequisites?.missing.join(` ${t("ce.scim.and", { defaultValue: "and" })} `)
+              })}
+            </Alert>
+          )}
+
           <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12 }}>
             <Field
               label={t("ce.scim.tokenDescriptionLabel", { defaultValue: "Token Description" })}
@@ -162,7 +177,7 @@ export const CeScimSection = () => {
                   defaultValue: "Okta Production SCIM"
                 })}
                 value={description}
-                disabled={!canCreate}
+                disabled={!canCreate || prerequisitesMissing}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </Field>
@@ -174,7 +189,7 @@ export const CeScimSection = () => {
                 max={3650}
                 placeholder="90"
                 value={ttlDays}
-                disabled={!canCreate}
+                disabled={!canCreate || prerequisitesMissing}
                 onChange={(e) => setTtlDays(e.target.value)}
               />
             </Field>
@@ -185,7 +200,7 @@ export const CeScimSection = () => {
               type="button"
               variant="accent"
               data-testid="ce-scim-create-token-btn"
-              disabled={!canCreate || createToken.isPending}
+              disabled={!canCreate || prerequisitesMissing || createToken.isPending}
               onClick={handleCreateToken}
             >
               {t("ce.scim.generateTokenButton", { defaultValue: "Generate SCIM Token" })}

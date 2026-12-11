@@ -20,6 +20,7 @@ import {
   useCreateCeScimToken,
   useDeleteCeScimToken,
   useListCeScimEvents,
+  useGetCeScimPrerequisites,
   useListCeScimTokens
 } from "@app/hooks/api/scimCe";
 
@@ -48,6 +49,8 @@ export const CeScimSection = () => {
     isPending: isLoadingEvents,
     refetch: refetchEvents
   } = useListCeScimEvents(50);
+  const { data: prerequisites } = useGetCeScimPrerequisites();
+  const prerequisitesMissing = prerequisites ? !prerequisites.ready : false;
   const createToken = useCreateCeScimToken();
   const deleteToken = useDeleteCeScimToken();
 
@@ -184,6 +187,20 @@ export const CeScimSection = () => {
             </div>
           </div>
 
+          {prerequisitesMissing && (
+            <Alert variant="warning" data-testid="ce-scim-prerequisites-alert">
+              <AlertTitle>
+                {t("ce.scim.prerequisitesTitle", { defaultValue: "SCIM is not ready to be enabled" })}
+              </AlertTitle>
+              <AlertDescription>
+                {t("ce.scim.prerequisitesBody", {
+                  defaultValue: "To issue a token, this organization needs {{missing}}.",
+                  missing: prerequisites?.missing.join(` ${t("ce.scim.and", { defaultValue: "and" })} `)
+                })}
+              </AlertDescription>
+            </Alert>
+          )}
+
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div className="flex flex-col gap-1 md:col-span-2">
               <span className="text-xs font-medium text-muted">
@@ -198,7 +215,7 @@ export const CeScimSection = () => {
                   defaultValue: "Okta Production SCIM"
                 })}
                 value={description}
-                disabled={!canCreate}
+                disabled={!canCreate || prerequisitesMissing}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
@@ -214,7 +231,7 @@ export const CeScimSection = () => {
                 max={3650}
                 placeholder="90"
                 value={ttlDays}
-                disabled={!canCreate}
+                disabled={!canCreate || prerequisitesMissing}
                 onChange={(e) => setTtlDays(e.target.value)}
               />
             </div>
@@ -225,7 +242,7 @@ export const CeScimSection = () => {
               type="button"
               variant="project"
               data-testid="ce-scim-create-token-btn"
-              isDisabled={!canCreate}
+              isDisabled={!canCreate || prerequisitesMissing}
               isPending={createToken.isPending}
               onClick={handleCreateToken}
             >
