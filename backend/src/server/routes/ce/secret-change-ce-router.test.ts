@@ -32,9 +32,13 @@ describe("secret-change-ce-router", () => {
   });
 
   it("merges inside one transaction with the request actor", async () => {
-    const merge = vi.fn().mockResolvedValue({ secretChangeId: "sc-1", folderId: "f-1" });
+    const merge = vi.fn().mockResolvedValue({ secretChangeId: "sc-1", folderId: "f-1", slug: "ABC", projectId: "p-1" });
+    const record = vi.fn().mockResolvedValue(undefined);
     const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn("tx"));
-    const { fakeServer, handlers } = makeServer({ secretChangeCeMerge: { merge, transaction } });
+    const { fakeServer, handlers } = makeServer({
+      secretChangeCeMerge: { merge, transaction },
+      auditLogRecorderService: { record }
+    });
     await registerSecretChangeCeV4Router(fakeServer);
     const actor = { id: "u" };
 
@@ -42,5 +46,13 @@ describe("secret-change-ce-router", () => {
 
     expect(merge).toHaveBeenCalledWith({ requestId: "r-1", actor }, "tx");
     expect(result).toEqual({ secretChangeId: "sc-1", folderId: "f-1" });
+    const [, recorded] = record.mock.calls[0] as [unknown, { projectId: string; event: unknown }];
+    expect(recorded).toEqual({
+      projectId: "p-1",
+      event: {
+        type: "secret-approval-merged",
+        metadata: { mergedBy: "u", secretApprovalRequestId: "r-1", secretApprovalRequestSlug: "ABC" }
+      }
+    });
   });
 });

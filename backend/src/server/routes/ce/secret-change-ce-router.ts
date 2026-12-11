@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -108,10 +109,23 @@ const registerSecretChangeCeRoutes = (
     config: { rateLimit: writeLimit },
     schema: { hide, operationId: `ceMergeSecretChangeRequest${versionTag}`, params: RequestIdParamSchema },
     onRequest: auth,
-    handler: async (req) =>
-      server.services.secretChangeCeMerge.transaction((tx) =>
+    handler: async (req) => {
+      const result = await server.services.secretChangeCeMerge.transaction((tx) =>
         server.services.secretChangeCeMerge.merge({ requestId: req.params.requestId, actor: req.actor }, tx)
-      )
+      );
+      await server.services.auditLogRecorderService.record(req.actor, {
+        projectId: result.projectId,
+        event: {
+          type: EventType.SECRET_APPROVAL_MERGED,
+          metadata: {
+            mergedBy: req.actor.id,
+            secretApprovalRequestId: req.params.requestId,
+            secretApprovalRequestSlug: result.slug
+          }
+        }
+      });
+      return { secretChangeId: result.secretChangeId, folderId: result.folderId };
+    }
   });
 };
 

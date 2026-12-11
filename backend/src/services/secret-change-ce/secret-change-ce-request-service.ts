@@ -89,8 +89,7 @@ export const secretChangeCeRequestServiceFactory = ({
       commits: TSecretChangeCeCommit[];
       commitMessage?: string | null;
     },
-    tx: Knex,
-    { notifyNow = false }: { notifyNow?: boolean } = {}
+    tx: Knex
   ) => {
     assertValidCommits(commits);
 
@@ -109,7 +108,7 @@ export const secretChangeCeRequestServiceFactory = ({
       justification: null,
       expiresAt: null,
       ...requester,
-      deferApproverNotification: !notifyNow,
+      deferApproverNotification: true,
       tx
     });
 

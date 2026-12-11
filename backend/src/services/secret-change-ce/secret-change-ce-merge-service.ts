@@ -101,7 +101,12 @@ export const secretChangeCeMergeServiceFactory = ({
       tx
     );
 
-    return { secretChangeId: secretChange.id, folderId: secretChange.folderId };
+    return {
+      secretChangeId: secretChange.id,
+      folderId: secretChange.folderId,
+      slug: secretChange.slug,
+      projectId: request.projectId
+    };
   };
 
   return { merge, transaction };

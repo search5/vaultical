@@ -14,6 +14,7 @@ import { SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridg
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 
+import { notifyAfterCommit } from "./secret-change-ce-notify-fns";
 import { TSecretChangeCeRequestService } from "./secret-change-ce-request-service";
 import { buildSecretChangeApprovalResponse } from "./secret-change-ce-response-fns";
 import { SecretChangeCeOperation, TSecretChangeCeCommit, TSecretChangeCePolicy } from "./secret-change-ce-types";
@@ -200,11 +201,11 @@ export const secretChangeCeBridgeServiceFactory = ({
           commits,
           commitMessage
         },
-        tx,
-        { notifyNow: Boolean(trx) }
+        tx
       );
     const created = trx ? await open(trx) : await secretDAL.transaction(open);
-    if (!trx) await created.notifyApprovers();
+    if (trx) await notifyAfterCommit(trx, created.notifyApprovers);
+    else await created.notifyApprovers();
 
     return buildSecretChangeApprovalResponse({
       id: created.approvalRequestId,

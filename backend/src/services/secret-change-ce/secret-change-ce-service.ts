@@ -4,6 +4,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TSecretChangeCeBridgeService } from "./secret-change-ce-bridge-service";
+import { notifyAfterCommit } from "./secret-change-ce-notify-fns";
 import { TSecretChangeCePolicyService } from "./secret-change-ce-policy-service";
 import { TSecretChangeCeRequestService } from "./secret-change-ce-request-service";
 import { buildSecretChangeApprovalResponse } from "./secret-change-ce-response-fns";
@@ -45,12 +46,11 @@ export const secretChangeCeServiceFactory = ({ policyService, requestService, br
     },
     tx: Knex
   ) => {
-    // The approvers are told here, before the caller's transaction commits, because the caller has no later hook.
     const created = await requestService.createRequest(
       { policyId: policy.id, folderId, actorType: actor, actorId, commits: commits as TSecretChangeCeCommit[] },
-      tx,
-      { notifyNow: true }
+      tx
     );
+    await notifyAfterCommit(tx, created.notifyApprovers);
     return buildSecretChangeApprovalResponse({
       id: created.approvalRequestId,
       slug: created.slug,
