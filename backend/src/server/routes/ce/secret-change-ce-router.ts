@@ -104,6 +104,16 @@ const registerSecretChangeCeRoutes = (
   });
 
   server.route({
+    method: "GET",
+    url: "/requests/:requestId",
+    config: { rateLimit: readLimit },
+    schema: { hide, operationId: `ceGetSecretChangeRequest${versionTag}`, params: RequestIdParamSchema },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.secretChangeCeDetail.getDetail({ requestId: req.params.requestId, actor: req.actor })
+  });
+
+  server.route({
     method: "POST",
     url: "/requests/:requestId/merge",
     config: { rateLimit: writeLimit },

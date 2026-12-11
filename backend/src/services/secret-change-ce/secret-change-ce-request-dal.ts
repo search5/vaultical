@@ -112,5 +112,23 @@ export const secretChangeCeRequestDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...orm, insertWithCommits, findFolderIdsWithOpenRequests, findByApprovalRequestId, findCommits };
+  const findDetailByApprovalRequestId = async (approvalRequestId: string) => {
+    try {
+      const replica = db.replicaNode();
+      const extension = await replica(TableName.SecretChangeRequests).where({ approvalRequestId }).first();
+      if (!extension) return null;
+      return { ...extension, commits: await findCommits(extension.id, replica) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find secret change request detail" });
+    }
+  };
+
+  return {
+    ...orm,
+    insertWithCommits,
+    findFolderIdsWithOpenRequests,
+    findByApprovalRequestId,
+    findCommits,
+    findDetailByApprovalRequestId
+  };
 };

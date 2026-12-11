@@ -1,3 +1,4 @@
+import { TSecretChangeCeDetailService } from "@app/services/secret-change-ce/secret-change-ce-detail-service";
 import { TSecretChangeCeMergeService } from "@app/services/secret-change-ce/secret-change-ce-merge-service";
 import { TSecretChangeCePolicyAdminService } from "@app/services/secret-change-ce/secret-change-ce-policy-admin-service";
 import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
@@ -387,6 +388,7 @@ declare module "fastify" {
     secretAccessCe: TSecretAccessCeServiceFactory;
     secretChangeCe: TSecretChangeCeService;
     secretChangeCeMerge: TSecretChangeCeMergeService;
+    secretChangeCeDetail: TSecretChangeCeDetailService;
     secretChangeCePolicyAdmin: TSecretChangeCePolicyAdminService;
     oauth2SsoCe: TOAuth2SsoCeServiceFactory;
     samlSsoCe: TSamlSsoCeServiceFactory;

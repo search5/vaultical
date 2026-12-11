@@ -26,6 +26,7 @@ describe("secret-change-ce-router", () => {
         "POST /projects/:projectId/policies",
         "PATCH /policies/:policyId",
         "DELETE /policies/:policyId",
+        "GET /requests/:requestId",
         "POST /requests/:requestId/merge"
       ]);
     }

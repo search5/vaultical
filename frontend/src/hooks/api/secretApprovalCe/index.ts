@@ -191,3 +191,29 @@ export const useMergeSecretChangeCeRequest = (projectId: string) => {
       })
   });
 };
+
+export type TSecretChangeCeDetail = {
+  slug: string;
+  hasMerged: boolean;
+  commitMessage?: string | null;
+  commits: {
+    id: string;
+    op: "create" | "update" | "delete";
+    key: string;
+    tagIds: string[];
+    hasValue: boolean;
+    hasComment: boolean;
+  }[];
+};
+
+export const useSecretChangeCeDetail = (requestId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["secret-approval-ce", "change-detail", requestId] as const,
+    enabled,
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TSecretChangeCeDetail>(
+        `/api/v1/ce/secret-change/requests/${requestId}`
+      );
+      return data;
+    }
+  });

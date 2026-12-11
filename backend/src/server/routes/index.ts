@@ -562,6 +562,7 @@ import { scimCeUserDeactivatedConsumerFactory } from "@app/services/scim-ce/scim
 import { secretBlindIndexDALFactory } from "@app/services/secret-blind-index/secret-blind-index-dal";
 import { secretChangeCeApplyCommitsFactory } from "@app/services/secret-change-ce/secret-change-ce-apply-fns";
 import { secretChangeCeBridgeServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-bridge-service";
+import { secretChangeCeDetailServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-detail-service";
 import { secretChangeCeMergeServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-merge-service";
 import { secretChangeCePolicyAdminServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-policy-admin-service";
 import { secretChangeCePolicyServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-policy-service";
@@ -2672,6 +2673,14 @@ export const registerRoutes = async (
       secretQueueService,
       eventEmitter
     })
+  });
+  const secretChangeCeDetailService = secretChangeCeDetailServiceFactory({
+    approvalRequestDAL,
+    secretChangeCeRequestDAL,
+    assertCanRead: async ({ actor, projectId }) => {
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+      permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
+    }
   });
   const secretChangeCePolicyAdminService = secretChangeCePolicyAdminServiceFactory({
     approvalPolicyService: {
@@ -5616,6 +5625,7 @@ export const registerRoutes = async (
     secretAccessCe: secretAccessCeService,
     secretChangeCe: secretChangeCeService,
     secretChangeCeMerge: secretChangeCeMergeService,
+    secretChangeCeDetail: secretChangeCeDetailService,
     secretChangeCePolicyAdmin: secretChangeCePolicyAdminService,
     oauth2SsoCe: oauth2SsoCeService,
     samlSsoCe: samlSsoCeService,

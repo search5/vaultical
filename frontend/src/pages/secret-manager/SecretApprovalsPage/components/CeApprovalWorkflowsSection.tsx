@@ -20,6 +20,7 @@ import {
   useDeleteSecretApprovalCePolicy,
   useMergeSecretChangeCeRequest,
   useReviewSecretApprovalCeRequest,
+  useSecretChangeCeDetail,
   useSecretApprovalCePolicies,
   useSecretApprovalCeRequests
 } from "@app/hooks/api/secretApprovalCe";
@@ -27,6 +28,23 @@ import {
 const KIND_LABEL: Record<TSecretApprovalCeKind, string> = {
   "secret-access": "Access Request",
   "ce-secret-change": "Change Approval"
+};
+
+const SecretChangeCommits = ({ requestId }: { requestId: string }) => {
+  const { data } = useSecretChangeCeDetail(requestId, true);
+  if (!data) return null;
+  return (
+    <div className="flex w-full flex-col gap-0.5 pl-2 text-muted" data-testid="ce-ap-commits">
+      {data.commitMessage && <div>{data.commitMessage}</div>}
+      {data.commits.map((commit) => (
+        <div key={commit.id} className="flex items-center gap-2">
+          <Badge variant={commit.op === "delete" ? "danger" : "neutral"}>{commit.op}</Badge>
+          <span className="font-mono">{commit.key}</span>
+          {commit.hasValue && <span>(value hidden)</span>}
+        </div>
+      ))}
+    </div>
+  );
 };
 
 const environmentSlugs = (environments: unknown[]) =>
@@ -254,6 +272,7 @@ const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
                     </Button>
                   )}
                 </div>
+                {kind === "ce-secret-change" && <SecretChangeCommits requestId={r.id} />}
               </div>
             ))}
           </div>
