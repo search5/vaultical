@@ -43,6 +43,7 @@
 
 ### Phase 2 — JIT 임시 접근 승인 및 DB/SSH 세션 브로커링
 1. **JIT 접근 요청 및 승인** (공용 `approval-policy` 모듈, 09 R5):
+   - **구현 상태(2026-12-11)**: 백엔드·v3·v4 화면 전환 완료(09 §7.10). 자동 승인, Slack DM, 승인자 선택 UI, 브레이크 글래스 UI는 미구현.
    - PAM 접근 승인은 **`TApprovalResource` 유형 `ce-pam-access`** 로 `approvalResources` 맵에 등록한다. `ce_pam_access_requests`, `ce_pam_access_grants`, `ce_pam_approval_policies`, `ce_pam_access_request_reviews`는 모두 삭제하고(데이터 이관 없음, OQ-010) PAM 요청·그랜트는 공용 정책·요청·단계·그랜트 테이블에 두며 `/v1/approval-policies/<type>/...` 제네릭 엔드포인트를 쓴다. 제품 서비스는 리소스 해석, 알림, 읽기 모델 등 **제품 어휘**만 담당하고 "허용 여부" 규칙은 리소스 구현에 둔다.
    - 사용자는 대상 계정, 사유(`justification`), 요청 기간(`temporaryRange` 문자열, 예: `"1h"`; 정책 상한 `maxTimePeriod`)을 지정해 접근을 요청한다. 다중 리뷰어(단계별 `requiredApprovals`), 자가 승인 금지(`allowedSelfApprovals` 기본 거부), 요청 만료(`requestExpirationTime`)는 공용 정책 필드를 쓴다.
    - **브레이크 글래스, 자동 승인(`device-posture` 조건 포함), 승인자 Slack DM은 공용 모듈 기능을 그대로 쓰고 CE에서 재구현하지 않는다.** 자동 승인 규칙은 `*_AUTO_APPROVAL_AVAILABILITY` 상수에 명시한 것만 노출한다.
@@ -355,27 +356,27 @@ v3.0(2026-12-11)은 본문 해당 절을 직접 고쳤다. 이 목록은 무엇�
 확인 표기: 경로가 `ee/` 밖에 실제로 존재하면 [확인], 존재 여부를 열어 확인하지 않았으면 [미확인].
 
 **코드 변경**
-- [ ] `backend/src/services/pam-ce/pam-ce-service.ts`: 승인 로직을 공용 `approval-policy` 호출로 교체, `ce-pam-access` 리소스 등록, 감사 호출을 Recorder로 [확인]
+- [ ] `backend/src/services/pam-ce/pam-ce-service.ts`: 승인 로직을 공용 `approval-policy` 호출로 교체, `ce-pam-access` 리소스 등록, 감사 호출을 Recorder로 [확인] — **부분 완료(2026-12-11): 승인 로직은 공용 승인 모듈 `ce-pam-access`로 교체·등록됨(`pam-ce-approval/`). 감사 호출의 Recorder 전환은 미완료**
 - [ ] `backend/src/services/pam-ce/pam-ce-broker.ts`: 정책 규칙 집행(`policyRules`), 대상별 TLS 필드, 소켓 레지스트리와 소켓 단위 TTL·idle 종료, `gatewayId` 분기 [확인]
 - [ ] `backend/src/services/pam-ce/pam-ce-recording-storage.ts`: 외부 저장을 `object-storage` 호출로 교체, 청크 AES-GCM/AAD/오프셋 재개, 재생 경로 [확인]
-- [ ] `backend/src/services/pam-ce/pam-ce-scheduler.ts`: 크론 분산 락 문구 제거, TTL enforcer를 DB 전이로 축소, `startLocalRefresh` 스위퍼 추가, approval-expiry를 `expireOverdueRequests`로 축소, recording-retention을 DB 행 한정, BullMQ 업로더 제거 [확인]
+- [ ] `backend/src/services/pam-ce/pam-ce-scheduler.ts`: 크론 분산 락 문구 제거, TTL enforcer를 DB 전이로 축소, `startLocalRefresh` 스위퍼 추가, approval-expiry를 `expireOverdueRequests`로 축소, recording-retention을 DB 행 한정, BullMQ 업로더 제거 [확인] — **부분 완료: approval-expiry 크론 삭제(공용 `expireOverdueRequests` 담당). 나머지 항목은 미완료**
 - [ ] `backend/src/services/pam-ce/pam-ce-types.ts`, `pam-ce-fns.ts`, `pam-ce-dal.ts`, `pam-ce-discovery.ts`, `pam-ce-ad-fns.ts`: 타입·정책 규칙·TLS 컬럼 반영 [확인]
-- [ ] `backend/src/server/routes/ce/pam-ce-router.ts`: Recorder 감사, `PAM_APPROVAL_REQUIRED`/`accessStatus`/`grantExpiresAt`, 승인 엔드포인트 제거 또는 위임, 설정 API(`connectionId`) [확인]
+- [ ] `backend/src/server/routes/ce/pam-ce-router.ts`: Recorder 감사, `PAM_APPROVAL_REQUIRED`/`accessStatus`/`grantExpiresAt`, 승인 엔드포인트 제거 또는 위임, 설정 API(`connectionId`) [확인] — **부분 완료: 승인 엔드포인트 제거(`/ce/pam-approval/*`와 공용 제네릭 경로로 이동). Recorder 감사, `PAM_APPROVAL_REQUIRED`/`accessStatus`/`grantExpiresAt`, `connectionId` 설정 API는 일부만 반영**
 - [ ] `backend/src/lib/cron/cron-job.ts`: `CePam*` 항목 정리(이름은 바꾸지 않음) [확인]
-- [ ] `backend/src/server/routes/index.ts`, `v1/index.ts`, `v4/index.ts`, `@types/fastify.d.ts`: `approvalResources[ce-pam-access]` 등록, Alert Provider 등록, 게이트웨이 라우트 등록 [확인]
+- [ ] `backend/src/server/routes/index.ts`, `v1/index.ts`, `v4/index.ts`, `@types/fastify.d.ts`: `approvalResources[ce-pam-access]` 등록, Alert Provider 등록, 게이트웨이 라우트 등록 [확인] — **부분 완료: `approvalResources[ce-pam-access]`, v1/v4 라우트, `fastify.d.ts` 등록됨. Alert Provider·게이트웨이 라우트는 미완료**
 - [ ] `backend/src/services/object-storage/`(확장: `IObjectStore`, `s3-compatible`, `azure-blob`, PAM 네임스페이스 등록), `backend/src/services/approval-policy/`(`ce-pam-access` 유형), `backend/src/services/alert/providers/`(`pam.resource-health`) [확인]
 - [ ] 신규: 게이트웨이/릴레이 서비스와 PKI(SSH 인증서 인코더 포함), 라우트(`/v1/pam/*`, `/v2|v3/gateways/*`, `/v2/relays/*`) [신규, 위치 미정]
 - [ ] `tools/pam-ce-cli/pam-ce-cli.mjs`: 오류 JSON 형식, 접근 단계(`accessStatus`) 처리, 게이트웨이 대상 접속 [확인]
 - [ ] 프론트엔드: `frontend/src/hooks/api/pamCe/index.ts`, v3 `frontend/src/pages/pam/**`(`components/CePam*.tsx` 포함), v4 `frontend/src/pages/v4/pam/**`, `frontend/src/pages/v4/data/pam/{contract,live,demo}.ts`, `ko`/`en` i18n 리소스(`ce.pam.*`, 파일 위치 [미확인]) [확인]
 
 **마이그레이션 (`backend/src/db/migrations/`, 모두 `down` 포함, `upgrade-impact` `database` 조각 동반)**
-- [ ] 신규: 공용 승인 테이블로 전환 후 `ce_pam_approval_policies`, `ce_pam_access_request_reviews`, `ce_pam_access_requests`, `ce_pam_access_grants` 삭제(OQ-010: 이관 없음, `ce_pam_sessions.accessRequestId`는 공용 요청 ID 참조로 변경)
+- [x] 신규: 공용 승인 테이블로 전환 후 `ce_pam_approval_policies`, `ce_pam_access_request_reviews`, `ce_pam_access_requests`, `ce_pam_access_grants` 삭제(OQ-010: 이관 없음, `ce_pam_sessions.accessRequestId`는 공용 요청 ID 참조로 변경) — **완료: 마이그레이션 `20261211130000`로 삭제, `ce_pam_sessions.accessRequestId`는 `approval_requests` 참조로 변경**
 - [ ] 신규: `ce_pam_settings` S3 자격 증명 컬럼 제거 + `connectionId` 추가(09 `ce-object-storage-refs`)
 - [ ] 신규: `ce_pam_resources` `gatewayId`, `sslEnabled`, `sslRejectUnauthorized`, `sslCertificate`(기존 `caCert`/`tlsRejectUnauthorized` 대체), `ce_pam_accounts` `policyRules`(`policyConfig` 대체), 세션 마지막 활동 시각, 녹화 청크 메타, 게이트웨이 테이블
 - 수정 금지: 기존 `20261209010000`~`20261210080000_ce-pam-*.ts` 파일은 이미 적용된 이력이므로 편집하지 않고 새 마이그레이션으로 변경 [확인]
 
 **테스트 변경**
-- [ ] 수정: `pam-ce-service.test.ts`(승인 경로), `pam-ce-recording-storage.test.ts`, `pam-ce-scheduler.test.ts`(TTL, 승인 만료, 업로더), `pam-ce-router.test.ts`, `pam-ce-fns.test.ts`, `tools/pam-ce-cli/pam-ce-cli.test.mjs`, `e2e/tests/ce-pam.spec.ts`(승인·스토리지 화면 갱신) [확인]
+- [ ] 수정: `pam-ce-service.test.ts`(승인 경로), `pam-ce-recording-storage.test.ts`, `pam-ce-scheduler.test.ts`(TTL, 승인 만료, 업로더), `pam-ce-router.test.ts`, `pam-ce-fns.test.ts`, `tools/pam-ce-cli/pam-ce-cli.test.mjs`, `e2e/tests/ce-pam.spec.ts`(승인·스토리지 화면 갱신) [확인] — **부분 완료: `pam-ce-service.test.ts`, `pam-ce-router.test.ts`, `pam-ce-recording-storage.test.ts` 갱신, `pam-ce-approval/*` 테스트 신설. 나머지는 미완료**
 - [ ] 삭제 대상: `ce_pam_access_requests`/그랜트 관련 라우트·DAL·서비스 코드와 테스트, 자체 승인 정책·리뷰 집계 테스트, BullMQ 업로더 테스트 (위 파일 안의 해당 케이스) [확인, 케이스 위치는 구현 시]
 - [ ] 신규: §7의 정책 규칙, 접근 단계, 청크 AAD, 소켓 TTL 다중 파드, 게이트웨이 계약 테스트
 - [ ] 문서/기타: `e2e` 스크린샷 시나리오(`05`~`13`) 중 승인·스토리지 설정 화면, `docker-compose.ce-e2e.yml`에 `s3-compatible` 저장소(RustFS/MinIO)와 게이트웨이 바이너리 구성 [미확인]
