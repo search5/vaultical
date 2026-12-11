@@ -474,9 +474,8 @@ describe("s3-compatible storage", () => {
 
   test("treats another organization's connection as missing", async () => {
     const { service } = build({ connection: { ...connection, orgId: "other-org" } });
-    await expect(service.at(config).forOrg(ORG_ID)).rejects.toMatchObject({
-      reason: ObjectStorageErrorReason.ConnectionInvalid,
-      details: expect.objectContaining({ isConnectionMissing: true })
-    });
+    const error = await service.at(config).forOrg(ORG_ID).catch((err: unknown) => err);
+    expect(error).toMatchObject({ reason: ObjectStorageErrorReason.ConnectionInvalid });
+    expect((error as ObjectStorageError).details.isConnectionMissing).toBe(true);
   });
 });
