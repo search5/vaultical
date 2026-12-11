@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { createNotification } from "@app/components/notifications";
 import {
@@ -15,58 +14,69 @@ import {
 import { useProject, useUser } from "@app/context";
 import type { Project } from "@app/hooks/api/projects/types";
 import {
-  useCeAccessGrants,
-  useCeApprovalPolicies,
-  useCeApprovalRequests,
-  useCreateCeApprovalPolicy,
-  useCreateCeApprovalRequest,
-  useDeleteCeApprovalPolicy,
-  useMergeCeApprovalRequest,
-  useReviewCeApprovalRequest,
-  useRevokeCeAccessGrant
-} from "@app/hooks/api/accessApprovalCe";
+  type TSecretApprovalCeKind,
+  useCreateSecretAccessCeRequest,
+  useCreateSecretApprovalCePolicy,
+  useDeleteSecretApprovalCePolicy,
+  useMergeSecretChangeCeRequest,
+  useReviewSecretApprovalCeRequest,
+  useSecretApprovalCePolicies,
+  useSecretApprovalCeRequests
+} from "@app/hooks/api/secretApprovalCe";
+
+const KIND_LABEL: Record<TSecretApprovalCeKind, string> = {
+  "secret-access": "Access Request",
+  "ce-secret-change": "Change Approval"
+};
+
+const environmentSlugs = (environments: unknown[]) =>
+  environments
+    .map((environment) =>
+      typeof environment === "string" ? environment : (environment as { slug: string }).slug
+    )
+    .join(", ");
 
 const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
-  const { t } = useTranslation();
   const projectId = project.id;
   const { user } = useUser();
   const environments = project.environments ?? [];
 
-  const { data: policies = [] } = useCeApprovalPolicies(projectId);
-  const { data: requests = [] } = useCeApprovalRequests(projectId);
-  const { data: grants = [] } = useCeAccessGrants(projectId);
-  const createPolicy = useCreateCeApprovalPolicy(projectId);
-  const deletePolicy = useDeleteCeApprovalPolicy(projectId);
-  const createReq = useCreateCeApprovalRequest(projectId);
-  const reviewReq = useReviewCeApprovalRequest(projectId);
-  const mergeReq = useMergeCeApprovalRequest(projectId);
-  const revokeGrant = useRevokeCeAccessGrant(projectId);
+  const [kind, setKind] = useState<TSecretApprovalCeKind>("secret-access");
+  const { data: policies = [] } = useSecretApprovalCePolicies(projectId, kind);
+  const { data: requests = [] } = useSecretApprovalCeRequests(projectId, kind);
+  const createPolicy = useCreateSecretApprovalCePolicy(projectId, kind);
+  const deletePolicy = useDeleteSecretApprovalCePolicy(projectId, kind);
+  const createAccessRequest = useCreateSecretAccessCeRequest(projectId);
+  const reviewRequest = useReviewSecretApprovalCeRequest(projectId, kind);
+  const mergeRequest = useMergeSecretChangeCeRequest(projectId);
 
   const [policyName, setPolicyName] = useState("");
-  const [policyType, setPolicyType] = useState<"secret_access" | "secret_change">("secret_access");
   const [envSlug, setEnvSlug] = useState(environments[0]?.slug ?? "prod");
   const [secretPath, setSecretPath] = useState("/");
   const [allowSelf, setAllowSelf] = useState(true);
-  const [reqPolicyId, setReqPolicyId] = useState("");
   const [justification, setJustification] = useState("");
   const [reviewComment, setReviewComment] = useState("");
 
   return (
     <Card className="mt-6" data-testid="ce-approval-workflows-section">
       <CardHeader>
-        <CardTitle>
-          {t("ce.approvals.title", {
-            defaultValue: "CE Access Requests & Approval Workflows"
-          })}
-        </CardTitle>
+        <CardTitle>Access Requests &amp; Approval Workflows</CardTitle>
         <CardDescription>
-          {t("ce.approvals.description", {
-            defaultValue:
-              "Define approval policies for sensitive environments, review access/change requests with multi-approver thresholds, and manage temporary access grants."
-          })}
+          Define approval policies for sensitive environments, review access and change requests,
+          and merge approved secret changes.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
+        <select
+          aria-label="Approval type"
+          className="bg-mineshaft-800 w-48 rounded-md border border-border px-2 py-1.5 text-xs"
+          value={kind}
+          onChange={(e) => setKind(e.target.value as TSecretApprovalCeKind)}
+        >
+          <option value="secret-access">{KIND_LABEL["secret-access"]}</option>
+          <option value="ce-secret-change">{KIND_LABEL["ce-secret-change"]}</option>
+        </select>
+
         <div className="flex flex-col gap-2">
           <div className="text-xs font-semibold">Approval Policies</div>
           <div className="flex flex-wrap items-center gap-2">
@@ -77,20 +87,11 @@ const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
               className="w-60"
               data-testid="ce-ap-policy-name"
             />
-            <select
-              aria-label="Policy Type"
-              className="rounded-md border border-border bg-mineshaft-800 px-2 py-1.5 text-xs"
-              value={policyType}
-              onChange={(e) => setPolicyType(e.target.value as "secret_access" | "secret_change")}
-            >
-              <option value="secret_access">Access Request</option>
-              <option value="secret_change">Change Approval</option>
-            </select>
             <Input
-              placeholder="envSlug (e.g. prod)"
+              placeholder="Environment slug (e.g. prod)"
               value={envSlug}
               onChange={(e) => setEnvSlug(e.target.value)}
-              className="w-28"
+              className="w-40"
             />
             <Input
               placeholder="/secret-path"
@@ -111,21 +112,21 @@ const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
               type="button"
               size="xs"
               variant="project"
-              isDisabled={!policyName.trim() || !user?.id}
+              isDisabled={!policyName.trim() || !user?.id || createPolicy.isPending}
               data-testid="ce-ap-policy-create-btn"
               onClick={async () => {
                 if (!user?.id) return;
                 await createPolicy.mutateAsync({
                   name: policyName.trim(),
-                  policyType,
-                  envSlug: envSlug.trim() || "prod",
+                  environments: [envSlug.trim() || "prod"],
                   secretPath: secretPath.trim() || "/",
                   approverUserIds: [user.id],
-                  approvalsRequired: 1,
-                  allowSelfApproval: allowSelf
+                  requiredApprovals: 1,
+                  allowedSelfApprovals: allowSelf,
+                  enforcementLevel: "hard"
                 });
                 setPolicyName("");
-                createNotification({ type: "success", text: "CE approval policy created." });
+                createNotification({ type: "success", text: "Approval policy created." });
               }}
             >
               Create Policy
@@ -139,11 +140,11 @@ const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
               >
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{p.name}</span>
-                  <Badge variant="neutral">{p.policyType}</Badge>
-                  <Badge variant="info">
-                    {p.envSlug}:{p.secretPath}
-                  </Badge>
-                  <span className="text-muted">Approvals required: {p.approvalsRequired}</span>
+                  <Badge variant="neutral">{KIND_LABEL[kind]}</Badge>
+                  <Badge variant="info">{environmentSlugs(p.environments)}</Badge>
+                  <span className="text-muted">
+                    Approvals required: {p.steps[0]?.requiredApprovals ?? 0}
+                  </span>
                 </div>
                 <Button
                   type="button"
@@ -159,45 +160,36 @@ const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
         </div>
 
         <div className="flex flex-col gap-2">
-          <div className="text-xs font-semibold">Approval Requests &amp; Review</div>
+          <div className="text-xs font-semibold">Requests &amp; Review</div>
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Request Policy"
-              className="rounded-md border border-border bg-mineshaft-800 px-2 py-1.5 text-xs"
-              value={reqPolicyId || policies[0]?.id || ""}
-              onChange={(e) => setReqPolicyId(e.target.value)}
-            >
-              {policies.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.policyType})
-                </option>
-              ))}
-            </select>
-            <Input
-              placeholder="Justification"
-              value={justification}
-              onChange={(e) => setJustification(e.target.value)}
-              className="w-64"
-            />
-            <Button
-              type="button"
-              size="xs"
-              variant="project"
-              isDisabled={!(reqPolicyId || policies[0]?.id)}
-              onClick={async () => {
-                const pid = reqPolicyId || policies[0]?.id;
-                if (!pid) return;
-                await createReq.mutateAsync({
-                  policyId: pid,
-                  justification: justification.trim() || "Temporary access request",
-                  ttlMinutes: 60
-                });
-                setJustification("");
-                createNotification({ type: "success", text: "Approval request submitted." });
-              }}
-            >
-              Submit Request
-            </Button>
+            {kind === "secret-access" && (
+              <>
+                <Input
+                  placeholder="Justification"
+                  value={justification}
+                  onChange={(e) => setJustification(e.target.value)}
+                  className="w-64"
+                />
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="project"
+                  isDisabled={createAccessRequest.isPending}
+                  onClick={async () => {
+                    await createAccessRequest.mutateAsync({
+                      environment: envSlug.trim() || "prod",
+                      secretPath: secretPath.trim() || "/",
+                      justification: justification.trim() || undefined,
+                      temporaryRange: "1h"
+                    });
+                    setJustification("");
+                    createNotification({ type: "success", text: "Access request submitted." });
+                  }}
+                >
+                  Request Access
+                </Button>
+              </>
+            )}
             <Input
               placeholder="Review comment"
               value={reviewComment}
@@ -212,23 +204,23 @@ const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
                 className="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-3 py-1.5 text-xs"
               >
                 <div className="flex items-center gap-2">
-                  <Badge variant={r.status === "approved" || r.status === "merged" ? "success" : "neutral"}>
+                  <Badge variant={r.status === "approved" ? "success" : "neutral"}>
                     {r.status}
                   </Badge>
-                  <Badge variant="neutral">{r.requestType}</Badge>
-                  <span>{r.justification || "(no justification)"}</span>
+                  <span>{r.requesterEmail}</span>
+                  <span className="text-muted">{r.justification || "(no justification)"}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {r.status === "open" && (
+                  {r.status === "pending" && r.canReview && (
                     <>
                       <Button
                         type="button"
                         size="xs"
                         variant="project"
                         onClick={() =>
-                          reviewReq.mutate({
+                          reviewRequest.mutate({
                             requestId: r.id,
-                            decision: "approved",
+                            decision: "approve",
                             comment: reviewComment || undefined
                           })
                         }
@@ -240,9 +232,9 @@ const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
                         size="xs"
                         variant="danger"
                         onClick={() =>
-                          reviewReq.mutate({
+                          reviewRequest.mutate({
                             requestId: r.id,
-                            decision: "rejected",
+                            decision: "reject",
                             comment: reviewComment || undefined
                           })
                         }
@@ -251,12 +243,12 @@ const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
                       </Button>
                     </>
                   )}
-                  {r.status === "approved" && r.requestType === "secret_change" && (
+                  {kind === "ce-secret-change" && r.status === "approved" && (
                     <Button
                       type="button"
                       size="xs"
                       variant="project"
-                      onClick={() => mergeReq.mutate(r.id)}
+                      onClick={() => mergeRequest.mutate(r.id)}
                     >
                       Merge Changes
                     </Button>
@@ -266,35 +258,6 @@ const CeApprovalWorkflowsInner = ({ project }: { project: Project }) => {
             ))}
           </div>
         </div>
-
-        {grants.length > 0 && (
-          <div className="flex flex-col gap-1" data-testid="ce-ap-grants-list">
-            <div className="text-xs font-semibold">Active Temporary Access Grants</div>
-            {grants.map((g) => (
-              <div
-                key={g.id}
-                className="flex items-center justify-between rounded border border-border px-3 py-1.5 text-xs"
-              >
-                <span>
-                  {g.envSlug}:{g.secretPath} — expires {new Date(g.expiresAt).toLocaleString()}{" "}
-                  <Badge variant={g.revokedAt ? "danger" : "success"}>
-                    {g.revokedAt ? "revoked" : "active"}
-                  </Badge>
-                </span>
-                {!g.revokedAt && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="danger"
-                    onClick={() => revokeGrant.mutate(g.id)}
-                  >
-                    Revoke
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
       </CardContent>
     </Card>
   );
