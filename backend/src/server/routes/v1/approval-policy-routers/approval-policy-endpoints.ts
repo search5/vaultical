@@ -58,6 +58,10 @@ import {
   CreatePamAccessPolicySchema,
   UpdatePamAccessPolicySchema
 } from "@app/services/approval-policy/pam-access/pam-access-policy-schemas";
+import {
+  CreatePamCeAccessPolicySchema,
+  UpdatePamCeAccessPolicySchema
+} from "@app/services/pam-ce-approval/pam-ce-approval-schemas";
 import { PostHogEventTypes, TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
 type TCreatePolicySchema =
@@ -67,7 +71,8 @@ type TCreatePolicySchema =
   | typeof CreateCertDeletionPolicySchema
   | typeof CreateCodeSigningPolicySchema
   | typeof CreateSecretAccessPolicySchema
-  | typeof CreateSecretChangeCePolicySchema;
+  | typeof CreateSecretChangeCePolicySchema
+  | typeof CreatePamCeAccessPolicySchema;
 type TUpdatePolicySchema =
   | typeof UpdatePamAccessPolicySchema
   | typeof UpdateCertRequestPolicySchema
@@ -75,7 +80,8 @@ type TUpdatePolicySchema =
   | typeof UpdateCertDeletionPolicySchema
   | typeof UpdateCodeSigningPolicySchema
   | typeof UpdateSecretAccessPolicySchema
-  | typeof UpdateSecretChangeCePolicySchema;
+  | typeof UpdateSecretChangeCePolicySchema
+  | typeof UpdatePamCeAccessPolicySchema;
 
 const PKI_APPROVAL_POLICY_TYPES = new Set<ApprovalPolicyType>([
   ApprovalPolicyType.CertRequest,

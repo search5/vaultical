@@ -3,6 +3,7 @@ import type { FastifyCookieOptions } from "@fastify/cookie";
 import cookie from "@fastify/cookie";
 import { Knex } from "knex";
 
+import { ProjectType } from "@app/db/schemas";
 import { TDomains } from "@app/domains/domains";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { secretAccessApprovalPolicyDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-dal";
@@ -146,6 +147,7 @@ import { pamDiscoverySourceServiceFactory } from "@app/ee/services/pam-discovery
 import { pamFolderDALFactory } from "@app/ee/services/pam-folder/pam-folder-dal";
 import { pamFolderServiceFactory } from "@app/ee/services/pam-folder/pam-folder-service";
 import { pamMembershipServiceFactory } from "@app/ee/services/pam-membership/pam-membership-service";
+import { bootstrapPamProject } from "@app/ee/services/pam-project/pam-project-bootstrap";
 import { pamProjectResolverFactory } from "@app/ee/services/pam-project/pam-project-resolver";
 import { pamSessionActivityServiceFactory } from "@app/ee/services/pam-session-activity/pam-session-activity-service";
 import { pamSessionEventChunkDALFactory } from "@app/ee/services/pam-session-recording/pam-recording-chunk-dal";
@@ -224,6 +226,7 @@ import { trustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-
 import { keyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { formatSmtpOAuthConfig, getConfig, TEnvConfig } from "@app/lib/config/env";
+import { NotFoundError } from "@app/lib/errors";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { TLocalRefreshHandle } from "@app/lib/cron/local-refresh";
 import { initGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
@@ -487,8 +490,10 @@ import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-d
 import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { oauth2SsoCeDALFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-dal";
 import { oauth2SsoCeServiceFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-service";
-import { PamRecordingsNamespace } from "@app/services/pam-ce/pam-ce-recording-storage";
-import { objectStorageServiceFactory, TObjectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
+import {
+  objectStorageServiceFactory,
+  TObjectStorageServiceFactory
+} from "@app/services/object-storage/object-storage-service";
 import { offlineUsageReportDALFactory } from "@app/services/offline-usage-report/offline-usage-report-dal";
 import { offlineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
 import { oidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -504,7 +509,10 @@ import { orgDALFactory } from "@app/services/org/org-dal";
 import { orgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
 import { orgInviteQuotaFactory } from "@app/services/org/org-invite-quota";
 import { orgServiceFactory } from "@app/services/org/org-service";
+import { pamCeApprovalResourceFactory } from "@app/services/pam-ce-approval/pam-ce-approval-resource";
+import { pamCeApprovalServiceFactory } from "@app/services/pam-ce-approval/pam-ce-approval-service";
 import { pamCeDALFactory } from "@app/services/pam-ce/pam-ce-dal";
+import { PamRecordingsNamespace } from "@app/services/pam-ce/pam-ce-recording-storage";
 import { pamCeServiceFactory } from "@app/services/pam-ce/pam-ce-service";
 import { pkiAlertChannelDALFactory } from "@app/services/pki-alert-v2/pki-alert-channel-dal";
 import { pkiAlertHistoryDALFactory } from "@app/services/pki-alert-v2/pki-alert-history-dal";
@@ -2972,6 +2980,46 @@ export const registerRoutes = async (
     scimCeDAL,
     orgPermissionService
   });
+  const pamCeApprovalResource = pamCeApprovalResourceFactory({
+    approvalPolicyDAL,
+    approvalRequestGrantsDAL,
+    orgPermissionService
+  });
+  const pamCeApprovalService = pamCeApprovalServiceFactory({
+    approvalPolicyService: {
+      create: (...args: Parameters<TApprovalPolicyServiceFactory["create"]>) =>
+        requireApprovalPolicyService().create(...args),
+      list: (...args: Parameters<TApprovalPolicyServiceFactory["list"]>) =>
+        requireApprovalPolicyService().list(...args),
+      getById: (...args: Parameters<TApprovalPolicyServiceFactory["getById"]>) =>
+        requireApprovalPolicyService().getById(...args),
+      updateById: (...args: Parameters<TApprovalPolicyServiceFactory["updateById"]>) =>
+        requireApprovalPolicyService().updateById(...args),
+      deleteById: (...args: Parameters<TApprovalPolicyServiceFactory["deleteById"]>) =>
+        requireApprovalPolicyService().deleteById(...args),
+      matchPolicy: (...args: Parameters<TApprovalPolicyServiceFactory["matchPolicy"]>) =>
+        requireApprovalPolicyService().matchPolicy(...args),
+      createRequestFromPolicy: (...args: Parameters<TApprovalPolicyServiceFactory["createRequestFromPolicy"]>) =>
+        requireApprovalPolicyService().createRequestFromPolicy(...args)
+    },
+    resolveProjectId: async (orgId, actorId) => {
+      const existing = await projectDAL.findOne({ orgId, type: ProjectType.PAM });
+      if (existing) return existing.id;
+      const created = await projectDAL.transaction((tx) =>
+        bootstrapPamProject(
+          { orgId, adminUserIds: actorId ? [actorId] : [] },
+          { projectDAL, membershipDAL, membershipRoleDAL },
+          tx
+        )
+      );
+      const project = created?.project ?? (await projectDAL.findOne({ orgId, type: ProjectType.PAM }));
+      if (!project) throw new NotFoundError({ message: "The PAM project of this organization could not be created" });
+      return project.id;
+    },
+    findAccount: (orgId, accountId) => pamCeDAL.findAccountById(orgId, accountId),
+    findUser: (userId) => userDAL.findById(userId),
+    canAccess: (projectId, userId, inputs) => pamCeApprovalResource.canAccess(projectId, userId, inputs as never)
+  });
   const pamCeService = pamCeServiceFactory({
     pamCeDAL,
     orgPermissionService,
@@ -4449,6 +4497,7 @@ export const registerRoutes = async (
       approvalPolicyDAL,
       approvalRequestGrantsDAL
     }) as TApprovalResourceRegistry[ApprovalPolicyType],
+    [ApprovalPolicyType.CePamAccess]: pamCeApprovalResource as TApprovalResourceRegistry[ApprovalPolicyType],
     [ApprovalPolicyType.CeSecretChange]: secretChangeCeApprovalResourceFactory({
       projectPermissionService
     }) as TApprovalResourceRegistry[ApprovalPolicyType],
@@ -5624,6 +5673,7 @@ export const registerRoutes = async (
     secretAccessCe: secretAccessCeService,
     secretChangeCe: secretChangeCeService,
     secretChangeCeMerge: secretChangeCeMergeService,
+    pamCeApproval: pamCeApprovalService,
     secretChangeCeDetail: secretChangeCeDetailService,
     secretChangeCePolicyAdmin: secretChangeCePolicyAdminService,
     oauth2SsoCe: oauth2SsoCeService,
