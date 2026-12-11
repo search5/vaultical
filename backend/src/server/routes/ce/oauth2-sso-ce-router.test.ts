@@ -10,7 +10,7 @@ type TCapturedRoute = {
 
 const captureRoutes = async (registerFn: (server: FastifyZodProvider) => Promise<void>) => {
   const routes: TCapturedRoute[] = [];
-  const createAuditLog = vi.fn().mockResolvedValue(undefined);
+  const record = vi.fn().mockResolvedValue(undefined);
   const oauth2SsoCe = {
     getConfig: vi.fn().mockResolvedValue(null),
     upsertConfig: vi.fn().mockResolvedValue({
@@ -76,12 +76,12 @@ const captureRoutes = async (registerFn: (server: FastifyZodProvider) => Promise
     },
     services: {
       oauth2SsoCe,
-      auditLog: { createAuditLog }
+      auditLogRecorderService: { record }
     }
   } as unknown as FastifyZodProvider;
 
   await registerFn(fakeServer);
-  return { routes, oauth2SsoCe, createAuditLog };
+  return { routes, oauth2SsoCe, record };
 };
 
 describe("oauth2SsoCeRouter", () => {
@@ -98,7 +98,7 @@ describe("oauth2SsoCeRouter", () => {
   });
 
   it("writes audit log on config upsert and delete", async () => {
-    const { routes, createAuditLog } = await captureRoutes(registerOAuth2SsoCeV1Router);
+    const { routes, record } = await captureRoutes(registerOAuth2SsoCeV1Router);
     const putRoute = routes.find((r) => r.method === "PUT" && r.url === "/config")!;
     const delRoute = routes.find((r) => r.method === "DELETE" && r.url === "/config")!;
 
@@ -112,6 +112,10 @@ describe("oauth2SsoCeRouter", () => {
       auditLogInfo: {}
     });
 
-    expect(createAuditLog).toHaveBeenCalledTimes(2);
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls.map(([, input]) => (input as { event: { type: string } }).event.type)).toEqual([
+      "ce-sso-config-upsert",
+      "ce-sso-config-delete"
+    ]);
   });
 });

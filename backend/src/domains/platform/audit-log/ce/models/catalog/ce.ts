@@ -1,0 +1,95 @@
+import type { EventType } from "../event-type";
+
+export type TCeSsoProtocol = "oidc" | "oauth2" | "saml" | "ldap";
+
+export interface CeSsoConfigUpsertEvent {
+  type: EventType.CE_SSO_CONFIG_UPSERT;
+  metadata: {
+    protocol: TCeSsoProtocol;
+    isActive: boolean;
+    enforceSso?: boolean;
+  };
+}
+
+export interface CeSsoConfigDeleteEvent {
+  type: EventType.CE_SSO_CONFIG_DELETE;
+  metadata: {
+    protocol: TCeSsoProtocol;
+  };
+}
+
+export interface CeScimTokenCreateEvent {
+  type: EventType.CE_SCIM_TOKEN_CREATE;
+  metadata: {
+    tokenId: string;
+    tokenPrefix: string;
+  };
+}
+
+export interface CeScimTokenDeleteEvent {
+  type: EventType.CE_SCIM_TOKEN_DELETE;
+  metadata: {
+    tokenId: string;
+  };
+}
+
+export interface CeRoleAssignEvent {
+  type: EventType.CE_ROLE_ASSIGN;
+  metadata: {
+    scope: "project" | "org";
+    roleId: string;
+    roleSlug: string;
+    actorType: string;
+    actorId: string;
+  };
+}
+
+export interface CeRoleUnassignEvent {
+  type: EventType.CE_ROLE_UNASSIGN;
+  metadata: {
+    scope: "project" | "org";
+    roleId: string;
+    roleSlug: string;
+    actorType: string;
+    actorId: string;
+  };
+}
+
+export interface CePrivilegeCreateEvent {
+  type: EventType.CE_PRIVILEGE_CREATE;
+  metadata: { privilegeId: string; name: string; actorType: string; actorId: string };
+}
+
+export interface CePrivilegeUpdateEvent {
+  type: EventType.CE_PRIVILEGE_UPDATE;
+  metadata: { privilegeId: string; name: string; actorType: string; actorId: string };
+}
+
+export interface CePrivilegeDeleteEvent {
+  type: EventType.CE_PRIVILEGE_DELETE;
+  metadata: { privilegeId: string; name: string; actorType: string; actorId: string };
+}
+
+export interface CePitrRollbackEvent {
+  type: EventType.CE_PITR_ROLLBACK;
+  metadata: {
+    commitId: string;
+    mode: string;
+    scope: string;
+    environment: string;
+    secretPath: string;
+    restoredCount: number;
+  };
+}
+
+export type TCeAuditLogEvent =
+  | CeSsoConfigUpsertEvent
+  | CeSsoConfigDeleteEvent
+  | CeScimTokenCreateEvent
+  | CeScimTokenDeleteEvent
+  | CeRoleAssignEvent
+  | CeRoleUnassignEvent
+  | CePrivilegeCreateEvent
+  | CePrivilegeUpdateEvent
+  | CePrivilegeDeleteEvent
+  | CePitrRollbackEvent;

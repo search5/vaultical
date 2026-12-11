@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Community Edition audit events use dedicated event types
+description: Role, privilege, SSO configuration, SCIM token and secret version audit entries that were recorded as update-org, update-project or update-secret with a ce- prefixed name now use their own event types such as create-project-role, ce-sso-config-upsert and ce-pitr-rollback.
+action: Update audit log filters, SIEM rules or log stream queries that matched the old update-org or update-project entries with a ce- name.

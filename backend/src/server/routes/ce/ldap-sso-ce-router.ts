@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { authRateLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -113,14 +113,10 @@ const registerManagementRoutes = async (
     onRequest: auth,
     handler: async (req) => {
       const config = await server.services.ldapSsoCe.upsertConfig(req.actor, req.body);
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.org.id,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: `ce-ldap-sso:upsert:${config.isActive ? "active" : "inactive"}`
-          }
+          type: EventType.CE_SSO_CONFIG_UPSERT,
+          metadata: { protocol: "ldap", isActive: config.isActive }
         }
       });
       return { config };
@@ -139,15 +135,8 @@ const registerManagementRoutes = async (
     onRequest: auth,
     handler: async (req) => {
       const result = await server.services.ldapSsoCe.deleteConfig(req.actor);
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.org.id,
-        event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: "ce-ldap-sso:delete"
-          }
-        }
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: { type: EventType.CE_SSO_CONFIG_DELETE, metadata: { protocol: "ldap" } }
       });
       return result;
     }

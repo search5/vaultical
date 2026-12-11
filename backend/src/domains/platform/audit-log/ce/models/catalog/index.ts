@@ -1,6 +1,7 @@
 import type { TAgentVaultAuditLogEvent } from "./agent-vault";
 import type { TAppConnectionAuditLogEvent } from "./app-connection";
 import type { TApprovalsAuditLogEvent } from "./approvals";
+import type { TCeAuditLogEvent } from "./ce";
 import type { TGatewayAuditLogEvent } from "./gateway";
 import type { TIdentityAuditLogEvent } from "./identity";
 import type { TIdentityAuthAuditLogEvent } from "./identity-auth";
@@ -20,6 +21,7 @@ import type { TSignerAuditLogEvent } from "./signer";
 
 export type { TAuditLogAppConnectionCreate, TAuditLogAppConnectionUpdate } from "./app-connection";
 export type { TAuditLogApprovalRequestSubject } from "./approvals";
+export type { TCeSsoProtocol } from "./ce";
 export type { TAuditLogAllowedField } from "./identity-auth";
 export type { TAuditLogCollapseSummary } from "./misc";
 export type {
@@ -61,6 +63,7 @@ export type TAuditLogEvent =
   | TAgentVaultAuditLogEvent
   | TAppConnectionAuditLogEvent
   | TApprovalsAuditLogEvent
+  | TCeAuditLogEvent
   | TGatewayAuditLogEvent
   | TIdentityAuditLogEvent
   | TIdentityAuthAuditLogEvent

@@ -871,5 +871,17 @@ export enum EventType {
   PERMISSION_DENIED = "permission-denied",
 
   // Audit Log Settings
-  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings"
+  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
+
+  // Community Edition identity features
+  CE_SSO_CONFIG_UPSERT = "ce-sso-config-upsert",
+  CE_SSO_CONFIG_DELETE = "ce-sso-config-delete",
+  CE_SCIM_TOKEN_CREATE = "ce-scim-token-create",
+  CE_SCIM_TOKEN_DELETE = "ce-scim-token-delete",
+  CE_ROLE_ASSIGN = "ce-role-assign",
+  CE_ROLE_UNASSIGN = "ce-role-unassign",
+  CE_PRIVILEGE_CREATE = "ce-privilege-create",
+  CE_PRIVILEGE_UPDATE = "ce-privilege-update",
+  CE_PRIVILEGE_DELETE = "ce-privilege-delete",
+  CE_PITR_ROLLBACK = "ce-pitr-rollback"
 }

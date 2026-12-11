@@ -17,8 +17,8 @@ type TCapturedRoute = {
 const captureRoutes = async (registrar: (server: FastifyZodProvider) => Promise<void>) => {
   const routes: TCapturedRoute[] = [];
   const services = {
-    auditLog: {
-      createAuditLog: vi.fn().mockResolvedValue(undefined)
+    auditLogRecorderService: {
+      record: vi.fn().mockResolvedValue(undefined)
     },
     secret: {
       getSecretVersions: vi.fn().mockResolvedValue([]),
@@ -116,7 +116,11 @@ describe("registerSecretVersionCeV1Router", () => {
       version: 1,
       allowRedacted: false
     });
-    expect(services.auditLog.createAuditLog).toHaveBeenCalledTimes(1);
+    expect(services.auditLogRecorderService.record).toHaveBeenCalledTimes(1);
+    expect(services.auditLogRecorderService.record).toHaveBeenCalledWith(
+      { principal: { id: "u1" } },
+      expect.objectContaining({ event: expect.objectContaining({ type: "update-secret" }) })
+    );
   });
 
   it("records audit logs on v4 redact and retention policy update", async () => {
@@ -139,7 +143,7 @@ describe("registerSecretVersionCeV1Router", () => {
       body: { maxVersions: 10, retentionDays: 30 }
     });
 
-    expect(services.auditLog.createAuditLog).toHaveBeenCalledTimes(2);
+    expect(services.auditLogRecorderService.record).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -194,7 +198,7 @@ describe("registerSecretVersionCeV4Router", () => {
       version: 2,
       allowRedacted: true
     });
-    expect(services.auditLog.createAuditLog).toHaveBeenCalledTimes(1);
+    expect(services.auditLogRecorderService.record).toHaveBeenCalledTimes(1);
   });
 
   it("records audit logs on v4 redact and retention policy update", async () => {
@@ -217,6 +221,6 @@ describe("registerSecretVersionCeV4Router", () => {
       body: { maxVersions: 10, retentionDays: 30 }
     });
 
-    expect(services.auditLog.createAuditLog).toHaveBeenCalledTimes(2);
+    expect(services.auditLogRecorderService.record).toHaveBeenCalledTimes(2);
   });
 });

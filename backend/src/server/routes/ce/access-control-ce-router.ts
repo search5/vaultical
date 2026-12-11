@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -144,17 +144,11 @@ const registerAccessControlCeRoutes = async (
         projectId: req.params.projectId,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            name: `ce-role:create:${role.name}`,
-            slug: role.slug
-          }
-        }
+          type: EventType.CREATE_PROJECT_ROLE,
+          metadata: { roleId: role.id, slug: role.slug, name: role.name, description: role.description, permissions: JSON.stringify(role.permissions) }
+        }, projectId: req.params.projectId
       });
       return { role };
     }
@@ -184,17 +178,11 @@ const registerAccessControlCeRoutes = async (
         roleId: req.params.roleId,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            name: `ce-role:update:${role.name}`,
-            slug: role.slug
-          }
-        }
+          type: EventType.UPDATE_PROJECT_ROLE,
+          metadata: { roleId: role.id, slug: role.slug, name: role.name, description: role.description }
+        }, projectId: req.params.projectId
       });
       return { role };
     }
@@ -217,17 +205,11 @@ const registerAccessControlCeRoutes = async (
         projectId: req.params.projectId,
         roleId: req.params.roleId
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            name: `ce-role:delete:${role.name}`,
-            slug: role.slug
-          }
-        }
+          type: EventType.DELETE_PROJECT_ROLE,
+          metadata: { roleId: role.id, slug: role.slug, name: role.name }
+        }, projectId: req.params.projectId
       });
       return { role };
     }
@@ -279,17 +261,11 @@ const registerAccessControlCeRoutes = async (
         roleId: req.params.roleId,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            name: `ce-role:assign:${assignment.roleSlug}`,
-            description: `${assignment.actorType}:${assignment.actorId}`
-          }
-        }
+          type: EventType.CE_ROLE_ASSIGN,
+          metadata: { scope: "project", roleId: req.params.roleId, roleSlug: assignment.roleSlug, actorType: assignment.actorType, actorId: assignment.actorId }
+        }, projectId: req.params.projectId
       });
       return { assignment };
     }
@@ -314,17 +290,11 @@ const registerAccessControlCeRoutes = async (
         actorType: req.params.actorType,
         actorId: req.params.actorId
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            name: `ce-role:unassign:${result.roleSlug}`,
-            description: `${req.params.actorType}:${req.params.actorId}`
-          }
-        }
+          type: EventType.CE_ROLE_UNASSIGN,
+          metadata: { scope: "project", roleId: req.params.roleId, roleSlug: result.roleSlug, actorType: req.params.actorType, actorId: req.params.actorId }
+        }, projectId: req.params.projectId
       });
       return { removed: result.removed };
     }
@@ -367,14 +337,10 @@ const registerAccessControlCeRoutes = async (
         actor: req.actor,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: `ce-org-role:create:${role.slug}`
-          }
+          type: EventType.CREATE_ORG_ROLE,
+          metadata: { roleId: role.id, slug: role.slug, name: role.name, description: role.description, permissions: JSON.stringify(role.permissions) }
         }
       });
       return { role };
@@ -404,14 +370,10 @@ const registerAccessControlCeRoutes = async (
         roleId: req.params.roleId,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: `ce-org-role:update:${role.slug}`
-          }
+          type: EventType.UPDATE_ORG_ROLE,
+          metadata: { roleId: role.id, slug: role.slug, name: role.name, description: role.description }
         }
       });
       return { role };
@@ -434,14 +396,10 @@ const registerAccessControlCeRoutes = async (
         actor: req.actor,
         roleId: req.params.roleId
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: `ce-org-role:delete:${role.slug}`
-          }
+          type: EventType.DELETE_ORG_ROLE,
+          metadata: { roleId: role.id, slug: role.slug, name: role.name }
         }
       });
       return { role };
@@ -492,14 +450,10 @@ const registerAccessControlCeRoutes = async (
         roleId: req.params.roleId,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: `ce-org-role:assign:${assignment.roleSlug}`
-          }
+          type: EventType.CE_ROLE_ASSIGN,
+          metadata: { scope: "org", roleId: req.params.roleId, roleSlug: assignment.roleSlug, actorType: assignment.actorType, actorId: assignment.actorId }
         }
       });
       return { assignment };
@@ -528,14 +482,10 @@ const registerAccessControlCeRoutes = async (
         actorType: req.params.actorType,
         actorId: req.params.actorId
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: `ce-org-role:unassign:${result.roleSlug}`
-          }
+          type: EventType.CE_ROLE_UNASSIGN,
+          metadata: { scope: "org", roleId: req.params.roleId, roleSlug: result.roleSlug, actorType: req.params.actorType, actorId: req.params.actorId }
         }
       });
       return { removed: result.removed };
@@ -578,9 +528,7 @@ const registerAccessControlCeRoutes = async (
         name: req.body.name,
         slug: req.body.slug
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.CREATE_GROUP,
           metadata: {
@@ -616,9 +564,7 @@ const registerAccessControlCeRoutes = async (
         groupId: req.params.groupId,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_GROUP,
           metadata: {
@@ -648,9 +594,7 @@ const registerAccessControlCeRoutes = async (
         actor: req.actor,
         groupId: req.params.groupId
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.DELETE_GROUP,
           metadata: {
@@ -710,9 +654,7 @@ const registerAccessControlCeRoutes = async (
         memberType: req.body.memberType,
         memberId: req.body.memberId
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_GROUP,
           metadata: {
@@ -744,9 +686,7 @@ const registerAccessControlCeRoutes = async (
         memberType: req.params.memberType,
         memberId: req.params.memberId
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_GROUP,
           metadata: {
@@ -812,17 +752,11 @@ const registerAccessControlCeRoutes = async (
         projectId: req.params.projectId,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            name: `ce-privilege:create:${privilege.name}`,
-            description: `${privilege.actorType}:${privilege.actorId}`
-          }
-        }
+          type: EventType.CE_PRIVILEGE_CREATE,
+          metadata: { privilegeId: privilege.id, name: privilege.name, actorType: privilege.actorType, actorId: privilege.actorId }
+        }, projectId: req.params.projectId
       });
       return { privilege };
     }
@@ -853,17 +787,11 @@ const registerAccessControlCeRoutes = async (
         privilegeId: req.params.privilegeId,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            name: `ce-privilege:update:${privilege.name}`,
-            description: `${privilege.actorType}:${privilege.actorId}`
-          }
-        }
+          type: EventType.CE_PRIVILEGE_UPDATE,
+          metadata: { privilegeId: privilege.id, name: privilege.name, actorType: privilege.actorType, actorId: privilege.actorId }
+        }, projectId: req.params.projectId
       });
       return { privilege };
     }
@@ -886,17 +814,11 @@ const registerAccessControlCeRoutes = async (
         projectId: req.params.projectId,
         privilegeId: req.params.privilegeId
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            name: `ce-privilege:delete:${privilege.name}`,
-            description: `${privilege.actorType}:${privilege.actorId}`
-          }
-        }
+          type: EventType.CE_PRIVILEGE_DELETE,
+          metadata: { privilegeId: privilege.id, name: privilege.name, actorType: privilege.actorType, actorId: privilege.actorId }
+        }, projectId: req.params.projectId
       });
       return { privilege };
     }

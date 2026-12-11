@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -151,14 +151,10 @@ const registerManagementRoutes = async (
     onRequest: auth,
     handler: async (req) => {
       const result = await server.services.scimCe.createToken(req.actor, req.body);
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.org.id,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: `ce-scim:token-created:${result.token.tokenPrefix}`
-          }
+          type: EventType.CE_SCIM_TOKEN_CREATE,
+          metadata: { tokenId: result.token.id, tokenPrefix: result.token.tokenPrefix }
         }
       });
       return result;
@@ -178,15 +174,8 @@ const registerManagementRoutes = async (
     onRequest: auth,
     handler: async (req) => {
       const result = await server.services.scimCe.deleteToken(req.actor, req.params.tokenId);
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.org.id,
-        event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: `ce-scim:token-deleted:${req.params.tokenId}`
-          }
-        }
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: { type: EventType.CE_SCIM_TOKEN_DELETE, metadata: { tokenId: req.params.tokenId } }
       });
       return result;
     }

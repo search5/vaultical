@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { NotFoundError } from "@app/lib/errors";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -163,17 +163,13 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
           message: `Secret version ${req.params.version} for secret '${req.params.secretId}' not found`
         });
       }
-      await server.services.auditLog.createAuditLog({
-        projectId: secretVersion.workspace,
-        ...req.auditLogInfo,
-        event: {
+      await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.DASHBOARD_GET_SECRET_VERSION_VALUE,
           metadata: {
             secretId: req.params.secretId,
             version: String(req.params.version)
           }
-        }
-      });
+        }, projectId: secretVersion.workspace });
       return { value: secretVersion.secretValue };
     }
   });
@@ -221,10 +217,7 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         version: req.body.version,
         allowRedacted: req.body.allowRedacted
       });
-      await server.services.auditLog.createAuditLog({
-        projectId: result.projectId,
-        ...req.auditLogInfo,
-        event: {
+      await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.UPDATE_SECRET,
           metadata: {
             environment: result.environment,
@@ -233,8 +226,7 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
             secretKey: result.secret.secretKey,
             secretVersion: result.secret.version
           }
-        }
-      });
+        }, projectId: result.projectId });
       return {
         secret: result.secret,
         restoredFromVersion: result.restoredFromVersion
@@ -257,10 +249,7 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         actor: req.actor,
         versionId: req.params.versionId
       });
-      await server.services.auditLog.createAuditLog({
-        projectId: redacted.projectId,
-        ...req.auditLogInfo,
-        event: {
+      await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.UPDATE_SECRET,
           metadata: {
             environment: redacted.environment,
@@ -269,8 +258,7 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
             secretKey: redacted.secretKey,
             secretVersion: redacted.secretVersion.version
           }
-        }
-      });
+        }, projectId: redacted.projectId });
       return {
         secretVersion: {
           id: redacted.secretVersion.id,
@@ -322,17 +310,12 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         maxPitrCommits: req.body.maxPitrCommits ?? null,
         pitrRetentionDays: req.body.pitrRetentionDays ?? null
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
-        event: {
+      await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.UPDATE_PROJECT,
           metadata: {
             ...(req.body.maxVersions !== null ? { pitVersionLimit: req.body.maxVersions } : {})
           }
-        }
-      });
+        }, projectId: req.params.projectId });
       return { retentionPolicy };
     }
   });
@@ -407,17 +390,17 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         skipRedacted: req.body?.skipRedacted ?? false,
         message: req.body?.message
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
-        event: {
-          type: EventType.UPDATE_PROJECT,
+      await server.services.auditLogRecorderService.record(req.actor, { event: {
+          type: EventType.CE_PITR_ROLLBACK,
           metadata: {
-            description: `ce-pitr-rollback:${req.params.commitId}:${result.envSlug}:${result.secretPath}:${result.restoredCount}`
+            commitId: req.params.commitId,
+            mode: req.body?.mode ?? "to_commit",
+            scope: req.body?.scope ?? "folder",
+            environment: result.envSlug,
+            secretPath: result.secretPath,
+            restoredCount: result.restoredCount
           }
-        }
-      });
+        }, projectId: req.params.projectId });
       return result;
     }
   });
@@ -475,17 +458,13 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
           message: `Secret version ${req.params.version} for secret '${req.params.secretId}' not found`
         });
       }
-      await server.services.auditLog.createAuditLog({
-        projectId: secretVersion.workspace,
-        ...req.auditLogInfo,
-        event: {
+      await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.DASHBOARD_GET_SECRET_VERSION_VALUE,
           metadata: {
             secretId: req.params.secretId,
             version: String(req.params.version)
           }
-        }
-      });
+        }, projectId: secretVersion.workspace });
       return { value: secretVersion.secretValue };
     }
   });
@@ -536,10 +515,7 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         version: req.params.version,
         allowRedacted: req.body.allowRedacted
       });
-      await server.services.auditLog.createAuditLog({
-        projectId: result.projectId,
-        ...req.auditLogInfo,
-        event: {
+      await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.UPDATE_SECRET,
           metadata: {
             environment: result.environment,
@@ -548,8 +524,7 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
             secretKey: result.secret.secretKey,
             secretVersion: result.secret.version
           }
-        }
-      });
+        }, projectId: result.projectId });
       return {
         secret: result.secret,
         restoredFromVersion: result.restoredFromVersion
@@ -573,10 +548,7 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         actor: req.actor,
         versionId: req.params.versionId
       });
-      await server.services.auditLog.createAuditLog({
-        projectId: redacted.projectId,
-        ...req.auditLogInfo,
-        event: {
+      await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.UPDATE_SECRET,
           metadata: {
             environment: redacted.environment,
@@ -585,8 +557,7 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
             secretKey: redacted.secretKey,
             secretVersion: redacted.secretVersion.version
           }
-        }
-      });
+        }, projectId: redacted.projectId });
       return {
         secretVersion: {
           id: redacted.secretVersion.id,
@@ -640,17 +611,12 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         maxPitrCommits: req.body.maxPitrCommits ?? null,
         pitrRetentionDays: req.body.pitrRetentionDays ?? null
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
-        event: {
+      await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.UPDATE_PROJECT,
           metadata: {
             ...(req.body.maxVersions !== null ? { pitVersionLimit: req.body.maxVersions } : {})
           }
-        }
-      });
+        }, projectId: req.params.projectId });
       return { retentionPolicy };
     }
   });

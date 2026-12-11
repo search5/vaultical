@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
@@ -111,14 +111,10 @@ const registerManagementRoutes = async (
         actor: req.actor,
         ...req.body
       });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: `ce-oauth2-sso:upsert:${config.protocolMode}:${config.isActive ? "active" : "inactive"}`
-          }
+          type: EventType.CE_SSO_CONFIG_UPSERT,
+          metadata: { protocol: config.protocolMode, isActive: config.isActive }
         }
       });
       return { config };
@@ -137,15 +133,8 @@ const registerManagementRoutes = async (
     onRequest: auth,
     handler: async (req) => {
       const result = await server.services.oauth2SsoCe.deleteConfig({ actor: req.actor });
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.UPDATE_ORG,
-          metadata: {
-            name: "ce-oauth2-sso:delete"
-          }
-        }
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: { type: EventType.CE_SSO_CONFIG_DELETE, metadata: { protocol: "oauth2" } }
       });
       return result;
     }

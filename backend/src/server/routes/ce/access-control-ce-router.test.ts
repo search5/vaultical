@@ -20,6 +20,9 @@ const captureRoutes = async (registrar: (server: FastifyZodProvider) => Promise<
     auditLog: {
       createAuditLog: vi.fn().mockResolvedValue(undefined)
     },
+    auditLogRecorderService: {
+      record: vi.fn().mockResolvedValue(undefined)
+    },
     accessControlCe: {
       listProjectRoles: vi.fn().mockResolvedValue([]),
       createProjectRole: vi.fn().mockResolvedValue({
@@ -160,7 +163,18 @@ describe("accessControlCeRouter", () => {
       }
     });
 
-    expect(services.auditLog.createAuditLog).toHaveBeenCalledTimes(4);
+    expect(services.auditLogRecorderService.record).toHaveBeenCalledTimes(4);
+    expect(services.auditLogRecorderService.record).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: "org-1" }),
+      {
+        event: {
+          type: "create-project-role",
+          metadata: expect.objectContaining({ slug: "dev-reader", name: "Dev Reader" })
+        },
+        projectId: "proj-1"
+      }
+    );
+    expect(services.auditLog.createAuditLog).not.toHaveBeenCalled();
     expect(evalRes).toMatchObject({ allowed: true });
   });
 });
