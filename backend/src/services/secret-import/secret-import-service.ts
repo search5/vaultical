@@ -1,3 +1,4 @@
+import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
 import path from "node:path";
 
 import { Knex } from "knex";
@@ -13,7 +14,6 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
-import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { SECRET_IMPORT_REPLICATION_QUEUED } from "@app/ee/services/secret-replication/secret-replication-constants";
 import { getReplicationFolderName } from "@app/ee/services/secret-replication/secret-replication-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
@@ -56,7 +56,7 @@ import {
 
 type TSecretImportServiceFactoryDep = {
   secretImportDAL: TSecretImportDALFactory;
-  secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
+  secretChangePolicyService: Pick<TSecretChangeCeService, "getSecretApprovalPolicy">;
   folderDAL: TSecretFolderDALFactory;
   eventEmitter: TEventEmitter;
   secretDAL: Pick<TSecretDALFactory, "find">;

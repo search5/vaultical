@@ -31,7 +31,8 @@ export const secretChangeCePolicyServiceFactory = ({ approvalPolicyDAL, projectE
       secretPath: row.secretPath,
       createdAt: row.createdAt,
       enforcementLevel: row.enforcementLevel,
-      ...constraints
+      ...constraints,
+      bypassForMachineIdentities: Boolean(row.bypassForMachineIdentities)
     } satisfies TSecretChangeCePolicy;
   };
 

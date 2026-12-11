@@ -126,7 +126,7 @@
 | P1 | 정책 타입, 환경 바인딩 조회, `shouldApplyCePolicy` | 단위 테스트 4건 | **완료** (`fee4683e9b`) |
 | P2 | 저장 구조 확정, `TSecretChangeCeRequestData`, 유니온 추가, 요청 생성(`createRequest`: 커밋 검증, 요청자 해석, 공용 요청 생성, 커밋과 태그 저장)과 `findFolderIdsWithOpenRequests` | 요청 생성 4건 + 기존 승인 모듈 테스트 통과 | **부분 완료**: 생성과 폴더 조회 완료. 충돌 기록, 소비자 어댑터(`generate...Bridge`의 입력 변환), `createSecretApprovalSideEffects`는 P4와 함께 |
 | P3 | 병합(`secretChangeCeMergeService.merge`): 요청 행 잠금, 권한, 승인 상태와 중복 병합 검사, 버전 충돌 기록과 거절, 커밋 적용, `hasMerged` 전환. 우회는 공용 break-glass가 요청을 `approved`로 만든 뒤 같은 병합을 거친다 | 병합 5건 | **부분 완료**: 병합 흐름과 충돌 처리 완료적용기 `secretChangeCeApplyCommitsFactory`(`fnSecretBulkInsert/Update/Delete` 연결, 폴더 크기 지연 검사, 3건 테스트)까지 완료. 만료/정리와 실제 배선은 P4에서 |
-| P4 | 소비자 약 10개 파일 import 교체, `routes/index.ts`와 `fastify.d.ts` 배선(`ee` 서비스 대신 CE 서비스), 기존 소비자 테스트 갱신 | 기존 `secret`, `secret-v2-bridge`, `secret-folder`, `secret-import` 단위 테스트 통과 | 미착수 |
+| P4 | 소비자 import 교체, `routes/index.ts` 배선(`ee` 서비스 대신 CE 서비스), 기존 소비자 테스트 갱신 | `src/services`, `src/server` 단위 테스트 통과(기존 SAML 라우트 수 1건 제외) | **부분 완료**: `secret`, `secret-v2-bridge`, `secret-folder`, `secret-import`, `external-migration`이 CE 퍼사드(`secretChangeCeService`)를 쓴다. 남음: `fastify.d.ts`/라우터의 `services.secretChangePolicy`(v3 deprecated 라우터), 자동 승인 카탈로그 라우트, 기존 정책·요청 데이터 이관(아래 9절), 병합과 요청 조회 라우트(P5) |
 | P5 | CE 라우트(정책, 병합), `getSecretApprovalPolicyOfFolder`와 v3 deprecated 라우터 | 라우터 등록 테스트 | 미착수 |
 | P6 | v3/v4 프런트엔드: 정책 편집기, 요청 목록과 상세(커밋 diff, 승인/거부/병합), `useV4Adapter` 도메인 갱신(`contract`, `live`, `demo`) | `make reviewable-ui` | 미착수 |
 | P7 | 레거시 `accessApprovalCe` 제거 마이그레이션(`ce_approval_*`, `ce_access_grants` 삭제, OQ-010 결정) | 마이그레이션 up/down 테스트 | 미착수 |
@@ -138,3 +138,14 @@
 - `ee/`의 현재 요청 응답 형식을 클라이언트(공식 CLI, 프런트엔드)가 어디까지 의존하는지는 확인하지 않았다. 공개 API 문서와 프런트엔드 훅(`frontend/src/hooks/api/secretApprovalRequest`)을 기준으로 필드를 정하고, 어긋나면 그 필드만 보완한다.
 - `TApprovalRequestData` 유니온과 `ee` 비밀 변경 구현이 공존하는 동안, 같은 폴더에 두 타입 정책이 있으면 CE 배선은 `ce-secret-change`만 본다. 기존 `ee` 타입 정책 데이터를 `ce-secret-change`로 옮길지는 미결정(OQ 신규 항목으로 등록).
 - 병합은 비밀 쓰기 파이프라인(버전, 폴더 커밋, 이벤트, 참조 갱신)을 모두 거쳐야 하므로 P3가 가장 큰 위험이다. 기존 `secret-v2-bridge` 함수 재사용 범위를 P3 시작 시 먼저 확정한다.
+
+## 9. 기존 `secret-change` 데이터 이관 (권장안)
+
+- 배경: 마이그레이션 `20261014120100`이 레거시 정책을 이미 공용 모델(`approval_policies`, `approval_requests`, `secret_change_requests`)에 `secret-change` 타입으로 옮겨 두었고, 정책 제약 모양(`allowedSelfApprovals`, `enforceOnSecretImports`)과 `bypassForMachineIdentities` 컬럼은 CE 정책과 같다. 따라서 **새 테이블이나 변환 코드가 필요 없고 타입 문자열만 바꾸면 된다**.
+- 권장: 일회성 데이터 마이그레이션 하나로 `approval_policies.type`과 `approval_requests.type`의 `secret-change`를 `ce-secret-change`로 바꾼다.
+  - 열린 요청(`status = 'open'`)은 공용 승인 흐름이 `pending`만 승인하므로 `pending`으로, 닫힌 요청(`close`)은 병합 여부에 따라 `approved`(병합됨) 또는 `cancelled`로 옮긴다. 이미 쌓인 승인 이력(`approval_request_steps`, 승인자 행)은 그대로 둔다.
+  - `down`은 `ce-secret-change`를 `secret-change`로 되돌리되 상태 변환은 되돌리지 않는다(복구 불가능한 부분은 `upgrade-impact`에 명시).
+  - 배포 전에 CE 배선으로 먼저 전환하면 기존 정책이 쓰기를 막지 못하므로, **배선 전환과 이관은 같은 릴리스에 함께** 나간다.
+- 대안과 기각 이유: (a) 두 타입 공존(ee 타입 정책은 ee 서비스, 새 정책은 CE)은 같은 폴더에 두 정책이 생겨 어느 쪽도 강제되지 않을 수 있어 기각. (b) 이관하지 않고 새로 만들게 하기는 정책 우회 공백이 생겨 기각.
+- 자체 호스팅 영향이 있으므로(`known-issue`/`database`) `upgrade-impact/changes/ce-secret-change-policy-migration.yaml` 조각을 이관 마이그레이션과 같은 변경에 추가한다.
+

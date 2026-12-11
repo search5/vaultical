@@ -233,9 +233,15 @@ import { workerHeartbeatFactory } from "@app/lib/worker-heartbeat/worker-heartbe
 import { TQueueServiceFactory } from "@app/queue";
 import { registerSecretScanningV2Webhooks } from "@app/server/plugins/secret-scanner-v2";
 import { registerApiRoutes } from "@app/server/routes/api-routes";
+import { accessApprovalCeDALFactory } from "@app/services/access-control-ce/access-approval-ce-dal";
+import { accessApprovalCeServiceFactory } from "@app/services/access-control-ce/access-approval-ce-service";
+import { accessControlCeDALFactory } from "@app/services/access-control-ce/access-control-ce-dal";
+import { accessControlCeServiceFactory } from "@app/services/access-control-ce/access-control-ce-service";
 import { accessTokenQueueServiceFactory } from "@app/services/access-token-queue/access-token-queue";
 import { accountRecoveryServiceFactory } from "@app/services/account-recovery/account-recovery-service";
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
+import { agentVaultCeDALFactory } from "@app/services/agent-vault-ce/agent-vault-ce-dal";
+import { agentVaultCeServiceFactory } from "@app/services/agent-vault-ce/agent-vault-ce-service";
 import { aiServiceFactory } from "@app/services/ai/ai-service";
 import { alertChannelDALFactory } from "@app/services/alert/alert-channel-dal";
 import { alertChannelMembershipDALFactory } from "@app/services/alert/alert-channel-membership-dal";
@@ -268,6 +274,8 @@ import { identityCredentialAlertDALFactory } from "@app/services/alert/providers
 import { identityCredentialAlertProviderFactory } from "@app/services/alert/providers/identity-credential-alert-provider";
 import { pamFolderAlertDALFactory } from "@app/services/alert/providers/pam-folder-alert-dal";
 import { pamFolderAlertProviderFactory } from "@app/services/alert/providers/pam-folder-alert-provider";
+import { samlCertificateAlertDALFactory } from "@app/services/alert/providers/saml-certificate-alert-dal";
+import { samlCertificateAlertProviderFactory } from "@app/services/alert/providers/saml-certificate-alert-provider";
 import { secretReminderAlertDALFactory } from "@app/services/alert/providers/secret-reminder-alert-dal";
 import { secretReminderAlertProviderFactory } from "@app/services/alert/providers/secret-reminder-alert-provider";
 import { secretRotationAlertDALFactory } from "@app/services/alert/providers/secret-rotation-alert-dal";
@@ -292,7 +300,10 @@ import {
   approvalPolicyStepsDALFactory
 } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
-import { approvalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
+import {
+  approvalPolicyServiceFactory,
+  TApprovalPolicyServiceFactory
+} from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalResourceRegistry } from "@app/services/approval-policy/approval-policy-types";
 import {
   approvalRequestApprovalsDALFactory,
@@ -307,8 +318,8 @@ import { certDeletionApprovalResourceFactory } from "@app/services/approval-poli
 import { certRequestApprovalResourceFactory } from "@app/services/approval-policy/cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-factory";
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
-import { secretAccessCeServiceFactory } from "@app/services/approval-policy/secret-access/secret-access-ce-service";
 import { secretAccessCeApprovalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-ce-resource";
+import { secretAccessCeServiceFactory } from "@app/services/approval-policy/secret-access/secret-access-ce-service";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { approvalRequestSlackMessageDALFactory } from "@app/services/approval-policy/slack-direct-message/approval-request-slack-message-dal";
 import { approvalSlackDmResolutionConsumerFactory } from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-resolution-consumer";
@@ -449,6 +460,8 @@ import { integrationAuthServiceFactory } from "@app/services/integration-auth/in
 import { integrationDALFactory } from "@app/services/integration/integration-dal";
 import { integrationDeprecationQueueFactory } from "@app/services/integration/integration-deprecation-queue";
 import { integrationServiceFactory } from "@app/services/integration/integration-service";
+import { ldapSsoCeDALFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-dal";
+import { ldapSsoCeServiceFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-service";
 import { legacyPkiDeprecationDALFactory } from "@app/services/legacy-pki-deprecation/legacy-pki-deprecation-dal";
 import { legacyPkiDeprecationQueueFactory } from "@app/services/legacy-pki-deprecation/legacy-pki-deprecation-queue";
 import { memberPermissionAuditServiceFactory } from "@app/services/member-permission-audit/member-permission-audit-service";
@@ -471,6 +484,8 @@ import { projectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-t
 import { oauthAuthorizationDALFactory } from "@app/services/oauth-client/oauth-authorization-dal";
 import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-dal";
 import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
+import { oauth2SsoCeDALFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-dal";
+import { oauth2SsoCeServiceFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-service";
 import { objectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { offlineUsageReportDALFactory } from "@app/services/offline-usage-report/offline-usage-report-dal";
 import { offlineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
@@ -487,6 +502,8 @@ import { orgDALFactory } from "@app/services/org/org-dal";
 import { orgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
 import { orgInviteQuotaFactory } from "@app/services/org/org-invite-quota";
 import { orgServiceFactory } from "@app/services/org/org-service";
+import { pamCeDALFactory } from "@app/services/pam-ce/pam-ce-dal";
+import { pamCeServiceFactory } from "@app/services/pam-ce/pam-ce-service";
 import { pkiAlertChannelDALFactory } from "@app/services/pki-alert-v2/pki-alert-channel-dal";
 import { pkiAlertHistoryDALFactory } from "@app/services/pki-alert-v2/pki-alert-history-dal";
 import { pkiAlertV2DALFactory } from "@app/services/pki-alert-v2/pki-alert-v2-dal";
@@ -536,7 +553,17 @@ import { dailyResourceCleanUpQueueServiceFactory } from "@app/services/resource-
 import { resourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { resourceMetadataServiceFactory } from "@app/services/resource-metadata/resource-metadata-service";
 import { roleDALFactory } from "@app/services/role/role-dal";
+import { samlSsoCeDALFactory } from "@app/services/saml-sso-ce/saml-sso-ce-dal";
+import { samlSsoCeServiceFactory } from "@app/services/saml-sso-ce/saml-sso-ce-service";
+import { scimCeDALFactory } from "@app/services/scim-ce/scim-ce-dal";
+import { scimCeServiceFactory } from "@app/services/scim-ce/scim-ce-service";
+import { scimCeUserDeactivatedConsumerFactory } from "@app/services/scim-ce/scim-ce-user-deactivated-consumer";
 import { secretBlindIndexDALFactory } from "@app/services/secret-blind-index/secret-blind-index-dal";
+import { secretChangeCeBridgeServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-bridge-service";
+import { secretChangeCePolicyServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-policy-service";
+import { secretChangeCeRequestDALFactory } from "@app/services/secret-change-ce/secret-change-ce-request-dal";
+import { secretChangeCeRequestServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-request-service";
+import { secretChangeCeServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-service";
 import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { secretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { secretFolderVersionDALFactory } from "@app/services/secret-folder/secret-folder-version-dal";
@@ -550,29 +577,9 @@ import { secretSyncQueueFactory } from "@app/services/secret-sync/secret-sync-qu
 import { secretSyncServiceFactory } from "@app/services/secret-sync/secret-sync-service";
 import { secretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { secretTagServiceFactory } from "@app/services/secret-tag/secret-tag-service";
-import { accessControlCeDALFactory } from "@app/services/access-control-ce/access-control-ce-dal";
-import { accessControlCeServiceFactory } from "@app/services/access-control-ce/access-control-ce-service";
-import { oauth2SsoCeDALFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-dal";
-import { oauth2SsoCeServiceFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-service";
-import { ldapSsoCeDALFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-dal";
-import { ldapSsoCeServiceFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-service";
-import { agentVaultCeDALFactory } from "@app/services/agent-vault-ce/agent-vault-ce-dal";
-import { agentVaultCeServiceFactory } from "@app/services/agent-vault-ce/agent-vault-ce-service";
-import { pamCeDALFactory } from "@app/services/pam-ce/pam-ce-dal";
-import { pamCeServiceFactory } from "@app/services/pam-ce/pam-ce-service";
-import { samlCertificateAlertDALFactory } from "@app/services/alert/providers/saml-certificate-alert-dal";
-import { samlCertificateAlertProviderFactory } from "@app/services/alert/providers/saml-certificate-alert-provider";
-import { scimCeDALFactory } from "@app/services/scim-ce/scim-ce-dal";
-import { scimCeUserDeactivatedConsumerFactory } from "@app/services/scim-ce/scim-ce-user-deactivated-consumer";
-import { scimCeServiceFactory } from "@app/services/scim-ce/scim-ce-service";
-import { samlSsoCeDALFactory } from "@app/services/saml-sso-ce/saml-sso-ce-dal";
-import { samlSsoCeServiceFactory } from "@app/services/saml-sso-ce/saml-sso-ce-service";
-import { ssoCeSessionServiceFactory } from "@app/services/sso-ce/sso-ce-session-service";
+import { secretPitrCeDALFactory } from "@app/services/secret-v2-bridge/secret-pitr-ce-dal";
 import { secretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { secretV2BridgeServiceFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-service";
-import { accessApprovalCeDALFactory } from "@app/services/access-control-ce/access-approval-ce-dal";
-import { accessApprovalCeServiceFactory } from "@app/services/access-control-ce/access-approval-ce-service";
-import { secretPitrCeDALFactory } from "@app/services/secret-v2-bridge/secret-pitr-ce-dal";
 import { secretVersionCeServiceFactory } from "@app/services/secret-v2-bridge/secret-version-ce-service";
 import { secretVersionV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { secretVersionRetentionDALFactory } from "@app/services/secret-v2-bridge/secret-version-retention-dal";
@@ -607,6 +614,7 @@ import { createSmtpOAuthProvisionCallback } from "@app/services/smtp/smtp-oauth"
 import { smtpOAuthRefreshTokenDALFactory } from "@app/services/smtp/smtp-oauth-refresh-token-dal";
 import { smtpOAuthRefreshTokenStoreFactory } from "@app/services/smtp/smtp-oauth-refresh-token-store";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
+import { ssoCeSessionServiceFactory } from "@app/services/sso-ce/sso-ce-session-service";
 import { invalidateCacheQueueFactory } from "@app/services/super-admin/invalidate-cache-queue";
 import { superAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { telemetryDALFactory } from "@app/services/telemetry/telemetry-dal";
@@ -2436,6 +2444,35 @@ export const registerRoutes = async (
     autoApprovalService
   });
 
+  // approvalPolicyService is created after the services that open secret change requests, so it is bound later.
+  const approvalPolicyServiceRef: { current?: TApprovalPolicyServiceFactory } = {};
+  const secretChangeCeRequestDAL = secretChangeCeRequestDALFactory(db);
+  const secretChangeCeRequestService = secretChangeCeRequestServiceFactory({
+    approvalPolicyService: {
+      createRequestFromPolicy: (...args: Parameters<TApprovalPolicyServiceFactory["createRequestFromPolicy"]>) => {
+        if (!approvalPolicyServiceRef.current) throw new Error("The approval policy service is not ready yet");
+        return approvalPolicyServiceRef.current.createRequestFromPolicy(...args);
+      }
+    },
+    approvalPolicyDAL,
+    secretChangeCeRequestDAL,
+    userDAL,
+    identityDAL
+  });
+  const secretChangeCeService = secretChangeCeServiceFactory({
+    policyService: secretChangeCePolicyServiceFactory({ approvalPolicyDAL, projectEnvDAL }),
+    requestService: secretChangeCeRequestService,
+    bridgeService: secretChangeCeBridgeServiceFactory({
+      secretsPermissionService,
+      kmsDataKeyService,
+      folderDAL,
+      secretDAL: secretV2BridgeDAL,
+      secretVersionDAL: secretVersionV2BridgeDAL,
+      secretTagDAL,
+      requestService: secretChangeCeRequestService
+    })
+  });
+
   gatewayProxyRegistry.register(async ({ gatewayV2Id, gatewayPoolId, targetHost, targetPort }) => {
     if (gatewayPoolId) {
       return gatewayPoolService.getPlatformConnectionDetailsByPoolId({ poolId: gatewayPoolId, targetHost, targetPort });
@@ -2723,7 +2760,7 @@ export const registerRoutes = async (
   const secretImportService = secretImportServiceFactory({
     secretsPermissionService,
     eventEmitter,
-    secretChangePolicyService,
+    secretChangePolicyService: secretChangeCeService,
     licenseService,
     projectBotService,
     projectFolderGrantDAL,
@@ -2806,8 +2843,8 @@ export const registerRoutes = async (
     secretTagDAL,
     projectEnvDAL,
     secretImportDAL,
-    secretChangePolicyService,
-    secretChangeRequestService,
+    secretChangePolicyService: secretChangeCeService,
+    secretChangeRequestService: secretChangeCeService,
     kmsDataKeyService,
     resourceMetadataDAL,
     reminderService,
@@ -2921,10 +2958,7 @@ export const registerRoutes = async (
     runHashTtlS: 2 * 60 * 60,
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
-      await db("ce_ldap_configs")
-        .where({ isActive: true, periodicSyncEnabled: true })
-        .select("id")
-        .limit(100);
+      await db("ce_ldap_configs").where({ isActive: true, periodicSyncEnabled: true }).select("id").limit(100);
     }
   });
 
@@ -3049,9 +3083,9 @@ export const registerRoutes = async (
     secretImportDAL,
     projectEnvDAL,
     projectBotService,
-    secretChangePolicyService,
+    secretChangePolicyService: secretChangeCeService,
     secretV2BridgeService,
-    secretChangeRequestService,
+    secretChangeRequestService: secretChangeCeService,
     licenseService,
     reminderService,
     secretVersionV2DAL: secretVersionV2BridgeDAL,
@@ -3072,14 +3106,14 @@ export const registerRoutes = async (
     projectEnvDAL,
     projectDAL,
     folderCommitService,
-    secretChangePolicyService,
+    secretChangePolicyService: secretChangeCeService,
     secretV2BridgeDAL,
     kmsDataKeyService,
     secretVersionDAL: secretVersionV2BridgeDAL,
     secretTagDAL,
     secretVersionTagDAL: secretVersionTagV2BridgeDAL,
     resourceMetadataDAL,
-    secretChangeRequestService,
+    secretChangeRequestService: secretChangeCeService,
     secretQueueService,
     secretSyncQueue,
     dynamicSecretDAL,
@@ -3705,7 +3739,7 @@ export const registerRoutes = async (
     folderCommitService,
     folderVersionDAL,
     inAppNotificationService,
-    secretChangeRequestService,
+    secretChangeRequestService: secretChangeCeService,
     auditLogService,
     licenseService
   });
@@ -4396,6 +4430,7 @@ export const registerRoutes = async (
     autoApprovalService,
     resources: approvalResources
   });
+  approvalPolicyServiceRef.current = approvalPolicyService;
   const secretAccessCeService = secretAccessCeServiceFactory({
     approvalPolicyService,
     approvalPolicySecretEnvironmentDAL,

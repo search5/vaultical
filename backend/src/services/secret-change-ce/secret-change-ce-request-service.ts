@@ -89,7 +89,8 @@ export const secretChangeCeRequestServiceFactory = ({
       commits: TSecretChangeCeCommit[];
       commitMessage?: string | null;
     },
-    tx: Knex
+    tx: Knex,
+    { notifyNow = false }: { notifyNow?: boolean } = {}
   ) => {
     assertValidCommits(commits);
 
@@ -108,7 +109,7 @@ export const secretChangeCeRequestServiceFactory = ({
       justification: null,
       expiresAt: null,
       ...requester,
-      deferApproverNotification: true,
+      deferApproverNotification: !notifyNow,
       tx
     });
 
@@ -117,7 +118,13 @@ export const secretChangeCeRequestServiceFactory = ({
       tx
     );
 
-    return { approvalRequestId: request.id, secretChangeId: secretChange.id, slug: secretChange.slug, notifyApprovers };
+    return {
+      approvalRequestId: request.id,
+      secretChangeId: secretChange.id,
+      slug: secretChange.slug,
+      commitIds: secretChange.commitIds,
+      notifyApprovers
+    };
   };
 
   const findFolderIdsWithOpenRequests = (folderIds: string[], tx?: Knex) =>

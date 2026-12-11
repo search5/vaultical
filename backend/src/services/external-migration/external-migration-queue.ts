@@ -1,3 +1,4 @@
+import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
 import { randomUUID } from "crypto";
 import pLimit from "p-limit";
 
@@ -7,7 +8,6 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { EventType, SecretApprovalEvent, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
@@ -67,7 +67,7 @@ export type TExternalMigrationQueueFactoryDep = {
 
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
-  secretChangeRequestService: Pick<TSecretChangeRequestServiceFactory, "createSecretApprovalSideEffects">;
+  secretChangeRequestService: Pick<TSecretChangeCeService, "createSecretApprovalSideEffects">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   licenseService: Pick<TLicenseService, "getPlan">;
   actorContextService: TActorContextService;

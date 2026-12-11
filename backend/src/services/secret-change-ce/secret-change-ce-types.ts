@@ -2,8 +2,7 @@ import { z } from "zod";
 
 export const SecretChangeCePolicyConstraintsSchema = z.object({
   allowedSelfApprovals: z.boolean().default(false),
-  enforceOnSecretImports: z.boolean().default(false),
-  bypassForMachineIdentities: z.boolean().default(false)
+  enforceOnSecretImports: z.boolean().default(false)
 });
 
 export type TSecretChangeCePolicyConstraints = z.infer<typeof SecretChangeCePolicyConstraintsSchema>;
@@ -34,13 +33,22 @@ export type TSecretChangeCeCommit = {
   key: string;
   secretId?: string;
   secretVersion?: string;
-  encryptedValue?: Buffer;
+  encryptedValue?: Buffer | null;
   encryptedComment?: Buffer | null;
-  skipMultilineEncoding?: boolean;
+  skipMultilineEncoding?: boolean | null;
   reminderNote?: string | null;
   reminderRepeatDays?: number | null;
   metadata?: unknown;
   secretMetadata?: unknown;
   internalMetadata?: unknown;
   tagIds?: string[];
+};
+
+export enum InternalMetadataType {
+  MoveSecret = "move-secret"
+}
+
+export type TInternalMetadata = {
+  type: InternalMetadataType.MoveSecret;
+  payload: { source: { secretPath: string; environment: string } };
 };

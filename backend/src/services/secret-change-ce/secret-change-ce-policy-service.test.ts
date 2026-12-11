@@ -7,7 +7,8 @@ import { shouldApplyCePolicy } from "./secret-change-ce-fns";
 import { secretChangeCePolicyServiceFactory } from "./secret-change-ce-policy-service";
 
 const PROJECT = "proj-1";
-const row = (id: string, secretPath: string, constraints: object = {}) => ({
+const row = (id: string, secretPath: string, constraints: object = {}, bypassForMachineIdentities = false) => ({
+  bypassForMachineIdentities,
   id,
   name: `policy-${id}`,
   projectId: PROJECT,
@@ -30,7 +31,7 @@ describe("secretChangeCePolicyService", () => {
   it("returns the most specific policy for the path with its constraints", async () => {
     const { service, findPoliciesByEnvIdAndType } = build([
       row("a", "/**"),
-      row("b", "/apps/**", { enforceOnSecretImports: true, bypassForMachineIdentities: true })
+      row("b", "/apps/**", { enforceOnSecretImports: true }, true)
     ]);
 
     const policy = await service.getSecretApprovalPolicy(PROJECT, "prod", "/apps/api");

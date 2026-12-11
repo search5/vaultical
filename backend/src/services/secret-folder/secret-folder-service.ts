@@ -1,4 +1,5 @@
 /* eslint-disable no-await-in-loop */
+import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
 import { Knex } from "knex";
 import path from "path";
 import { v4 as uuidv4, validate as uuidValidate } from "uuid";
@@ -19,8 +20,6 @@ import {
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TDynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-dal";
 import { THoneyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
-import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
-import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { TSecretRotationV2DALFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-dal";
 import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -108,8 +107,7 @@ type TSecretFolderServiceFactoryDep = {
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
   projectDAL: Pick<TProjectDALFactory, "findProjectBySlug">;
-  secretChangePolicyService: Pick<
-    TSecretChangePolicyServiceFactory,
+  secretChangePolicyService: Pick<TSecretChangeCeService,
     "getSecretApprovalPolicy" | "getSecretApprovalPolicyByPaths"
   >;
   secretV2BridgeDAL: Pick<
@@ -134,8 +132,7 @@ type TSecretFolderServiceFactoryDep = {
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "deleteTagsToSecretV2" | "find">;
   secretVersionTagDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
-  secretChangeRequestService: Pick<
-    TSecretChangeRequestServiceFactory,
+  secretChangeRequestService: Pick<TSecretChangeCeService,
     "findFolderIdsWithOpenRequests" | "createSecretApprovalRequestV2Bridge"
   >;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;

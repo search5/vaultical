@@ -1,3 +1,5 @@
+import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
+import { shouldApplyCePolicy } from "@app/services/secret-change-ce/secret-change-ce-fns";
 import { subject } from "@casl/ability";
 import { Knex } from "knex";
 import { validate as uuidValidate } from "uuid";
@@ -16,8 +18,6 @@ import {
 import { SecretReadAccess } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TDynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-dal";
 import { THoneyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
-import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
-import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretRotationV2DALFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, InternalServerError, NotFoundError, PermissionBoundaryError } from "@app/lib/errors";
@@ -256,7 +256,7 @@ export const checkFolderMoveBlock = async (
 };
 
 type TCheckFolderMovePolicyBlockDeps = {
-  secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicyByPaths">;
+  secretChangePolicyService: Pick<TSecretChangeCeService, "getSecretApprovalPolicyByPaths">;
 };
 
 // checks whether any folder in the subtree (re-rooted at `rootFolderPath` in `environment`) is governed by a
@@ -429,7 +429,7 @@ export const findPolicyProtectedFolder = async (
   },
   {
     secretChangePolicyService
-  }: { secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicyByPaths"> },
+  }: { secretChangePolicyService: Pick<TSecretChangeCeService, "getSecretApprovalPolicyByPaths"> },
   tx: Knex
 ): Promise<TPolicyProtectedFolder | null> => {
   const candidates = folders.filter(
@@ -446,7 +446,7 @@ export const findPolicyProtectedFolder = async (
 
   for (const folder of candidates) {
     const policy = policyByPath.get(folder.path);
-    if (shouldApplyPolicy(policy, actor)) {
+    if (shouldApplyCePolicy(policy, actor)) {
       return {
         environment,
         path: folder.path,
@@ -596,7 +596,7 @@ export const findDirectImportEnteringEnforcedPath = async (
   },
   {
     secretChangePolicyService
-  }: { secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicyByPaths"> },
+  }: { secretChangePolicyService: Pick<TSecretChangeCeService, "getSecretApprovalPolicyByPaths"> },
   tx: Knex
 ): Promise<TEnforcedImportDestination | null> => {
   const candidates = folders.filter((folder) => directImportFolderIds.has(folder.id));

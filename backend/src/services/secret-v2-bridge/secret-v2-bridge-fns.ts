@@ -7,16 +7,13 @@ import { SecretType, TableName, TSecretFolders, TSecretImports, TSecretsV2, TSec
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess } from "@app/domains/secrets-manager/secrets/ce/module";
-import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
-import {
-  InternalMetadataType,
-  TInternalMetadata
-} from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError, throwIfAnySettledClientClosed } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
+import { shouldApplyCePolicy } from "@app/services/secret-change-ce/secret-change-ce-fns";
+import { InternalMetadataType, TInternalMetadata } from "@app/services/secret-change-ce/secret-change-ce-types";
 
 import { CommitType, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
@@ -2092,7 +2089,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
   let destinationSecretIdByKey: Record<string, string | undefined> = {};
   let finishDestinationFolderSizeCheck: (() => Promise<void>) | undefined;
 
-  if (shouldApplyPolicy(destinationFolderPolicy, actor)) {
+  if (shouldApplyCePolicy(destinationFolderPolicy, actor)) {
     // if secret approval policy exists for destination, we create the secret approval request
     const localSecretsIds = decryptedDestinationSecrets.map(({ id }) => id);
     const latestSecretVersions = await secretVersionDAL.findLatestVersionMany(
@@ -2255,7 +2252,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
     const reminderMoves = decryptedSourceSecrets
       .map((s) => ({ fromSecretId: s.id, toSecretId: destinationSecretIdByKey[s.key] }))
       .filter((move): move is TReminderMove => Boolean(move.toSecretId));
-    if (shouldApplyPolicy(sourceFolderPolicy, actor)) {
+    if (shouldApplyCePolicy(sourceFolderPolicy, actor)) {
       await reminderService.copyReminders(reminderMoves, tx);
     } else {
       await reminderService.moveReminders(reminderMoves, tx);
@@ -2268,7 +2265,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
   // checked by its size after both, and a move out of a folder already over the cap is not refused for shrinking it.
   // A source held by a change policy keeps the moved secrets until the request merges, so they are left out of its
   // size: the references are rewritten now, and the folder is judged by what it holds once the merge deletes them.
-  const pendingSourceDeletionBytes = shouldApplyPolicy(sourceFolderPolicy, actor)
+  const pendingSourceDeletionBytes = shouldApplyCePolicy(sourceFolderPolicy, actor)
     ? sourceSecrets.reduce((total, secret) => total + secretFolderBytes(secret), 0)
     : 0;
   const finishSourceFolderSizeCheck = await startDeferredFolderSizeCheck(
@@ -2285,7 +2282,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
   const sourceSecretsGroupByKey = groupBy(sourceSecrets, (i) => i.key);
   const locallyDeletedSecrets = decryptedSourceSecrets.map((el) => ({ ...el, operation: SecretOperations.Delete }));
 
-  if (shouldApplyPolicy(sourceFolderPolicy, actor)) {
+  if (shouldApplyCePolicy(sourceFolderPolicy, actor)) {
     // if secret approval policy exists for source, we create the secret approval request
     const localSecretsIds = decryptedSourceSecrets.map(({ id }) => id);
     const latestSecretVersions = await secretVersionDAL.findLatestVersionMany(sourceFolder.id, localSecretsIds, tx);

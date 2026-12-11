@@ -1,5 +1,7 @@
 /* eslint-disable no-unreachable-loop */
 /* eslint-disable no-await-in-loop */
+import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
+import { shouldApplyCePolicy } from "@app/services/secret-change-ce/secret-change-ce-fns";
 import { Knex } from "knex";
 
 import {
@@ -20,9 +22,6 @@ import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secret
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ProjectEvents, TProjectEventPayload } from "@app/ee/services/project-events/project-events-types";
-import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
-import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
-import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { buildSecretBlindIndexFromName, SymmetricKeySize } from "@app/lib/crypto";
@@ -135,11 +134,10 @@ type TSecretServiceFactoryDep = {
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
   secretImportDAL: Pick<TSecretImportDALFactory, "find" | "findByFolderIds">;
   secretVersionTagDAL: Pick<TSecretVersionTagDALFactory, "insertMany">;
-  secretChangePolicyService: Pick<
-    TSecretChangePolicyServiceFactory,
+  secretChangePolicyService: Pick<TSecretChangeCeService,
     "getSecretApprovalPolicy" | "getSecretApprovalPolicyByPaths"
   >;
-  secretChangeRequestService: Pick<TSecretChangeRequestServiceFactory, "generateSecretApprovalRequestV2Bridge">;
+  secretChangeRequestService: Pick<TSecretChangeCeService, "generateSecretApprovalRequestV2Bridge">;
   licenseService: TLicenseService;
   reminderService: Pick<TReminderServiceFactory, "createReminder">;
   secretVersionV2DAL: Pick<TSecretVersionV2DALFactory, "findOne">;
@@ -1684,7 +1682,7 @@ export const secretServiceFactory = ({
         type === SecretType.Shared
           ? await secretChangePolicyService.getSecretApprovalPolicy(projectId, environment, secretPath)
           : undefined;
-      if (shouldApplyPolicy(policy, actor.principal.type)) {
+      if (shouldApplyCePolicy(policy, actor.principal.type)) {
         const approval = await secretChangeRequestService.generateSecretApprovalRequestV2Bridge({
           policy,
           secretPath,
@@ -1894,7 +1892,7 @@ export const secretServiceFactory = ({
         type === SecretType.Shared
           ? await secretChangePolicyService.getSecretApprovalPolicy(projectId, environment, secretPath)
           : undefined;
-      if (shouldApplyPolicy(policy, actor.principal.type)) {
+      if (shouldApplyCePolicy(policy, actor.principal.type)) {
         const approval = await secretChangeRequestService.generateSecretApprovalRequestV2Bridge({
           policy,
           secretPath,
@@ -2015,7 +2013,7 @@ export const secretServiceFactory = ({
         type === SecretType.Shared
           ? await secretChangePolicyService.getSecretApprovalPolicy(projectId, environment, secretPath)
           : undefined;
-      if (shouldApplyPolicy(policy, actor.principal.type)) {
+      if (shouldApplyCePolicy(policy, actor.principal.type)) {
         const approval = await secretChangeRequestService.generateSecretApprovalRequestV2Bridge({
           policy,
           actor,
@@ -2118,7 +2116,7 @@ export const secretServiceFactory = ({
         }
       }
 
-      if (shouldApplyPolicy(policy, actor.principal.type)) {
+      if (shouldApplyCePolicy(policy, actor.principal.type)) {
         const approval = await secretChangeRequestService.generateSecretApprovalRequestV2Bridge({
           policy,
           secretPath,
@@ -2277,7 +2275,7 @@ export const secretServiceFactory = ({
         targetSecretPaths
       );
       const governedSecretPath = targetSecretPaths.find((path) =>
-        shouldApplyPolicy(policyBySecretPath.get(path), actor.principal.type)
+        shouldApplyCePolicy(policyBySecretPath.get(path), actor.principal.type)
       );
       const policy = governedSecretPath ? policyBySecretPath.get(governedSecretPath) : undefined;
       const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
@@ -2297,7 +2295,7 @@ export const secretServiceFactory = ({
         }
       }
 
-      if (governedSecretPath && shouldApplyPolicy(policy, actor.principal.type)) {
+      if (governedSecretPath && shouldApplyCePolicy(policy, actor.principal.type)) {
         if (targetSecretPaths.length > 1) {
           permission.assert({
             action: ProjectPermissionSecretActions.Edit,
@@ -2474,7 +2472,7 @@ export const secretServiceFactory = ({
     const { botKey, shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
     if (shouldUseSecretV2Bridge) {
       const policy = await secretChangePolicyService.getSecretApprovalPolicy(projectId, environment, secretPath);
-      if (shouldApplyPolicy(policy, actor.principal.type)) {
+      if (shouldApplyCePolicy(policy, actor.principal.type)) {
         const approval = await secretChangeRequestService.generateSecretApprovalRequestV2Bridge({
           policy,
           actor,
@@ -3283,7 +3281,7 @@ export const secretServiceFactory = ({
       destinationSecretPath
     );
 
-    if (shouldApplyPolicy(destFolderPolicy, actor.principal.type)) {
+    if (shouldApplyCePolicy(destFolderPolicy, actor.principal.type)) {
       const approval = await secretChangeRequestService.generateSecretApprovalRequestV2Bridge({
         projectId,
         environment: destinationEnvironment,

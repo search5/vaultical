@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { SecretType } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -8,10 +10,12 @@ import { setKnexStringValue } from "@app/lib/knex/select";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
+import { SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 
 import { TSecretChangeCeRequestService } from "./secret-change-ce-request-service";
+import { buildSecretChangeApprovalResponse } from "./secret-change-ce-response-fns";
 import { SecretChangeCeOperation, TSecretChangeCeCommit, TSecretChangeCePolicy } from "./secret-change-ce-types";
 
 type TSecretInput = {
@@ -19,8 +23,9 @@ type TSecretInput = {
   newSecretName?: string;
   secretValue?: string;
   secretComment?: string;
-  skipMultilineEncoding?: boolean;
+  skipMultilineEncoding?: boolean | null;
   tagIds?: string[];
+  metadata?: unknown;
   secretMetadata?: { key: string; value: string; isEncrypted?: boolean }[];
 };
 
@@ -52,7 +57,10 @@ export const secretChangeCeBridgeServiceFactory = ({
     projectId,
     actor,
     data,
-    commitMessage
+    commitMessage,
+    folder: knownFolder,
+    trx,
+    updateMode
   }: {
     policy: Pick<TSecretChangeCePolicy, "id">;
     secretPath: string;
@@ -61,25 +69,42 @@ export const secretChangeCeBridgeServiceFactory = ({
     actor: TActorContext;
     data: Partial<Record<SecretChangeCeOperation, TSecretInput[]>>;
     commitMessage?: string | null;
+    folder?: { id: string };
+    trx?: Knex;
+    skipPostProcessing?: boolean;
+    updateMode?: SecretUpdateMode;
   }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
+    const folder = knownFolder ?? (await folderDAL.findBySecretPath(projectId, environment, secretPath));
     if (!folder) {
       throw new NotFoundError({
         message: `Folder with path '${secretPath}' in environment with slug '${environment}' not found`
       });
     }
 
-    const creates = data[SecretChangeCeOperation.Create] ?? [];
-    const updates = data[SecretChangeCeOperation.Update] ?? [];
+    const requestedUpdates = data[SecretChangeCeOperation.Update] ?? [];
     const deletes = data[SecretChangeCeOperation.Delete] ?? [];
 
-    const keys = [...new Set([...creates, ...updates, ...deletes].map(({ secretKey }) => secretKey))];
+    const keys = [
+      ...new Set(
+        [...(data[SecretChangeCeOperation.Create] ?? []), ...requestedUpdates, ...deletes].map(
+          ({ secretKey }) => secretKey
+        )
+      )
+    ];
     const existing = keys.length
-      ? await secretDAL.find({ folderId: folder.id, type: SecretType.Shared, $in: { key: keys } })
+      ? await secretDAL.find({ folderId: folder.id, type: SecretType.Shared, $in: { key: keys } }, { tx: trx })
       : [];
     const existingByKey = new Map(existing.map((secret) => [secret.key, secret]));
+
+    const isMissing = (input: TSecretInput) => !existingByKey.has(input.secretKey);
+    const updates =
+      updateMode === SecretUpdateMode.Ignore
+        ? requestedUpdates.filter((input) => !isMissing(input))
+        : requestedUpdates.filter((input) => updateMode !== SecretUpdateMode.Upsert || !isMissing(input));
+    const upserts = updateMode === SecretUpdateMode.Upsert ? requestedUpdates.filter(isMissing) : [];
+    const creates = [...(data[SecretChangeCeOperation.Create] ?? []), ...upserts];
 
     const tagIds = [...new Set([...creates, ...updates].flatMap((input) => input.tagIds ?? []))];
     const tags = tagIds.length ? await secretTagDAL.find({ projectId, $in: { id: tagIds } }) : [];
@@ -163,7 +188,9 @@ export const secretChangeCeBridgeServiceFactory = ({
       })
     ];
 
-    const created = await secretDAL.transaction((tx) =>
+    if (!commits.length) throw new BadRequestError({ message: "Empty commits" });
+
+    const open = (tx: Knex) =>
       requestService.createRequest(
         {
           policyId: policy.id,
@@ -173,19 +200,23 @@ export const secretChangeCeBridgeServiceFactory = ({
           commits,
           commitMessage
         },
-        tx
-      )
-    );
-    await created.notifyApprovers();
+        tx,
+        { notifyNow: Boolean(trx) }
+      );
+    const created = trx ? await open(trx) : await secretDAL.transaction(open);
+    if (!trx) await created.notifyApprovers();
 
-    return {
+    return buildSecretChangeApprovalResponse({
       id: created.approvalRequestId,
       slug: created.slug,
       policyId: policy.id,
       folderId: folder.id,
-      committerUserId: actor.principal.type === "user" ? actor.principal.id : null,
-      commits: commits.map(({ op, key }) => ({ op, key }))
-    };
+      actorType: actor.principal.type,
+      actorId: actor.principal.id,
+      commitMessage,
+      commits,
+      commitIds: created.commitIds
+    });
   };
 
   return { generateSecretApprovalRequestV2Bridge };

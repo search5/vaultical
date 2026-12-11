@@ -1,3 +1,4 @@
+import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
 import { Knex } from "knex";
 import { z } from "zod";
 
@@ -5,8 +6,6 @@ import { SecretType, TSecretFolders, TSecretsV2, TSecretsV2Insert, TSecretsV2Upd
 import { TCipherPair, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { ProjectPermission, ProjectPermissionSecretActions } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
-import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { getConfig } from "@app/lib/config/env";
@@ -369,8 +368,8 @@ export type TFnSecretMove = {
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
-  secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
-  secretChangeRequestService: Pick<TSecretChangeRequestServiceFactory, "createSecretApprovalRequestV2Bridge">;
+  secretChangePolicyService: Pick<TSecretChangeCeService, "getSecretApprovalPolicy">;
+  secretChangeRequestService: Pick<TSecretChangeCeService, "createSecretApprovalRequestV2Bridge">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
   reminderService: Pick<TReminderServiceFactory, "moveReminders" | "copyReminders">;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;

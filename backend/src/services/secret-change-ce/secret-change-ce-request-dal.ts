@@ -63,7 +63,7 @@ export const secretChangeCeRequestDALFactory = (db: TDbClient) => {
       );
       if (tagRows.length) await tx(TableName.SecretApprovalRequestSecretTagV2).insert(tagRows);
 
-      return secretChange;
+      return { ...secretChange, commitIds: rows.map(({ id }) => id) };
     } catch (error) {
       throw new DatabaseError({ error, name: "Create secret change request with commits" });
     }
