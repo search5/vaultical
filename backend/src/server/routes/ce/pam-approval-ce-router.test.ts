@@ -26,6 +26,7 @@ describe("pam-approval-ce-router", () => {
         "POST /policies",
         "PATCH /policies/:policyId",
         "DELETE /policies/:policyId",
+        "GET /requests",
         "POST /requests"
       ]);
     }

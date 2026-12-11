@@ -12,6 +12,7 @@ const build = (options: { policy?: unknown; account?: unknown; grant?: unknown }
     notifyApprovers: vi.fn(async () => {})
   }));
   const create = vi.fn(async () => ({ policy: { id: "pol-1" } }));
+  const listRequests = vi.fn(async () => ({ requests: [{ id: "req-1" }], projectId: "proj-1" }));
   const matchPolicy = vi.fn(async () =>
     "policy" in options
       ? options.policy
@@ -29,7 +30,8 @@ const build = (options: { policy?: unknown; account?: unknown; grant?: unknown }
       updateById: vi.fn(),
       deleteById: vi.fn(),
       matchPolicy,
-      createRequestFromPolicy
+      createRequestFromPolicy,
+      listRequests
     } as never,
     resolveProjectId: vi.fn(async () => "proj-1"),
     findAccount: vi.fn(async () =>
@@ -43,7 +45,7 @@ const build = (options: { policy?: unknown; account?: unknown; grant?: unknown }
     })) as never,
     canAccess: vi.fn(async () => ("grant" in options ? options.grant : null)) as never
   });
-  return { service, create, createRequestFromPolicy, matchPolicy };
+  return { service, create, createRequestFromPolicy, matchPolicy, listRequests };
 };
 
 describe("pamCeApprovalService", () => {
@@ -109,5 +111,12 @@ describe("pamCeApprovalService", () => {
       requestId: "req-1",
       expiresAt
     });
+  });
+
+  it("lists the requests of the organization's PAM project", async () => {
+    const { service, listRequests } = build();
+    const result = await service.listRequests({ actor });
+    expect(listRequests).toHaveBeenCalledWith("ce-pam-access", "project", "proj-1", actor);
+    expect(result.requests).toEqual([{ id: "req-1" }]);
   });
 });

@@ -2991,6 +2991,8 @@ export const registerRoutes = async (
         requireApprovalPolicyService().create(...args),
       list: (...args: Parameters<TApprovalPolicyServiceFactory["list"]>) =>
         requireApprovalPolicyService().list(...args),
+      listRequests: (...args: Parameters<TApprovalPolicyServiceFactory["listRequests"]>) =>
+        requireApprovalPolicyService().listRequests(...args),
       getById: (...args: Parameters<TApprovalPolicyServiceFactory["getById"]>) =>
         requireApprovalPolicyService().getById(...args),
       updateById: (...args: Parameters<TApprovalPolicyServiceFactory["updateById"]>) =>

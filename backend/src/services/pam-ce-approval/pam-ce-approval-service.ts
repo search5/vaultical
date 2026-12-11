@@ -19,7 +19,14 @@ type TAccount = { id: string; resourceId: string; maxSessionTtlMinutes: number }
 type TDep = {
   approvalPolicyService: Pick<
     TApprovalPolicyServiceFactory,
-    "create" | "list" | "getById" | "updateById" | "deleteById" | "matchPolicy" | "createRequestFromPolicy"
+    | "create"
+    | "list"
+    | "listRequests"
+    | "getById"
+    | "updateById"
+    | "deleteById"
+    | "matchPolicy"
+    | "createRequestFromPolicy"
   >;
   resolveProjectId: (orgId: string, actorId?: string) => Promise<string>;
   findAccount: (orgId: string, accountId: string) => Promise<TAccount | null | undefined>;
@@ -85,6 +92,11 @@ export const pamCeApprovalServiceFactory = ({
   const listPolicies = async ({ actor }: { actor: TApprovalActorContext }) => {
     const projectId = await resolveProjectId(actor.orgId, actor.id);
     return approvalPolicyService.list(policyType, ApprovalPolicyScope.Project, projectId, actor);
+  };
+
+  const listRequests = async ({ actor }: { actor: TApprovalActorContext }) => {
+    const projectId = await resolveProjectId(actor.orgId, actor.id);
+    return approvalPolicyService.listRequests(policyType, ApprovalPolicyScope.Project, projectId, actor);
   };
 
   const updatePolicy = async ({
@@ -170,5 +182,5 @@ export const pamCeApprovalServiceFactory = ({
     return grant ? { requestId: grant.requestId ?? null, expiresAt: grant.expiresAt ?? null } : null;
   };
 
-  return { createPolicy, listPolicies, updatePolicy, deletePolicy, createRequest, findActiveGrant };
+  return { createPolicy, listPolicies, listRequests, updatePolicy, deletePolicy, createRequest, findActiveGrant };
 };

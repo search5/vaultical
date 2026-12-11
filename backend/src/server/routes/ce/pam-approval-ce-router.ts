@@ -88,6 +88,15 @@ const registerPamApprovalCeRoutes = (
   });
 
   server.route({
+    method: "GET",
+    url: "/requests",
+    config: { rateLimit: readLimit },
+    schema: { hide, operationId: `cePamListAccessRequests${versionTag}` },
+    onRequest: auth,
+    handler: async (req) => server.services.pamCeApproval.listRequests({ actor: req.actor })
+  });
+
+  server.route({
     method: "POST",
     url: "/requests",
     config: { rateLimit: writeLimit },
