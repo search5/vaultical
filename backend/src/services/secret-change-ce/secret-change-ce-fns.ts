@@ -7,3 +7,8 @@ export const shouldApplyCePolicy = (
   actorType: ActorType
 ): policy is TSecretChangeCePolicy =>
   Boolean(policy) && !(policy?.bypassForMachineIdentities && actorType === ActorType.IDENTITY);
+
+export const isBlockedByHardPolicy = (
+  policy: Pick<TSecretChangeCePolicy, "bypassForMachineIdentities" | "enforcementLevel"> | null | undefined,
+  actorType: ActorType
+) => Boolean(policy) && shouldApplyCePolicy(policy, actorType) && policy?.enforcementLevel === "hard";

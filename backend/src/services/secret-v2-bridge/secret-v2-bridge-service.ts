@@ -45,7 +45,7 @@ import {
   SecretCacheAccessResult,
   SecretEtagMissReason
 } from "@app/lib/telemetry/metrics";
-import { shouldApplyCePolicy } from "@app/services/secret-change-ce/secret-change-ce-fns";
+import { isBlockedByHardPolicy } from "@app/services/secret-change-ce/secret-change-ce-fns";
 import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
 
 import { TCommitResourceChangeDTO, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
@@ -248,7 +248,7 @@ export const secretV2BridgeServiceFactory = ({
     actor: TActorContext;
   }) => {
     const policy = await secretChangePolicyService.getSecretApprovalPolicy(projectId, envSlug, secretPath);
-    if (policy && shouldApplyCePolicy(policy, actor.principal.type) && policy.enforcementLevel === "hard") {
+    if (policy && isBlockedByHardPolicy(policy, actor.principal.type)) {
       throw new ForbiddenRequestError({
         message: `Secret change approval policy '${policy.name}' requires an approved change request for ${envSlug}:${secretPath}.`
       });

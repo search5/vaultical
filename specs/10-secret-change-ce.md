@@ -155,8 +155,8 @@
 2. 자동 승인 카탈로그: **CE 시크릿 변경 승인에서는 지원하지 않기로 한다**(조건 목록은 정책의 승인자와 우회자로만 구성). 기존 `secret-change` 카탈로그 라우트는 `ee` 타입용으로 남는다.
 3. ~~정책 CRUD, 병합, 요청 조회 라우트~~ **완료**: `/api/v1|v4/ce/secret-change/projects/:projectId/policies`, `/policies/:policyId`, `/requests/:requestId/merge`. 병합 권한은 요청자 본인 또는 프로젝트 `SecretApproval` 편집 권한자이다. 요청 목록과 상세, 승인, 거부, 취소는 공용 `/api/v1/approval-policies/ce-secret-change/...`. 감사 로그 이벤트(`Recorder`)는 **남음**. 요청 상세에 커밋(마스킹된 값) 포함도 남음(P6와 함께).
 4. ~~트랜잭션 합류 경로의 알림 시점~~ **완료**: 호출자 트랜잭션이 커밋된 뒤에만 승인자에게 알린다(`notifyAfterCommit`, 롤백되면 알리지 않음).
-5. ~~하드 정책 직접 쓰기 거절 이전~~ **완료**: `secret-v2-bridge-service`가 CE 정책 조회로 거절하고 레거시 `accessApprovalCe` 의존을 제거했다. 거절 동작 전용 단위 테스트는 **남음**.
-6. 요청 생성 시 비밀 스캔과 검증 규칙(`$validateSecrets`, 참조 검증) 적용 여부 확인.
+5. ~~하드 정책 직접 쓰기 거절 이전~~ **완료**: `secret-v2-bridge-service`가 CE 정책 조회로 거절하고 레거시 `accessApprovalCe` 의존을 제거했다. 판단은 `isBlockedByHardPolicy`로 분리해 단위 테스트했다.
+6. ~~요청 생성 시 검증~~ **부분 완료**: 비밀 검증 규칙(`secretValidationRuleService`)은 요청 생성 시 적용한다. 비밀 스캔(`scanSecretPolicyViolations`)은 `ee` 모듈이라 CE 구현에서 제외하고, 참조 검증(`$validateSecretReferences`)은 병합 시점 적용 여부를 **남김**.
 7. 마이그레이션 `20261211100000_ce-secret-change-type`은 실제 Postgres에서 아직 실행해 보지 못했다(로컬 컨테이너 중지). 통합 테스트 또는 컨테이너 기동 후 up/down 검증.
 8. `external-migration` 등 `ee` 타입 `RequestState`(webhook)와 유니온의 `ee` import 잔존 결합 정리.
 9. 프런트엔드 v3/v4(P6), 레거시 `accessApprovalCe` 제거(P7).

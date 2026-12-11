@@ -590,7 +590,10 @@ import { secretVersionV2BridgeDALFactory } from "@app/services/secret-v2-bridge/
 import { secretVersionRetentionDALFactory } from "@app/services/secret-v2-bridge/secret-version-retention-dal";
 import { secretVersionV2TagBridgeDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
 import { secretValidationRuleDALFactory } from "@app/services/secret-validation-rule/secret-validation-rule-dal";
-import { secretValidationRuleServiceFactory } from "@app/services/secret-validation-rule/secret-validation-rule-service";
+import {
+  secretValidationRuleServiceFactory,
+  TSecretValidationRuleServiceFactory
+} from "@app/services/secret-validation-rule/secret-validation-rule-service";
 import { secretValueTrackingQueueFactory } from "@app/services/secret-value-tracking/secret-value-tracking-queue";
 import { secretValueTrackingServiceFactory } from "@app/services/secret-value-tracking/secret-value-tracking-service";
 import { secretDALFactory } from "@app/services/secret/secret-dal";
@@ -2451,6 +2454,7 @@ export const registerRoutes = async (
 
   // approvalPolicyService is created after the services that open secret change requests, so it is bound later.
   const approvalPolicyServiceRef: { current?: TApprovalPolicyServiceFactory } = {};
+  const secretValidationRuleServiceRef: { current?: TSecretValidationRuleServiceFactory } = {};
   const requireApprovalPolicyService = () => {
     if (!approvalPolicyServiceRef.current) throw new Error("The approval policy service is not ready yet");
     return approvalPolicyServiceRef.current;
@@ -2476,7 +2480,14 @@ export const registerRoutes = async (
       secretDAL: secretV2BridgeDAL,
       secretVersionDAL: secretVersionV2BridgeDAL,
       secretTagDAL,
-      requestService: secretChangeCeRequestService
+      requestService: secretChangeCeRequestService,
+      secretValidationRuleService: {
+        validateSecrets: (...args: Parameters<TSecretValidationRuleServiceFactory["validateSecrets"]>) => {
+          if (!secretValidationRuleServiceRef.current)
+            throw new Error("The secret validation service is not ready yet");
+          return secretValidationRuleServiceRef.current.validateSecrets(...args);
+        }
+      }
     })
   });
 
@@ -2804,6 +2815,7 @@ export const registerRoutes = async (
     projectDAL,
     licenseService
   });
+  secretValidationRuleServiceRef.current = secretValidationRuleService;
   const secretImportService = secretImportServiceFactory({
     secretsPermissionService,
     eventEmitter,

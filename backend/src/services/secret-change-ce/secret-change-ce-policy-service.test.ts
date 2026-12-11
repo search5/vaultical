@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
-import { shouldApplyCePolicy } from "./secret-change-ce-fns";
+import { isBlockedByHardPolicy, shouldApplyCePolicy } from "./secret-change-ce-fns";
 import { secretChangeCePolicyServiceFactory } from "./secret-change-ce-policy-service";
 
 const PROJECT = "proj-1";
@@ -69,5 +69,15 @@ describe("shouldApplyCePolicy", () => {
     expect(shouldApplyCePolicy({ bypassForMachineIdentities: true }, ActorType.USER)).toBe(true);
     expect(shouldApplyCePolicy({ bypassForMachineIdentities: false }, ActorType.IDENTITY)).toBe(true);
     expect(shouldApplyCePolicy(null, ActorType.USER)).toBe(false);
+  });
+});
+
+describe("isBlockedByHardPolicy", () => {
+  it("blocks direct writes only under a hard policy that applies to the actor", () => {
+    const hard = { enforcementLevel: "hard", bypassForMachineIdentities: false };
+    expect(isBlockedByHardPolicy(hard, ActorType.USER)).toBe(true);
+    expect(isBlockedByHardPolicy({ ...hard, enforcementLevel: "soft" }, ActorType.USER)).toBe(false);
+    expect(isBlockedByHardPolicy({ ...hard, bypassForMachineIdentities: true }, ActorType.IDENTITY)).toBe(false);
+    expect(isBlockedByHardPolicy(null, ActorType.USER)).toBe(false);
   });
 });

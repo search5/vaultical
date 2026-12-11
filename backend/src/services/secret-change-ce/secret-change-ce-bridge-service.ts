@@ -13,6 +13,11 @@ import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret
 import { SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
+import {
+  describeSecretValidationFailures,
+  SecretValidationError
+} from "@app/services/secret-validation-rule/secret-validation-rule-errors";
+import { TSecretValidationRuleServiceFactory } from "@app/services/secret-validation-rule/secret-validation-rule-service";
 
 import { notifyAfterCommit } from "./secret-change-ce-notify-fns";
 import { TSecretChangeCeRequestService } from "./secret-change-ce-request-service";
@@ -38,6 +43,7 @@ type TDep = {
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "findLatestVersionMany">;
   secretTagDAL: Pick<TSecretTagDALFactory, "find">;
   requestService: Pick<TSecretChangeCeRequestService, "createRequest">;
+  secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;
 };
 
 export type TSecretChangeCeBridgeService = ReturnType<typeof secretChangeCeBridgeServiceFactory>;
@@ -49,7 +55,8 @@ export const secretChangeCeBridgeServiceFactory = ({
   secretDAL,
   secretVersionDAL,
   secretTagDAL,
-  requestService
+  requestService,
+  secretValidationRuleService
 }: TDep) => {
   const generateSecretApprovalRequestV2Bridge = async ({
     policy,
@@ -70,7 +77,7 @@ export const secretChangeCeBridgeServiceFactory = ({
     actor: TActorContext;
     data: Partial<Record<SecretChangeCeOperation, TSecretInput[]>>;
     commitMessage?: string | null;
-    folder?: { id: string };
+    folder?: { id: string; envId: string };
     trx?: Knex;
     skipPostProcessing?: boolean;
     updateMode?: SecretUpdateMode;
@@ -190,6 +197,33 @@ export const secretChangeCeBridgeServiceFactory = ({
     ];
 
     if (!commits.length) throw new BadRequestError({ message: "Empty commits" });
+
+    const toValidate = [...creates, ...updates]
+      .filter((input) => input.secretValue !== undefined)
+      .map((input) => ({
+        key: input.newSecretName ?? input.secretKey,
+        value: input.secretValue,
+        secretId: existingByKey.get(input.secretKey)?.id
+      }));
+    if (toValidate.length) {
+      try {
+        await secretValidationRuleService.validateSecrets(
+          { projectId, environment, envId: folder.envId, secretPath, secrets: toValidate },
+          trx
+        );
+      } catch (error) {
+        if (!(error instanceof SecretValidationError)) throw error;
+        throw new BadRequestError({
+          message: describeSecretValidationFailures(error.failures, (failureEnvironment, failurePath) =>
+            permission.can({
+              action: ProjectPermissionSecretActions.DescribeSecret,
+              subject: ProjectPermissionSub.Secrets,
+              fields: { environment: failureEnvironment, secretPath: failurePath }
+            })
+          )
+        });
+      }
+    }
 
     const open = (tx: Knex) =>
       requestService.createRequest(

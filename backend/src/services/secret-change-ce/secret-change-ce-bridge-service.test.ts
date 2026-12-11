@@ -17,6 +17,7 @@ const tx = {} as never;
 
 const build = (opts: { existing?: { id: string; key: string }[]; tags?: { id: string; slug: string }[] } = {}) => {
   const assert = vi.fn();
+  const validateSecrets = vi.fn(async () => {});
   const createRequest = vi.fn(async () => ({
     approvalRequestId: "req-1",
     secretChangeId: "sc-1",
@@ -26,7 +27,7 @@ const build = (opts: { existing?: { id: string; key: string }[]; tags?: { id: st
   const service = secretChangeCeBridgeServiceFactory({
     secretsPermissionService: { getSecretsPermission: vi.fn(async () => ({ permission: { assert } })) } as never,
     kmsDataKeyService: {} as never,
-    folderDAL: { findBySecretPath: vi.fn(async () => ({ id: "f-1" })) } as never,
+    folderDAL: { findBySecretPath: vi.fn(async () => ({ id: "f-1", envId: "env-1" })) } as never,
     secretDAL: {
       find: vi.fn(async () => opts.existing ?? []),
       transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx))
@@ -37,9 +38,10 @@ const build = (opts: { existing?: { id: string; key: string }[]; tags?: { id: st
       )
     } as never,
     secretTagDAL: { find: vi.fn(async () => opts.tags ?? []) } as never,
-    requestService: { createRequest } as never
+    requestService: { createRequest } as never,
+    secretValidationRuleService: { validateSecrets } as never
   });
-  return { service, createRequest, assert };
+  return { service, createRequest, assert, validateSecrets };
 };
 
 const base = { policy, secretPath: "/", environment: "prod", projectId: "p-1", actor };
@@ -97,5 +99,18 @@ describe("secretChangeCeBridgeService.generateSecretApprovalRequestV2Bridge", ()
         data: { create: [{ secretKey: "N", secretValue: "v", tagIds: ["t-1"] }] }
       } as never)
     ).rejects.toThrow(/tag/i);
+  });
+
+  it("validates the new values against the project's secret rules before opening the request", async () => {
+    const { service, validateSecrets, createRequest } = build();
+    await service.generateSecretApprovalRequestV2Bridge({
+      ...base,
+      data: { create: [{ secretKey: "NEW", secretValue: "v" }] }
+    } as never);
+    expect(validateSecrets).toHaveBeenCalledWith(
+      expect.objectContaining({ envId: "env-1", secrets: [expect.objectContaining({ key: "NEW", value: "v" })] }),
+      undefined
+    );
+    expect(createRequest).toHaveBeenCalled();
   });
 });
