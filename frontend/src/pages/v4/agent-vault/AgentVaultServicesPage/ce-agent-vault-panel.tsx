@@ -11,7 +11,8 @@ import {
   useCeAvCredentials,
   useCeAvUsageSummary,
   useCreateCeAvCredential,
-  useDeleteCeAvCredential
+  useDeleteCeAvCredential,
+  type TCeAvMcpTransport
 } from "@app/hooks/api/agentVaultCe";
 
 export const CeAgentVaultPanel = ({ projectId }: { projectId: string }) => {
@@ -25,6 +26,9 @@ export const CeAgentVaultPanel = ({ projectId }: { projectId: string }) => {
   const [slug, setSlug] = useState("");
   const [secret, setSecret] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
+  const [isMcp, setIsMcp] = useState(false);
+  const [transport, setTransport] = useState<TCeAvMcpTransport>("streamable-http");
+  const [allowedTools, setAllowedTools] = useState("");
 
   return (
     <Stack gap={12} data-testid="ce-av-v4-panel">
@@ -53,10 +57,31 @@ export const CeAgentVaultPanel = ({ projectId }: { projectId: string }) => {
               onChange={(e) => setSecret(e.target.value)}
             />
             <Input
-              placeholder="Base URL"
+              placeholder={isMcp ? "MCP server URL" : "Base URL"}
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
             />
+            <label htmlFor="ce-av-v4-is-mcp" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+              <input id="ce-av-v4-is-mcp" type="checkbox" checked={isMcp} onChange={(e) => setIsMcp(e.target.checked)} />
+              MCP server
+            </label>
+            {isMcp && (
+              <>
+                <select
+                  aria-label="Transport"
+                  value={transport}
+                  onChange={(e) => setTransport(e.target.value as TCeAvMcpTransport)}
+                >
+                  <option value="streamable-http">Streamable HTTP</option>
+                  <option value="sse">SSE</option>
+                </select>
+                <Input
+                  placeholder="Allowed tools (comma-separated, empty allows all)"
+                  value={allowedTools}
+                  onChange={(e) => setAllowedTools(e.target.value)}
+                />
+              </>
+            )}
             <Button
               type="button"
               variant="accent"
@@ -67,7 +92,15 @@ export const CeAgentVaultPanel = ({ projectId }: { projectId: string }) => {
                   slug: slug.trim() || name.trim().toLowerCase().replace(/\s+/g, "-"),
                   authType: "bearer_token",
                   payload: { token: secret },
-                  baseUrl: baseUrl.trim() || undefined
+                  baseUrl: baseUrl.trim() || undefined,
+                  ...(isMcp && {
+                    serviceType: "mcp" as const,
+                    transport,
+                    allowedTools: allowedTools
+                      .split(",")
+                      .map((tool) => tool.trim())
+                      .filter(Boolean)
+                  })
                 });
                 setName("");
                 setSlug("");
@@ -82,6 +115,7 @@ export const CeAgentVaultPanel = ({ projectId }: { projectId: string }) => {
             <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
               <span>
                 {c.name} ({c.slug}) — {c.authType}
+                {c.serviceType === "mcp" ? " · MCP" : ""}
               </span>
               <Button
                 type="button"

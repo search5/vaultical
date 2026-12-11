@@ -19,6 +19,8 @@ import { apiRequest } from "@app/config/request";
 import { useProject } from "@app/context";
 import {
   TCeAvAuthType,
+  TCeAvMcpTransport,
+  TCeAvServiceType,
   useCeAvAccessBundles,
   useCeAvCredentials,
   useCeAvDelegations,
@@ -74,6 +76,10 @@ export const CeAvServicesSection = () => {
   const [baseUrl, setBaseUrl] = useState("");
   const [allowedHosts, setAllowedHosts] = useState("");
   const [allowPrivate, setAllowPrivate] = useState(false);
+  const [serviceType, setServiceType] = useState<TCeAvServiceType>("http");
+  const [transport, setTransport] = useState<TCeAvMcpTransport>("streamable-http");
+  const [allowedTools, setAllowedTools] = useState("");
+  const isMcp = serviceType === "mcp";
 
   const [personalCredId, setPersonalCredId] = useState("");
   const [personalToken, setPersonalToken] = useState("");
@@ -98,12 +104,23 @@ export const CeAvServicesSection = () => {
       authType,
       payload,
       baseUrl: baseUrl.trim() || undefined,
-      allowedHosts: allowedHosts
-        .split(",")
-        .map((h) => h.trim())
-        .filter(Boolean),
-      allowedMethods: ["GET", "POST", "PUT", "PATCH"],
-      allowedPathPatterns: ["/*"],
+      ...(isMcp
+        ? {
+            serviceType,
+            transport,
+            allowedTools: allowedTools
+              .split(",")
+              .map((tool) => tool.trim())
+              .filter(Boolean)
+          }
+        : {
+            allowedHosts: allowedHosts
+              .split(",")
+              .map((h) => h.trim())
+              .filter(Boolean),
+            allowedMethods: ["GET", "POST", "PUT", "PATCH"],
+            allowedPathPatterns: ["/*"]
+          }),
       allowPrivateNetwork: allowPrivate
     });
     setName("");
@@ -165,18 +182,51 @@ export const CeAvServicesSection = () => {
             onChange={(e) => setSecretValue(e.target.value)}
             data-testid="ce-av-cred-secret"
           />
+          <select
+            aria-label="Service Type"
+            className="rounded-md border border-border bg-mineshaft-800 px-2 py-1.5 text-sm"
+            value={serviceType}
+            onChange={(e) => setServiceType(e.target.value as TCeAvServiceType)}
+            data-testid="ce-av-cred-servicetype"
+          >
+            <option value="http">HTTP API</option>
+            <option value="mcp">MCP server</option>
+          </select>
           <Input
-            placeholder="Base URL (e.g. https://api.openai.com)"
+            placeholder={
+              isMcp ? "MCP server URL (https://mcp.example.com/mcp)" : "Base URL (e.g. https://api.openai.com)"
+            }
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             data-testid="ce-av-cred-baseurl"
           />
-          <Input
-            placeholder="Allowed hosts (comma-separated)"
-            value={allowedHosts}
-            onChange={(e) => setAllowedHosts(e.target.value)}
-            data-testid="ce-av-cred-hosts"
-          />
+          {isMcp ? (
+            <>
+              <select
+                aria-label="Transport"
+                className="rounded-md border border-border bg-mineshaft-800 px-2 py-1.5 text-sm"
+                value={transport}
+                onChange={(e) => setTransport(e.target.value as TCeAvMcpTransport)}
+                data-testid="ce-av-cred-transport"
+              >
+                <option value="streamable-http">Streamable HTTP</option>
+                <option value="sse">SSE</option>
+              </select>
+              <Input
+                placeholder="Allowed tools (comma-separated, empty allows all)"
+                value={allowedTools}
+                onChange={(e) => setAllowedTools(e.target.value)}
+                data-testid="ce-av-cred-allowed-tools"
+              />
+            </>
+          ) : (
+            <Input
+              placeholder="Allowed hosts (comma-separated)"
+              value={allowedHosts}
+              onChange={(e) => setAllowedHosts(e.target.value)}
+              data-testid="ce-av-cred-hosts"
+            />
+          )}
         </div>
         <div className="flex items-center justify-between gap-2">
           <label

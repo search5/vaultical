@@ -10,6 +10,10 @@ export type TCeAvAuthType =
   | "custom_headers"
   | "oauth2_client_credentials";
 
+export type TCeAvServiceType = "http" | "mcp";
+
+export type TCeAvMcpTransport = "streamable-http" | "sse";
+
 export type TCeAvCredential = {
   id: string;
   projectId: string;
@@ -21,6 +25,9 @@ export type TCeAvCredential = {
   allowedMethods: string[];
   allowedPathPatterns: string[];
   allowPrivateNetwork: boolean;
+  serviceType: TCeAvServiceType;
+  transport: TCeAvMcpTransport | null;
+  allowedTools: string[] | null;
   hasCredentials: boolean;
 };
 
@@ -171,6 +178,9 @@ export const useCreateCeAvCredential = (projectId: string) => {
       allowedMethods?: string[];
       allowedPathPatterns?: string[];
       allowPrivateNetwork?: boolean;
+      serviceType?: TCeAvServiceType;
+      transport?: TCeAvMcpTransport | null;
+      allowedTools?: string[] | null;
     }) => {
       const { data } = await apiRequest.post<{ credential: TCeAvCredential }>(
         `/api/v1/ce/agent-vault/projects/${projectId}/credentials`,
