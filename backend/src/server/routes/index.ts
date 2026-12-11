@@ -2900,8 +2900,7 @@ export const registerRoutes = async (
     projectFolderGrantDAL,
     orgDAL,
     secretVersionRetentionDAL,
-    secretPitrDAL: secretPitrCeDAL,
-    accessApprovalCeService
+    secretPitrDAL: secretPitrCeDAL
   });
 
   const secretVersionCeService = secretVersionCeServiceFactory({

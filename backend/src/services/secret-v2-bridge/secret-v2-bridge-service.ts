@@ -1,8 +1,8 @@
-import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
 import { Knex } from "knex";
 import { z } from "zod";
 
 import { ProjectMembershipRole, SecretsV2Schema, SecretType, TableName, TSecretsV2 } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -45,6 +45,8 @@ import {
   SecretCacheAccessResult,
   SecretEtagMissReason
 } from "@app/lib/telemetry/metrics";
+import { shouldApplyCePolicy } from "@app/services/secret-change-ce/secret-change-ce-fns";
+import { TSecretChangeCeService } from "@app/services/secret-change-ce/secret-change-ce-service";
 
 import { TCommitResourceChangeDTO, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TOrgDALFactory } from "../org/org-dal";
@@ -77,8 +79,6 @@ import {
   TGetASecretByIdDTO,
   TRedactSecretVersionValueDTO
 } from "../secret/secret-types";
-import { TActorContext } from "@app/domains/lib/actor-context";
-import { TAccessApprovalCeServiceFactory } from "../access-control-ce/access-approval-ce-service";
 import { secretMetadataServiceFactory } from "./secret-metadata-service";
 import { TSecretPitrCeDALFactory } from "./secret-pitr-ce-dal";
 import { TPitrChangeType } from "./secret-pitr-ce-fns";
@@ -129,8 +129,8 @@ import {
   TUpdateManySecretDTO,
   TUpdateSecretDTO
 } from "./secret-v2-bridge-types";
-import { TSecretVersionV2DALFactory } from "./secret-version-dal";
 import { selectVersionsToPrune } from "./secret-version-ce-fns";
+import { TSecretVersionV2DALFactory } from "./secret-version-dal";
 import { TSecretVersionRetentionDALFactory } from "./secret-version-retention-dal";
 import { TSecretVersionV2TagDALFactory } from "./secret-version-tag-dal";
 import { prepareSecretWriteCiphers } from "./secret-write-cipher-fns";
@@ -204,7 +204,6 @@ type TSecretV2BridgeServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
   secretVersionRetentionDAL?: Pick<TSecretVersionRetentionDALFactory, "findByProjectId">;
   secretPitrDAL?: Pick<TSecretPitrCeDALFactory, "createCommitWithChanges">;
-  accessApprovalCeService?: Pick<TAccessApprovalCeServiceFactory, "checkChangePolicyEnforcement">;
 };
 
 export type TSecretV2BridgeServiceFactory = ReturnType<typeof secretV2BridgeServiceFactory>;
@@ -235,8 +234,7 @@ export const secretV2BridgeServiceFactory = ({
   projectFolderGrantDAL,
   orgDAL,
   secretVersionRetentionDAL,
-  secretPitrDAL,
-  accessApprovalCeService
+  secretPitrDAL
 }: TSecretV2BridgeServiceFactoryDep) => {
   const enforceChangeApprovalPolicyIfHard = async ({
     projectId,
@@ -249,16 +247,10 @@ export const secretV2BridgeServiceFactory = ({
     secretPath: string;
     actor: TActorContext;
   }) => {
-    if (!accessApprovalCeService) return;
-    const matched = await accessApprovalCeService.checkChangePolicyEnforcement({
-      projectId,
-      envSlug,
-      secretPath,
-      actorType: actor.principal.type === ActorType.IDENTITY ? "identity" : "user"
-    });
-    if (matched?.enforcementLevel === "hard") {
+    const policy = await secretChangePolicyService.getSecretApprovalPolicy(projectId, envSlug, secretPath);
+    if (policy && shouldApplyCePolicy(policy, actor.principal.type) && policy.enforcementLevel === "hard") {
       throw new ForbiddenRequestError({
-        message: `Secret change approval policy '${matched.name}' requires an approved change request for ${envSlug}:${secretPath}.`
+        message: `Secret change approval policy '${policy.name}' requires an approved change request for ${envSlug}:${secretPath}.`
       });
     }
   };
