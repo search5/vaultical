@@ -1,0 +1,5 @@
+category: database
+impactLevel: low
+title: Community Edition LDAP group sync adds a last-sync column
+description: The upgrade adds a nullable lastGroupSyncAt column to ce_ldap_configs, and periodic LDAP group sync now runs through the event outbox. With pruning on, it removes group memberships the directory no longer lists.
+action: No action is needed. Turn off pruneRemovedGroupMemberships on the LDAP configuration if you do not want the sync to remove group memberships.

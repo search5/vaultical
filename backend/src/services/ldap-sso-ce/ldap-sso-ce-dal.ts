@@ -180,7 +180,121 @@ export const ldapSsoCeDALFactory = (db: TDbClient) => {
     }
   };
 
+  const listLdapAliasMembers = async (orgId: string): Promise<{ userId: string; externalId: string }[]> => {
+    try {
+      return await db
+        .replicaNode()(TableName.UserAliases)
+        .join(TableName.Membership, `${TableName.Membership}.actorUserId`, `${TableName.UserAliases}.userId`)
+        .where(`${TableName.UserAliases}.orgId`, orgId)
+        .where(`${TableName.UserAliases}.aliasType`, "ldap")
+        .where(`${TableName.Membership}.scope`, "organization")
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where(`${TableName.Membership}.isActive`, true)
+        .select<{ userId: string; externalId: string }[]>(
+          `${TableName.UserAliases}.userId as userId`,
+          `${TableName.UserAliases}.externalId as externalId`
+        )
+        .orderBy(`${TableName.UserAliases}.userId`, "asc");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListCeLdapAliasMembers" });
+    }
+  };
+
+  const listOrgGroups = async (orgId: string): Promise<{ id: string; slug: string; name: string }[]> => {
+    try {
+      return await db
+        .replicaNode()(TableName.Groups)
+        .where({ orgId })
+        .select<{ id: string; slug: string; name: string }[]>("id", "slug", "name");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListCeLdapOrgGroups" });
+    }
+  };
+
+  const listUserGroupLinks = async (
+    orgId: string,
+    userIds: string[]
+  ): Promise<{ userId: string; groupId: string }[]> => {
+    if (userIds.length === 0) return [];
+    try {
+      return await db
+        .replicaNode()(TableName.UserGroupMembership)
+        .join(TableName.Groups, `${TableName.Groups}.id`, `${TableName.UserGroupMembership}.groupId`)
+        .where(`${TableName.Groups}.orgId`, orgId)
+        .whereIn(`${TableName.UserGroupMembership}.userId`, userIds)
+        .select<{ userId: string; groupId: string }[]>(
+          `${TableName.UserGroupMembership}.userId as userId`,
+          `${TableName.UserGroupMembership}.groupId as groupId`
+        );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListCeLdapUserGroupLinks" });
+    }
+  };
+
+  const applyGroupMembershipChanges = async (
+    orgId: string,
+    userId: string,
+    changes: { toAdd: string[]; toRemove: string[] }
+  ): Promise<void> => {
+    try {
+      await db.transaction(async (tx) => {
+        if (changes.toRemove.length > 0) {
+          await tx(TableName.UserGroupMembership)
+            .where({ userId })
+            .whereIn("groupId", changes.toRemove)
+            .whereIn("groupId", tx(TableName.Groups).where({ orgId }).select("id"))
+            .del();
+        }
+        if (changes.toAdd.length > 0) {
+          const orgGroupIds = await tx(TableName.Groups)
+            .where({ orgId })
+            .whereIn("id", changes.toAdd)
+            .select<{ id: string }[]>("id");
+          if (orgGroupIds.length > 0) {
+            await tx(TableName.UserGroupMembership).insert(
+              orgGroupIds.map(({ id }) => ({ groupId: id, userId, isPending: false }))
+            );
+          }
+        }
+      });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ApplyCeLdapGroupMembershipChanges" });
+    }
+  };
+
+  const markGroupSynced = async (orgId: string, at: Date): Promise<void> => {
+    try {
+      await db(CE_LDAP_CONFIGS_TABLE).where({ orgId }).update({ lastGroupSyncAt: at });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "MarkCeLdapGroupSynced" });
+    }
+  };
+
+  const listPeriodicSyncCandidates = async (): Promise<
+    { orgId: string; syncIntervalMinutes: number; lastGroupSyncAt: Date | null }[]
+  > => {
+    try {
+      return await db
+        .replicaNode()(CE_LDAP_CONFIGS_TABLE)
+        .where({ isActive: true, periodicSyncEnabled: true, manageGroupMemberships: true })
+        .select<{ orgId: string; syncIntervalMinutes: number; lastGroupSyncAt: Date | null }[]>(
+          "orgId",
+          "syncIntervalMinutes",
+          "lastGroupSyncAt"
+        )
+        .orderBy("orgId", "asc");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListCeLdapPeriodicSyncCandidates" });
+    }
+  };
+
   return {
+    listLdapAliasMembers,
+    listOrgGroups,
+    listUserGroupLinks,
+    applyGroupMembershipChanges,
+    markGroupSynced,
+    listPeriodicSyncCandidates,
     findByOrgId,
     findActiveByOrgSlug,
     upsertByOrgId,

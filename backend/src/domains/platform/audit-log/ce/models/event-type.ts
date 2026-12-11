@@ -884,6 +884,7 @@ export enum EventType {
   CE_SCIM_GROUP_CREATE = "ce-scim-group-create",
   CE_SCIM_GROUP_UPDATE = "ce-scim-group-update",
   CE_SCIM_GROUP_DELETE = "ce-scim-group-delete",
+  CE_LDAP_GROUP_SYNC = "ce-ldap-group-sync",
   CE_ROLE_ASSIGN = "ce-role-assign",
   CE_ROLE_UNASSIGN = "ce-role-unassign",
   CE_PRIVILEGE_CREATE = "ce-privilege-create",

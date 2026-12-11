@@ -467,6 +467,10 @@ import { integrationDALFactory } from "@app/services/integration/integration-dal
 import { integrationDeprecationQueueFactory } from "@app/services/integration/integration-deprecation-queue";
 import { integrationServiceFactory } from "@app/services/integration/integration-service";
 import { ldapSsoCeDALFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-dal";
+import {
+  ldapGroupSyncConsumerFactory,
+  ldapGroupSyncSchedulerFactory
+} from "@app/services/ldap-sso-ce/ldap-sso-ce-group-sync";
 import { ldapSsoCeServiceFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-service";
 import { legacyPkiDeprecationDALFactory } from "@app/services/legacy-pki-deprecation/legacy-pki-deprecation-dal";
 import { legacyPkiDeprecationQueueFactory } from "@app/services/legacy-pki-deprecation/legacy-pki-deprecation-queue";
@@ -658,7 +662,7 @@ import { webhookServiceFactory } from "@app/services/webhook/webhook-service";
 import { workflowIntegrationDALFactory } from "@app/services/workflow-integration/workflow-integration-dal";
 import { workflowIntegrationServiceFactory } from "@app/services/workflow-integration/workflow-integration-service";
 
-import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, type TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
 import { ActorContextBuilder } from "../lib/actor-context-builder";
 import { AuditConfigSource } from "../lib/audit-config-source";
 import { findAccessedProjectAuditConfig } from "../lib/project-audit-context";
@@ -2986,12 +2990,25 @@ export const registerRoutes = async (
     keyStore,
     ssoCeSessionService
   });
+  const ldapGroupSyncScheduler = ldapGroupSyncSchedulerFactory({ ldapSsoCeDAL, eventEmitter });
   const ldapSsoCeService = ldapSsoCeServiceFactory({
     ldapSsoCeDAL,
     orgPermissionService,
     kmsDataKeyService,
-    ssoCeSessionService
+    ssoCeSessionService,
+    requestGroupSync: ldapGroupSyncScheduler.requestSync
   });
+  domains.events.registerConsumer(
+    ldapGroupSyncConsumerFactory({
+      ldapSsoCeService,
+      recordSummary: async (orgId, summary) => {
+        const actor = await actorContextService.system({ orgId });
+        await domains.auditLog.auditLogRecorderService.record(actor, {
+          event: { type: EventType.CE_LDAP_GROUP_SYNC, metadata: summary }
+        });
+      }
+    })
+  );
   const scimCeService = scimCeServiceFactory({
     scimCeDAL,
     orgPermissionService,
@@ -3084,7 +3101,7 @@ export const registerRoutes = async (
     runHashTtlS: 2 * 60 * 60,
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
-      await db("ce_ldap_configs").where({ isActive: true, periodicSyncEnabled: true }).select("id").limit(100);
+      await ldapGroupSyncScheduler.requestDueSyncs(new Date());
     }
   });
 

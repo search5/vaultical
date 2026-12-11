@@ -22,6 +22,7 @@ describe("ldap-sso-ce-router", () => {
       { method: "PUT", url: "/config" },
       { method: "DELETE", url: "/config" },
       { method: "POST", url: "/config/test-connection" },
+      { method: "POST", url: "/config/sync-now" },
       { method: "GET", url: "/resolve" },
       { method: "POST", url: "/login" }
     ]);
@@ -33,7 +34,8 @@ describe("ldap-sso-ce-router", () => {
       { method: "GET", url: "/config" },
       { method: "PUT", url: "/config" },
       { method: "DELETE", url: "/config" },
-      { method: "POST", url: "/config/test-connection" }
+      { method: "POST", url: "/config/test-connection" },
+      { method: "POST", url: "/config/sync-now" }
     ]);
   });
 });

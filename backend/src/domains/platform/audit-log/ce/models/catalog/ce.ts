@@ -136,6 +136,11 @@ export interface CeScimGroupDeleteEvent {
   metadata: { tokenId: string; resourceId: string | null; summary: string };
 }
 
+export interface CeLdapGroupSyncEvent {
+  type: EventType.CE_LDAP_GROUP_SYNC;
+  metadata: { checked: number; added: number; removed: number; missingFromDirectory: number };
+}
+
 export type TCeAuditLogEvent =
   | CeSsoConfigUpsertEvent
   | CeSsoConfigDeleteEvent
@@ -151,6 +156,7 @@ export type TCeAuditLogEvent =
   | CePamAccountCreateEvent
   | CePamAccountUpdateEvent
   | CePamAccountDeleteEvent
+  | CeLdapGroupSyncEvent
   | CeScimUserCreateEvent
   | CeScimUserUpdateEvent
   | CeScimUserDeleteEvent

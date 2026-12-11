@@ -161,6 +161,19 @@ const registerManagementRoutes = async (
     onRequest: auth,
     handler: async (req) => server.services.ldapSsoCe.testConnection(req.actor, req.body)
   });
+
+  server.route({
+    method: "POST",
+    url: "/config/sync-now",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide,
+      operationId: `ceLdapSsoSyncNow${versionTag}`,
+      response: { 200: z.object({ requested: z.literal(true) }) }
+    },
+    onRequest: auth,
+    handler: async (req) => server.services.ldapSsoCe.requestSyncNow(req.actor)
+  });
 };
 
 export const registerLdapSsoCeV1Router = async (server: FastifyZodProvider) => {

@@ -6,6 +6,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
+import { logger } from "@app/lib/logger";
 import {
   BadRequestError,
   ForbiddenRequestError,
@@ -20,12 +21,14 @@ import { TLdapSsoCeDALFactory } from "./ldap-sso-ce-dal";
 import {
   buildGroupSearchFilter,
   buildUserSearchFilter,
+  escapeLdapFilterValue,
   extractLdapAttribute,
   isEmailDomainAllowed,
   validateCaCertPem,
   validateLdapConfigInput,
   validateLdapUrl
 } from "./ldap-sso-ce-fns";
+import { planGroupMembershipChanges } from "./ldap-sso-ce-sync-fns";
 import {
   TCeLdapConfigPublic,
   TCeLdapConfigRow,
@@ -41,6 +44,7 @@ type TLdapSsoCeServiceDeps = {
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   ssoCeSessionService: Pick<TSsoCeSessionServiceFactory, "provisionAndIssueTokens">;
   ldapClientAdapter?: TLdapClientAdapter;
+  requestGroupSync?: (orgId: string) => Promise<void>;
 };
 
 export type TLdapSsoCeServiceFactory = ReturnType<typeof ldapSsoCeServiceFactory>;
@@ -81,7 +85,8 @@ export const ldapSsoCeServiceFactory = ({
   orgPermissionService,
   kmsDataKeyService,
   ssoCeSessionService,
-  ldapClientAdapter = createLdapJsClientAdapter()
+  ldapClientAdapter = createLdapJsClientAdapter(),
+  requestGroupSync
 }: TLdapSsoCeServiceDeps) => {
   const assertOrgSsoPerm = async (actor: TActorContext, action: OrgPermissionActions) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
@@ -378,7 +383,124 @@ export const ldapSsoCeServiceFactory = ({
     }
   };
 
+  const requestSyncNow = async (actor: TActorContext): Promise<{ requested: true }> => {
+    await assertOrgSsoPerm(actor, OrgPermissionActions.Edit);
+    const config = await ldapSsoCeDAL.findByOrgId(actor.org.id);
+    if (!config) {
+      throw new NotFoundError({ message: "CE LDAP SSO configuration not found." });
+    }
+    if (!config.isActive || !config.manageGroupMemberships || !config.groupSearchBase) {
+      throw new BadRequestError({
+        message: "Turn on group membership management and set a group search base before syncing groups."
+      });
+    }
+    if (!requestGroupSync) {
+      throw new BadRequestError({ message: "Group sync is not available on this instance." });
+    }
+    await requestGroupSync(actor.org.id);
+    return { requested: true };
+  };
+
+  const syncGroups = async ({
+    orgId
+  }: {
+    orgId: string;
+  }): Promise<{
+    skipped: boolean;
+    checked: number;
+    added: number;
+    removed: number;
+    missingFromDirectory: number;
+  }> => {
+    const summary = { skipped: false, checked: 0, added: 0, removed: 0, missingFromDirectory: 0 };
+    const config = await ldapSsoCeDAL.findByOrgId(orgId);
+    if (!config || !config.isActive || !config.manageGroupMemberships || !config.groupSearchBase) {
+      return { ...summary, skipped: true };
+    }
+
+    const members = await ldapSsoCeDAL.listLdapAliasMembers(orgId);
+    const [orgGroups, links] = await Promise.all([
+      ldapSsoCeDAL.listOrgGroups(orgId),
+      ldapSsoCeDAL.listUserGroupLinks(
+        orgId,
+        members.map((member) => member.userId)
+      )
+    ]);
+    const groupIdsByUser = new Map<string, string[]>();
+    links.forEach((link) => groupIdsByUser.set(link.userId, [...(groupIdsByUser.get(link.userId) ?? []), link.groupId]));
+
+    const bindPass = await decryptBindPass(orgId, config.encryptedBindPass);
+    let session: TLdapClientSession | null = null;
+    try {
+      try {
+        session = await ldapClientAdapter.connect({
+          url: config.url,
+          caCert: config.caCert,
+          tlsRejectUnauthorized: config.tlsRejectUnauthorized
+        });
+        await session.bind(config.bindDN, bindPass);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : "Unable to connect to LDAP directory";
+        throw new BadRequestError({ message: `LDAP directory connection failed: ${detail}` });
+      }
+
+      for (const member of members) {
+        // One directory connection, so lookups run one at a time to keep the load on the directory low.
+        // eslint-disable-next-line no-await-in-loop
+        const found = await session.search(config.searchBase, {
+          scope: "sub",
+          filter: `(${config.uniqueUserAttribute}=${escapeLdapFilterValue(member.externalId)})`,
+          attributes: [config.uniqueUserAttribute],
+          sizeLimit: 2
+        });
+        const entry = found.length === 1 ? found[0] : null;
+
+        let directoryGroupNames: string[] = [];
+        if (entry) {
+          // eslint-disable-next-line no-await-in-loop
+          const groupEntries = await session.search(config.groupSearchBase, {
+            scope: "sub",
+            filter: buildGroupSearchFilter(config.groupSearchFilter, entry.dn, member.externalId),
+            attributes: [config.groupNameAttribute]
+          });
+          directoryGroupNames = groupEntries
+            .map((groupEntry) => extractLdapAttribute(groupEntry, config.groupNameAttribute))
+            .filter((name): name is string => Boolean(name));
+        } else {
+          summary.missingFromDirectory += 1;
+        }
+
+        const plan = planGroupMembershipChanges({
+          directoryGroupNames,
+          orgGroups,
+          currentGroupIds: groupIdsByUser.get(member.userId) ?? [],
+          prune: config.pruneRemovedGroupMemberships ?? true
+        });
+        summary.checked += 1;
+        if (plan.toAdd.length > 0 || plan.toRemove.length > 0) {
+          // eslint-disable-next-line no-await-in-loop
+          await ldapSsoCeDAL.applyGroupMembershipChanges(orgId, member.userId, plan);
+          summary.added += plan.toAdd.length;
+          summary.removed += plan.toRemove.length;
+          if (plan.toRemove.length > 0) {
+            logger.info(
+              { orgId, userId: member.userId, revoked: plan.toRemove.length },
+              `ce-ldap: revoked group memberships the directory no longer lists [orgId=${orgId}] [userId=${member.userId}]`
+            );
+          }
+        }
+      }
+    } finally {
+      if (session) await session.close();
+    }
+
+    await ldapSsoCeDAL.markGroupSynced(orgId, new Date());
+    return summary;
+  };
+
   return {
+    requestSyncNow,
+    syncGroups,
     getConfig,
     upsertConfig,
     deleteConfig,
