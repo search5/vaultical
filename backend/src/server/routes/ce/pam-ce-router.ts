@@ -714,9 +714,16 @@ const registerPamRoutes = async (
       })
     },
     onRequest: auth,
-    handler: async (req) => ({
-      source: await server.services.pamCe.createDiscoverySource(req.actor, req.body)
-    })
+    handler: async (req) => {
+      const source = await server.services.pamCe.createDiscoverySource(req.actor, req.body);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_DISCOVERY_SOURCE_CREATE,
+          metadata: { sourceId: source.id, discoveryType: source.provider, name: source.name }
+        }
+      });
+      return { source };
+    }
   });
 
   server.route({
@@ -729,7 +736,16 @@ const registerPamRoutes = async (
       params: z.object({ id: z.string().uuid() })
     },
     onRequest: auth,
-    handler: async (req) => server.services.pamCe.deleteDiscoverySource(req.actor, req.params.id)
+    handler: async (req) => {
+      const result = await server.services.pamCe.deleteDiscoverySource(req.actor, req.params.id);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_DISCOVERY_SOURCE_DELETE,
+          metadata: { sourceId: req.params.id, discoveryType: result.provider }
+        }
+      });
+      return { deleted: result.deleted };
+    }
   });
 
   server.route({
@@ -742,7 +758,22 @@ const registerPamRoutes = async (
       params: z.object({ id: z.string().uuid() })
     },
     onRequest: auth,
-    handler: async (req) => server.services.pamCe.scanDiscoverySource(req.actor, req.params.id)
+    handler: async (req) => {
+      const result = await server.services.pamCe.scanDiscoverySource(req.actor, req.params.id);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_DISCOVERY_SCAN,
+          metadata: {
+            sourceId: req.params.id,
+            discoveryType: result.provider,
+            status: "success",
+            triggeredBy: "manual",
+            discoveredCount: result.discovered.length
+          }
+        }
+      });
+      return { scannedCount: result.scannedCount, discovered: result.discovered };
+    }
   });
 
   server.route({

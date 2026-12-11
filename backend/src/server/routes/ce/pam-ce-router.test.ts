@@ -62,7 +62,12 @@ describe("pam-ce-router audit logging", () => {
       deleteFolder: vi.fn().mockResolvedValue({ deleted: true, name: "prod2" }),
       createTemplate: vi.fn().mockResolvedValue({ id: "tpl-1", name: "pg", resourceType: "postgres" }),
       updateTemplate: vi.fn().mockResolvedValue({ id: "tpl-1", name: "pg2", resourceType: "postgres" }),
-      deleteTemplate: vi.fn().mockResolvedValue({ deleted: true, name: "pg2" })
+      deleteTemplate: vi.fn().mockResolvedValue({ deleted: true, name: "pg2" }),
+      createDiscoverySource: vi.fn().mockResolvedValue({ id: "src-1", name: "aws-prod", provider: "aws" }),
+      deleteDiscoverySource: vi.fn().mockResolvedValue({ deleted: true, provider: "aws" }),
+      scanDiscoverySource: vi
+        .fn()
+        .mockResolvedValue({ provider: "aws", scannedCount: 5, discovered: [{ id: "a" }, { id: "b" }] })
     };
     const fakeServer = {
       route: vi.fn((opts: { method: string | string[]; url: string; handler: THandler }) => {
@@ -166,5 +171,27 @@ describe("pam-ce-router audit logging", () => {
       { type: "ce-pam-account-update", metadata: { accountId: "acc-1", resourceId: "res-1", name: "root2" } },
       { type: "ce-pam-account-delete", metadata: { accountId: "acc-1", name: "root2" } }
     ]);
+  });
+  it("records the creation, scan and deletion of a discovery source", async () => {
+    const { handlers, record } = await setup();
+    await handlers.get("POST /discovery/sources")!({ actor, body: {} });
+    await handlers.get("POST /discovery/sources/:id/scan")!({ actor, params: { id: "src-1" } });
+    await handlers.get("DELETE /discovery/sources/:id")!({ actor, params: { id: "src-1" } });
+
+    expect(record).toHaveBeenCalledWith(actor, {
+      event: {
+        type: "pam-discovery-source-create",
+        metadata: { sourceId: "src-1", discoveryType: "aws", name: "aws-prod" }
+      }
+    });
+    expect(record).toHaveBeenCalledWith(actor, {
+      event: {
+        type: "pam-discovery-scan",
+        metadata: { sourceId: "src-1", discoveryType: "aws", status: "success", triggeredBy: "manual", discoveredCount: 2 }
+      }
+    });
+    expect(record).toHaveBeenCalledWith(actor, {
+      event: { type: "pam-discovery-source-delete", metadata: { sourceId: "src-1", discoveryType: "aws" } }
+    });
   });
 });

@@ -832,11 +832,12 @@ export const pamCeServiceFactory = ({
 
   const deleteDiscoverySource = async (actor: TActorContext, sourceId: string) => {
     await assertOrgAdmin(actor);
-    const deleted = await pamCeDAL.deleteDiscoverySource(actor.org.id, sourceId);
-    if (!deleted) {
+    const source = await pamCeDAL.findDiscoverySourceById(actor.org.id, sourceId);
+    const deleted = source ? await pamCeDAL.deleteDiscoverySource(actor.org.id, sourceId) : false;
+    if (!source || !deleted) {
       throw new NotFoundError({ message: `Discovery source '${sourceId}' not found.` });
     }
-    return { deleted: true };
+    return { deleted: true, provider: source.provider };
   };
 
   const scanDiscoverySource = async (actor: TActorContext, sourceId: string) => {
@@ -863,7 +864,7 @@ export const pamCeServiceFactory = ({
     );
 
     await pamCeDAL.updateDiscoverySourceScanned(actor.org.id, source.id);
-    return { scannedCount: scanResult.scannedCount, discovered };
+    return { provider: source.provider, scannedCount: scanResult.scannedCount, discovered };
   };
 
   const importDiscoveredAsset = async (

@@ -246,7 +246,7 @@
    - RBAC: §2 Phase 1-5의 역할. 변경·조회 권한은 `permission.assert`로 판정한다.
    - 에러 코드: §4.
    - **감사 로그**: `CE_PAM_*` 대신 `auditLogRecorderService.record(actor, { event, projectId? })`로 매뉴얼 이벤트명을 기록한다. 기존 `PAM_*` `EventType`이 의미상 같으면 재사용하고 카탈로그에 없는 것만 추가한다: Start/End/Terminate PAM Session, Access PAM Account, View/Rotate PAM Account Credentials, Create/Update/Delete PAM Account·Folder·Account Template, 멤버십, 접근 요청 이벤트(생성/리뷰/자동 승인/그랜트 철회/정책 우회). 실패해도 던지지 않으며 트랜잭션 **커밋 후** `run` 바깥에서 기록한다. 조회 범위는 폴더/계정 `admin`·`auditor`(하위 계정 포함)와 `Product Admin`(폴더/계정에 속하지 않는 이벤트, 템플릿·제품 멤버). 세션 강제 종료 등 중요 보안 이벤트는 `logger.info`를 최소 보장선으로 함께 남긴다.
-   - **구현 상태(2026-12-11)**: `PAM_SESSION_END`는 TTL 만료 크론(`runSessionTtlEnforcer`)이 세션을 종료할 때 세션별로 기록한다(`expireStaleSessions`가 종료된 행을 반환, 시스템 액터, 한 건 실패해도 나머지는 계속). 클라이언트가 직접 닫는 종료 경로는 세션 종료 API가 생길 때 같은 훅을 쓴다. 멤버십·접근 요청·포스처·탐색 소스 이벤트는 미착수.
+   - **구현 상태(2026-12-11)**: `PAM_SESSION_END`는 TTL 만료 크론(`runSessionTtlEnforcer`)이 세션을 종료할 때 세션별로 기록한다(`expireStaleSessions`가 종료된 행을 반환, 시스템 액터, 한 건 실패해도 나머지는 계속). 클라이언트가 직접 닫는 종료 경로는 세션 종료 API가 생길 때 같은 훅을 쓴다. 탐색 소스 생성·삭제·수동 스캔 이벤트(`PAM_DISCOVERY_SOURCE_CREATE|DELETE`, `PAM_DISCOVERY_SCAN`)는 라우터에서 기록한다(삭제·스캔 응답 계산에 `provider` 사용, 응답 형태는 그대로). 스케줄러 자동 스캔·가져오기·멤버십·접근 요청·포스처 이벤트는 미착수.
    - DB 제약: §3. `v4/data/pam/{contract,live,demo}.ts`: 폴더/리소스/계정/템플릿/세션/녹화/설정/Discovery/Posture 전체 메서드와 데모 픽스처(승인은 공용 모듈 호출).
    - `tools/pam-ce-cli`: `active_directory` 계정 조회·로테이션 트리거, AD 계정 기반 `rdp` 로컬 터널.
 
