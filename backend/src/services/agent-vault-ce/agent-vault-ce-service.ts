@@ -25,6 +25,7 @@ import {
   validateTargetUrlSsrf
 } from "./agent-vault-ce-fns";
 import { guardedFetch } from "./agent-vault-ce-guarded-fetch";
+import { evaluateMcpToolCalls, validateMcpCustomHeaders, validateMcpServerUrl } from "./agent-vault-ce-mcp-fns";
 import { createAgentVaultCeScheduler } from "./agent-vault-ce-scheduler";
 import {
   buildForwardHeaders,
@@ -40,6 +41,8 @@ import {
 import {
   TAvAccessBundleRule,
   TAvAuthType,
+  TAvMcpTransport,
+  TAvServiceType,
   TAvCredentialPayload,
   TAvCredentialPublic,
   TAvCredentialRow,
@@ -139,6 +142,39 @@ export const agentVaultCeServiceFactory = ({
     return rows.map(toPublicCredential);
   };
 
+  const resolveServiceInput = (input: {
+    serviceType?: TAvServiceType;
+    transport?: TAvMcpTransport | null;
+    allowedTools?: string[] | null;
+    baseUrl?: string | null;
+    authType: TAvAuthType;
+    payload?: TAvCredentialPayload;
+  }) => {
+    const serviceType = input.serviceType ?? "http";
+    if (serviceType === "http") {
+      if (input.allowedTools?.length || input.transport) {
+        throw new BadRequestError({ message: "Allowed tools and transport apply only to MCP server services." });
+      }
+      return { serviceType, transport: null, allowedTools: null, derivedHosts: null, derivedMethods: null };
+    }
+    if (!input.transport) throw new BadRequestError({ message: "An MCP server service needs a transport." });
+    const url = validateMcpServerUrl(input.baseUrl ?? "");
+    if (!url.ok) throw new BadRequestError({ message: url.reason });
+    if (input.payload?.customHeaders) {
+      const credentialHeader =
+        input.payload.headerName ?? (input.authType === "bearer_token" ? "Authorization" : "X-API-Key");
+      const headers = validateMcpCustomHeaders(input.payload.customHeaders, credentialHeader);
+      if (!headers.ok) throw new BadRequestError({ message: headers.reason });
+    }
+    return {
+      serviceType,
+      transport: input.transport,
+      allowedTools: input.allowedTools?.length ? input.allowedTools : null,
+      derivedHosts: [url.host],
+      derivedMethods: ["POST", "GET", "DELETE"]
+    };
+  };
+
   const createCredential = async (
     actor: TActorContext,
     projectId: string,
@@ -152,9 +188,13 @@ export const agentVaultCeServiceFactory = ({
       allowedMethods?: string[];
       allowedPathPatterns?: string[];
       allowPrivateNetwork?: boolean;
+      serviceType?: TAvServiceType;
+      transport?: TAvMcpTransport | null;
+      allowedTools?: string[] | null;
     }
   ) => {
     await assertOrgAdmin(actor);
+    const resolved = resolveServiceInput(input);
     const encryptedPayload = await encryptJson(actor.org.id, input.payload);
     const created = await agentVaultCeDAL.createCredential({
       projectId,
@@ -164,10 +204,13 @@ export const agentVaultCeServiceFactory = ({
       authType: input.authType,
       encryptedPayload,
       baseUrl: input.baseUrl?.trim() || null,
-      allowedHosts: input.allowedHosts ?? [],
-      allowedMethods: input.allowedMethods ?? ["GET", "POST"],
+      allowedHosts: input.allowedHosts ?? resolved.derivedHosts ?? [],
+      allowedMethods: input.allowedMethods ?? resolved.derivedMethods ?? ["GET", "POST"],
       allowedPathPatterns: input.allowedPathPatterns ?? ["/*"],
-      allowPrivateNetwork: input.allowPrivateNetwork ?? false
+      allowPrivateNetwork: input.allowPrivateNetwork ?? false,
+      serviceType: resolved.serviceType,
+      transport: resolved.transport,
+      allowedTools: resolved.allowedTools
     });
     return toPublicCredential(created);
   };
@@ -185,14 +228,28 @@ export const agentVaultCeServiceFactory = ({
       allowedMethods?: string[];
       allowedPathPatterns?: string[];
       allowPrivateNetwork?: boolean;
+      transport?: TAvMcpTransport | null;
+      allowedTools?: string[] | null;
     }
   ) => {
     await assertOrgAdmin(actor);
+    const existing = await agentVaultCeDAL.findCredentialById(projectId, credentialId);
+    if (!existing) throw new NotFoundError({ message: `Credential '${credentialId}' not found.` });
+    const resolved = resolveServiceInput({
+      serviceType: existing.serviceType,
+      transport: input.transport === undefined ? existing.transport : input.transport,
+      allowedTools: input.allowedTools === undefined ? existing.allowedTools : input.allowedTools,
+      baseUrl: input.baseUrl === undefined ? existing.baseUrl : input.baseUrl,
+      authType: input.authType ?? existing.authType,
+      payload: input.payload
+    });
     const encryptedPayload = input.payload
       ? await encryptJson(actor.org.id, input.payload)
       : undefined;
     const updated = await agentVaultCeDAL.updateCredential(projectId, credentialId, {
       ...input,
+      transport: resolved.transport,
+      allowedTools: resolved.allowedTools,
       encryptedPayload
     });
     if (!updated) throw new NotFoundError({ message: `Credential '${credentialId}' not found.` });
@@ -1169,6 +1226,25 @@ export const agentVaultCeServiceFactory = ({
     const hooks = await agentVaultCeDAL.listHooks(session.projectId);
     let requestBody = opts.body ?? "";
     const hookNotes: string[] = [...quotaAlertNotes];
+    const isMcpService = cred.serviceType === "mcp";
+    const mcpEvaluation = isMcpService ? evaluateMcpToolCalls(requestBody, cred.allowedTools) : null;
+    const mcpLogFields = isMcpService ? { serviceType: "mcp" as const, mcp: mcpEvaluation?.calls ?? [] } : {};
+    if (mcpEvaluation && !mcpEvaluation.allowed) {
+      await agentVaultCeDAL.createSessionLog({
+        sessionId: session.id,
+        projectId: session.projectId,
+        orgId: session.orgId,
+        credentialId: cred.id,
+        method: opts.method.toUpperCase(),
+        targetUrl: logTarget,
+        latencyMs: Date.now() - started,
+        decision: "blocked",
+        hookNotes: mcpEvaluation.reason ?? "MCP tool not allowed",
+        ...mcpLogFields
+      });
+      throw new ForbiddenRequestError({ message: mcpEvaluation.reason ?? "MCP tool not allowed." });
+    }
+
     const preHook = evaluateGuardrailHooks("pre", hooks, requestBody);
     if (preHook.blocked) {
       await agentVaultCeDAL.createSessionLog({
@@ -1478,7 +1554,8 @@ export const agentVaultCeServiceFactory = ({
       statusCode: upstreamResp.status,
       latencyMs,
       decision: leakMasked.redactedCount > 0 || hookNotes.length > 0 ? "redacted" : "allowed",
-      hookNotes: hookNotes.length > 0 ? hookNotes.join("; ") : null
+      hookNotes: hookNotes.length > 0 ? hookNotes.join("; ") : null,
+      ...mcpLogFields
     });
 
     return {

@@ -86,7 +86,10 @@ const registerAgentVaultRoutes = async (
         allowedHosts: z.array(z.string().max(256)).max(50).optional(),
         allowedMethods: z.array(z.string().max(16)).max(16).optional(),
         allowedPathPatterns: z.array(z.string().max(256)).max(50).optional(),
-        allowPrivateNetwork: z.boolean().optional()
+        allowPrivateNetwork: z.boolean().optional(),
+        serviceType: z.enum(["http", "mcp"]).optional(),
+        transport: z.enum(["streamable-http", "sse"]).nullable().optional(),
+        allowedTools: z.array(z.string().trim().min(1).max(256)).max(200).nullable().optional()
       })
     },
     onRequest: auth,
@@ -115,7 +118,9 @@ const registerAgentVaultRoutes = async (
         allowedHosts: z.array(z.string().max(256)).max(50).optional(),
         allowedMethods: z.array(z.string().max(16)).max(16).optional(),
         allowedPathPatterns: z.array(z.string().max(256)).max(50).optional(),
-        allowPrivateNetwork: z.boolean().optional()
+        allowPrivateNetwork: z.boolean().optional(),
+        transport: z.enum(["streamable-http", "sse"]).nullable().optional(),
+        allowedTools: z.array(z.string().trim().min(1).max(256)).max(200).nullable().optional()
       })
     },
     onRequest: auth,

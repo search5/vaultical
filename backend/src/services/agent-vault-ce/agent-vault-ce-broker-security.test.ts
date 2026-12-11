@@ -194,6 +194,66 @@ describe("executeBrokeredRequest security", () => {
   });
 });
 
+describe("MCP service tool allow list", () => {
+  const toolCall = (name: string) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name } });
+  const mcpCred = { serviceType: "mcp", transport: "streamable-http", allowedTools: ["read"] };
+
+  it("forwards a tool call that is on the allow list", async () => {
+    const svc = buildService({ cred: mcpCred });
+    const res = await svc.executeBrokeredRequest({
+      sessionToken: "t",
+      credentialSlug: "svc",
+      method: "POST",
+      path: "/mcp",
+      body: toolCall("read")
+    });
+    expect(res.status).toBe(200);
+    expect(upstreamHits).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ serviceType: "mcp", mcp: [{ tool: "read" }] });
+  });
+
+  it("rejects a tool outside the list before the upstream is called and logs the denial", async () => {
+    const svc = buildService({ cred: mcpCred });
+    await expect(
+      svc.executeBrokeredRequest({
+        sessionToken: "t",
+        credentialSlug: "svc",
+        method: "POST",
+        path: "/mcp",
+        body: toolCall("write")
+      })
+    ).rejects.toThrow(/'write' is not in the allowed tools/);
+    expect(upstreamHits).toHaveLength(0);
+    expect(logs[0]).toMatchObject({ decision: "blocked", serviceType: "mcp" });
+  });
+
+  it("rejects the whole batch when one call is outside the list", async () => {
+    const svc = buildService({ cred: mcpCred });
+    await expect(
+      svc.executeBrokeredRequest({
+        sessionToken: "t",
+        credentialSlug: "svc",
+        method: "POST",
+        path: "/mcp",
+        body: `[${toolCall("read")},${toolCall("write")}]`
+      })
+    ).rejects.toThrow(/not in the allowed tools/);
+    expect(upstreamHits).toHaveLength(0);
+  });
+
+  it("does not inspect the body of a plain HTTP service", async () => {
+    const svc = buildService({ cred: { serviceType: "http", allowedTools: null } });
+    await svc.executeBrokeredRequest({
+      sessionToken: "t",
+      credentialSlug: "svc",
+      method: "POST",
+      path: "/x",
+      body: toolCall("write")
+    });
+    expect(upstreamHits).toHaveLength(1);
+  });
+});
+
 describe("executeSkillByName template substitution (S8)", () => {
   const skillSvc = (skill: Record<string, unknown>, apiKey = "KEY_ABCDEF") => {
     const execDAL = {

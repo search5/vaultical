@@ -6,6 +6,10 @@ export type TAvAuthType =
   | "custom_headers"
   | "oauth2_client_credentials";
 
+export type TAvServiceType = "http" | "mcp";
+
+export type TAvMcpTransport = "streamable-http" | "sse";
+
 export type TAvCredentialPayload = {
   apiKey?: string;
   headerName?: string;
@@ -32,6 +36,9 @@ export type TAvCredentialRow = {
   allowedMethods: string[];
   allowedPathPatterns: string[];
   allowPrivateNetwork: boolean;
+  serviceType: TAvServiceType;
+  transport: TAvMcpTransport | null;
+  allowedTools: string[] | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -178,6 +185,8 @@ export type TAvSessionLogRow = {
   latencyMs: number;
   decision: "allowed" | "blocked" | "redacted" | "rate_limited" | "pending_approval";
   hookNotes: string | null;
+  serviceType: TAvServiceType | null;
+  mcp: Array<{ tool: string | null }> | null;
   createdAt: Date;
 };
 

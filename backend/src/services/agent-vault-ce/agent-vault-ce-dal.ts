@@ -7,6 +7,8 @@ import {
   TAvAccessBundleRow,
   TAvAccessBundleRule,
   TAvAuthType,
+  TAvMcpTransport,
+  TAvServiceType,
   TAvCredentialRow,
   TAvDelegationRow,
   TAvHookRow,
@@ -55,7 +57,10 @@ const normalizeCredential = (row: TAvCredentialRow): TAvCredentialRow => ({
   ...row,
   allowedHosts: parseJsonArray<string>(row.allowedHosts),
   allowedMethods: parseJsonArray<string>(row.allowedMethods, ["GET", "POST"]),
-  allowedPathPatterns: parseJsonArray<string>(row.allowedPathPatterns, ["/*"])
+  allowedPathPatterns: parseJsonArray<string>(row.allowedPathPatterns, ["/*"]),
+  serviceType: row.serviceType ?? "http",
+  transport: row.transport ?? null,
+  allowedTools: row.allowedTools ? parseJsonArray<string>(row.allowedTools) : null
 });
 
 const normalizeSession = (row: TAvSessionRow): TAvSessionRow => ({
@@ -132,6 +137,9 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
     allowedMethods: string[];
     allowedPathPatterns: string[];
     allowPrivateNetwork: boolean;
+    serviceType?: TAvServiceType;
+    transport?: TAvMcpTransport | null;
+    allowedTools?: string[] | null;
   }): Promise<TAvCredentialRow> => {
     try {
       const [row] = await db<TAvCredentialRow>("ce_av_credentials")
@@ -146,7 +154,10 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
           allowedHosts: JSON.stringify(data.allowedHosts) as unknown as string[],
           allowedMethods: JSON.stringify(data.allowedMethods) as unknown as string[],
           allowedPathPatterns: JSON.stringify(data.allowedPathPatterns) as unknown as string[],
-          allowPrivateNetwork: data.allowPrivateNetwork
+          allowPrivateNetwork: data.allowPrivateNetwork,
+          serviceType: data.serviceType ?? "http",
+          transport: data.transport ?? null,
+          allowedTools: (data.allowedTools ? JSON.stringify(data.allowedTools) : null) as unknown as string[] | null
         })
         .returning("*");
       return normalizeCredential(row);
@@ -167,6 +178,8 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
       allowedMethods: string[];
       allowedPathPatterns: string[];
       allowPrivateNetwork: boolean;
+      transport: TAvMcpTransport | null;
+      allowedTools: string[] | null;
     }>
   ): Promise<TAvCredentialRow | null> => {
     try {
@@ -181,6 +194,9 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
         updateObj.allowedPathPatterns = JSON.stringify(patch.allowedPathPatterns);
       if (patch.allowPrivateNetwork !== undefined)
         updateObj.allowPrivateNetwork = patch.allowPrivateNetwork;
+      if (patch.transport !== undefined) updateObj.transport = patch.transport;
+      if (patch.allowedTools !== undefined)
+        updateObj.allowedTools = patch.allowedTools ? JSON.stringify(patch.allowedTools) : null;
 
       const [row] = await db<TAvCredentialRow>("ce_av_credentials")
         .where({ projectId, id })
@@ -954,6 +970,8 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
     latencyMs: number;
     decision: "allowed" | "blocked" | "redacted" | "rate_limited" | "pending_approval";
     hookNotes?: string | null;
+    serviceType?: TAvServiceType | null;
+    mcp?: Array<{ tool: string | null }> | null;
   }): Promise<TAvSessionLogRow> => {
     try {
       const [row] = await db<TAvSessionLogRow>("ce_av_session_logs")
@@ -967,7 +985,9 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
           statusCode: data.statusCode ?? null,
           latencyMs: data.latencyMs,
           decision: data.decision,
-          hookNotes: data.hookNotes ?? null
+          hookNotes: data.hookNotes ?? null,
+          serviceType: data.serviceType ?? null,
+          mcp: (data.mcp ? JSON.stringify(data.mcp) : null) as unknown as Array<{ tool: string | null }> | null
         })
         .returning("*");
       return row;

@@ -381,7 +381,7 @@
 **마이그레이션 (신규, 모두 `down` 포함, `upgrade-impact` 조각 필요)**
 - [ ] `..._ce-av-proxies.ts` — `ce_av_proxies` 신설, `ce_av_proxy_cas` 제거(이관 없음), 프로젝트당 10개 제한
 - [ ] 자격 증명 `authType` → `credentialType`(4종)+부가 속성, 세션 `bundleIds` 삭제, 위임 `scope`/대상 목록, 훅 `priority` 삭제·서비스당 `hookId` (새 마이그레이션, 파일명 미정)
-- [ ] `..._ce-av-mcp-service-type.ts` — 서비스 유형·`transport`·`allowedTools`·`trafficPolicy`·번들 내 호스트 유일성 — **부분 진행(2026-12-11): 순수 함수 `agent-vault-ce-mcp-fns.ts`(허용 도구 판정(배치 전체 거부), https URL·호스트·포트 검증, 사용자 지정 헤더 검증) 완료. 마이그레이션·DAL·브로커 배선은 미착수**
+- [ ] `..._ce-av-mcp-service-type.ts` — 서비스 유형·`transport`·`allowedTools`·`trafficPolicy`·번들 내 호스트 유일성 — **부분 진행(2026-12-11): 순수 함수·마이그레이션(`serviceType`/`transport`/`allowedTools`, 세션 로그 `serviceType`/`mcp`)·DAL·서비스 검증(https URL→허용 호스트 자동 도출, transport 필수, HTTP 서비스에 허용 도구 금지)·브로커 `tools/call` 가로채기(배치 전체 거부, 차단 로그)·라우터 입력 완료. 미착수: 번들 내 호스트 충돌 검사, 멤버 제공 모드, 프론트(v3+v4)**
 - [ ] `..._ce-av-log-chunks.ts` — 로그 청크 형식, `targetUrl` 삭제, `host/port/path` 등 추가, 보존 30일
 - [ ] `..._ce-object-storage-refs.ts` — S3 자격 증명·`alertWebhookUrl` 컬럼 제거, `connectionId` 추가
 - [ ] 세션 필드(`label`, `metadata`, `onBehalfOf`, 인라인 `services`), 위임 `scope`, 훅 범위·웹훅 서명 비밀 컬럼(새 마이그레이션, 파일명 미정)

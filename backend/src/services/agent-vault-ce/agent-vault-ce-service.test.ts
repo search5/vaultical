@@ -70,4 +70,88 @@ describe("agent-vault-ce-service", () => {
     await svc.runLogsRetentionSweep();
     expect(pruneOldSessionLogs).toHaveBeenCalledWith(30);
   });
+  describe("MCP server services", () => {
+    const build = () => {
+      const createCredential = vi.fn().mockImplementation(async (data: Record<string, unknown>) => ({
+        id: "cred-1",
+        ...data,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      }));
+      const svc = agentVaultCeServiceFactory({
+        agentVaultCeDAL: { createCredential } as never,
+        kmsDataKeyService: {
+          createCipherPairWithDataKey: vi.fn().mockResolvedValue({
+            encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText })
+          })
+        },
+        orgPermissionService: {
+          getOrgPermission: vi.fn().mockResolvedValue({ can: () => true, assert: () => undefined })
+        } as never,
+        keyStore: {} as never
+      } as never);
+      return { svc, createCredential };
+    };
+    const actor = { org: { id: "org-1" }, principal: { type: "user", id: "user-1" } } as never;
+    const base = {
+      name: "Docs MCP",
+      slug: "docs-mcp",
+      authType: "bearer_token" as const,
+      payload: { token: "t" },
+      serviceType: "mcp" as const,
+      baseUrl: "https://mcp.example.com/mcp",
+      transport: "streamable-http" as const
+    };
+
+    it("derives the covered host from the server URL and stores the tool allow list", async () => {
+      const { svc, createCredential } = build();
+      await svc.createCredential(actor, "proj-1", { ...base, allowedTools: ["read"] });
+      expect(createCredential).toHaveBeenCalledWith(
+        expect.objectContaining({
+          serviceType: "mcp",
+          transport: "streamable-http",
+          allowedHosts: ["mcp.example.com"],
+          allowedTools: ["read"],
+          allowedMethods: ["POST", "GET", "DELETE"]
+        })
+      );
+    });
+
+    it("refuses a non-https server URL and a custom header that carries the credential", async () => {
+      const { svc } = build();
+      await expect(
+        svc.createCredential(actor, "proj-1", { ...base, baseUrl: "http://mcp.example.com/mcp" })
+      ).rejects.toThrow(/https/);
+      await expect(
+        svc.createCredential(actor, "proj-1", {
+          ...base,
+          authType: "custom_headers",
+          payload: { customHeaders: { "X-Org": "1" }, headerName: "Authorization" },
+          allowedTools: null
+        })
+      ).resolves.toBeDefined();
+      await expect(
+        svc.createCredential(actor, "proj-1", {
+          ...base,
+          payload: { token: "t", headerName: "X-Auth", customHeaders: { "x-auth": "1" } }
+        })
+      ).rejects.toThrow(/not allowed/);
+    });
+
+    it("requires a transport for an MCP service and refuses allowed tools on an HTTP service", async () => {
+      const { svc } = build();
+      await expect(svc.createCredential(actor, "proj-1", { ...base, transport: undefined })).rejects.toThrow(
+        /transport/
+      );
+      await expect(
+        svc.createCredential(actor, "proj-1", {
+          name: "x",
+          slug: "x",
+          authType: "bearer_token",
+          payload: { token: "t" },
+          allowedTools: ["read"]
+        })
+      ).rejects.toThrow(/MCP/);
+    });
+  });
 });
