@@ -317,12 +317,13 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         maxVersions: req.body.maxVersions,
         retentionDays: req.body.retentionDays
       });
-      await server.services.auditLogRecorderService.record(req.actor, { event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            ...(req.body.maxVersions !== null ? { pitVersionLimit: req.body.maxVersions } : {})
-          }
-        }, projectId: req.params.projectId });
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CE_SECRET_VERSION_RETENTION_UPDATE,
+          metadata: { maxVersions: req.body.maxVersions, retentionDays: req.body.retentionDays }
+        },
+        projectId: req.params.projectId
+      });
       return { retentionPolicy };
     }
   });
@@ -631,12 +632,13 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         maxVersions: req.body.maxVersions,
         retentionDays: req.body.retentionDays
       });
-      await server.services.auditLogRecorderService.record(req.actor, { event: {
-          type: EventType.UPDATE_PROJECT,
-          metadata: {
-            ...(req.body.maxVersions !== null ? { pitVersionLimit: req.body.maxVersions } : {})
-          }
-        }, projectId: req.params.projectId });
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CE_SECRET_VERSION_RETENTION_UPDATE,
+          metadata: { maxVersions: req.body.maxVersions, retentionDays: req.body.retentionDays }
+        },
+        projectId: req.params.projectId
+      });
       return { retentionPolicy };
     }
   });
@@ -721,14 +723,30 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         .optional()
     },
     onRequest: auth,
-    handler: async (req) =>
-      server.services.secretVersionCe.rollbackPitrCommit({
+    handler: async (req) => {
+      const result = await server.services.secretVersionCe.rollbackPitrCommit({
         actor: req.actor,
         projectId: req.params.projectId,
         commitId: req.params.commitId,
         mode: req.body?.mode ?? "to_commit",
         scope: req.body?.scope ?? "folder",
         message: req.body?.message
-      })
+      });
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CE_PITR_ROLLBACK,
+          metadata: {
+            commitId: req.params.commitId,
+            mode: result.mode,
+            scope: result.scope,
+            environment: result.envSlug,
+            secretPath: result.secretPath,
+            restoredCount: result.restoredCount
+          }
+        },
+        projectId: req.params.projectId
+      });
+      return result;
+    }
   });
 };

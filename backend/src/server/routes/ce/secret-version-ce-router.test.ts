@@ -57,6 +57,13 @@ const captureRoutes = async (registrar: (server: FastifyZodProvider) => Promise<
         maxVersions: 10,
         retentionDays: 30,
         updatedAt: new Date("2026-01-01T00:00:00.000Z")
+      }),
+      rollbackPitrCommit: vi.fn().mockResolvedValue({
+        restoredCount: 2,
+        envSlug: "dev",
+        secretPath: "/",
+        scope: "folder",
+        mode: "to_commit"
       })
     }
   };
@@ -224,5 +231,27 @@ describe("registerSecretVersionCeV4Router", () => {
     });
 
     expect(services.auditLogRecorderService.record).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["v1", registerSecretVersionCeV1Router],
+    ["v4", registerSecretVersionCeV4Router]
+  ])("records a dedicated retention event and the PITR rollback on %s", async (_name, registrar) => {
+    const { routes, services } = await captureRoutes(registrar);
+    const retention = routes.find((r) => r.method === "PUT" && r.url === "/projects/:projectId/secret-version-retention")!;
+    const rollback = routes.find((r) => r.method === "POST" && r.url === "/projects/:projectId/pitr/commits/:commitId/rollback")!;
+    const actor = { principal: { id: "u1" } };
+
+    await retention.handler({ actor, params: { projectId: "proj-1" }, body: { maxVersions: 10, retentionDays: null } });
+    await rollback.handler({ actor, params: { projectId: "proj-1", commitId: "c1" }, body: { mode: "to_commit" } });
+
+    const events = services.auditLogRecorderService.record.mock.calls.map(
+      ([, input]) => (input as { event: { type: string; metadata: unknown } }).event
+    );
+    expect(events[0]).toEqual({
+      type: "ce-secret-version-retention-update",
+      metadata: { maxVersions: 10, retentionDays: null }
+    });
+    expect(events[1]).toMatchObject({ type: "ce-pitr-rollback", metadata: { commitId: "c1", restoredCount: 2 } });
   });
 });

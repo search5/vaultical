@@ -70,6 +70,11 @@ export interface CePrivilegeDeleteEvent {
   metadata: { privilegeId: string; name: string; actorType: string; actorId: string };
 }
 
+export interface CeSecretVersionRetentionUpdateEvent {
+  type: EventType.CE_SECRET_VERSION_RETENTION_UPDATE;
+  metadata: { maxVersions: number | null; retentionDays: number | null };
+}
+
 export interface CePitrRollbackEvent {
   type: EventType.CE_PITR_ROLLBACK;
   metadata: {
@@ -152,6 +157,7 @@ export type TCeAuditLogEvent =
   | CePrivilegeUpdateEvent
   | CePrivilegeDeleteEvent
   | CePitrRollbackEvent
+  | CeSecretVersionRetentionUpdateEvent
   | CePamResourceCreateEvent
   | CePamAccountCreateEvent
   | CePamAccountUpdateEvent
