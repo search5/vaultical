@@ -88,5 +88,29 @@ export const secretChangeCeRequestDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...orm, insertWithCommits, findFolderIdsWithOpenRequests };
+  const findByApprovalRequestId = async (approvalRequestId: string, tx: Knex) =>
+    (await tx(TableName.SecretChangeRequests).where({ approvalRequestId }).forUpdate().first()) ?? null;
+
+  const findCommits = async (secretChangeId: string, tx: Knex) => {
+    try {
+      const rows = await tx(TableName.SecretApprovalRequestSecretV2)
+        .where({ secretChangeId })
+        .orderBy("createdAt", "asc")
+        .orderBy("id", "asc");
+      const tagRows = rows.length
+        ? await tx(TableName.SecretApprovalRequestSecretTagV2).whereIn(
+            "secretId",
+            rows.map(({ id }) => id)
+          )
+        : [];
+      return rows.map((row) => ({
+        ...row,
+        tagIds: tagRows.filter((tag) => tag.secretId === row.id).map((tag) => tag.tagId)
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find secret change commits" });
+    }
+  };
+
+  return { ...orm, insertWithCommits, findFolderIdsWithOpenRequests, findByApprovalRequestId, findCommits };
 };
