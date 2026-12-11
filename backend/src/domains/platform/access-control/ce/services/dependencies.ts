@@ -244,6 +244,20 @@ export type TGroupMemberStore = {
   removeFromGroupsOwnedByOrgs(input: TOrgActors): Promise<void>;
 };
 
+export type TGroupRecord = Pick<TGroups, "id" | "orgId" | "name" | "slug" | "createdAt" | "updatedAt">;
+
+export type TGroupStore = {
+  // Locks the row until the transaction ends. Only a group the org owns.
+  findOwnedForUpdate(input: { orgId: string; groupId: string }): Promise<TGroups | null>;
+  // Another group of the org holding the name or the slug. `exceptGroupId` leaves one group out.
+  isNameOrSlugTaken(input: { orgId: string; name: string; slug: string; exceptGroupId?: string }): Promise<boolean>;
+  insert(input: { orgId: string; name: string; slug: string }): Promise<TGroups>;
+  update(groupId: string, patch: { name?: string; slug?: string }): Promise<TGroups>;
+  // The org's own group, or a root org's group linked into the org, with its org membership roles.
+  findOrgGroup(input: { orgId: string; groupId: string }): Promise<TOrgGroup | null>;
+  listOrgGroups(orgId: string): Promise<(TGroups & { role: string; roleId: string | null })[]>;
+};
+
 // identity_metadata: the attributes a user or identity holds in one org.
 export type TIdentityAttributeStore = {
   replace(input: {
@@ -317,7 +331,7 @@ export type TOrgGroup = { group: TGroups; membershipId: string; roles: TOrgGroup
 // customRoleId is null for a built-in slug.
 export type TGroupRoleInput = { slug: string; customRoleId: string | null };
 
-// EE. Implemented in ee/ and wired in domains.ts. The scope owner authorizes first.
+// Implemented in group-management/service.ts. The scope owner authorizes first.
 export type TGroupManagementService = {
   // Group and its org membership in one transaction. Refuses a name or slug another group of the org uses.
   createGroup(input: { orgId: string; name: string; slug: string; role: TGroupRoleInput }): Promise<TGroups>;
@@ -337,6 +351,7 @@ export type TAccessControlStores = {
   membershipStore: TMembershipStore;
   privilegeStore: TPrivilegeStore;
   groupMemberStore: TGroupMemberStore;
+  groupStore: TGroupStore;
   identityAttributeStore: TIdentityAttributeStore;
   grantStore: TGrantStore;
   roleStore: TRoleStore;

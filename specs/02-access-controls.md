@@ -350,3 +350,14 @@ Cron Manager가 파드 간 정확히 한 번 실행을 보장하므로 핸들러
 - [ ] `secret-change` enum 값을 공유하는 비활성 라이선스 게이트 서비스가 CE 등록 리소스의 행을 읽지 않는지 확인
 - [ ] `secret-access` 정책의 경로(`secretPath`) 매칭 규칙 위치, 머신 아이덴티티 요청자 지원 여부, 공용 모듈 오류 코드와 6.1.4 표준 에러 의미의 일치
 - [ ] 얇은 파사드가 유지할 엔드포인트의 최종 집합
+
+
+## 부록. ee 전용 계약의 CE 자체 구현 (2026-12-11, 사용자 지시)
+
+사용자 지시: "ee에 있어서 없는 구현은 알아서 잘 설계해서 명세로 만들고 구현한다." ee 내용은 열지 않고, 비-ee 소비자가 요구하는 계약(타입·테스트 대역)만 근거로 CE 구현을 새로 설계한다.
+
+- **`TGroupManagementService`** (`createGroup`, `updateGroup`, `findOrgGroup`, `listOrgGroups`): 기존에는 `domains.ts`가 ee 모듈에서 받았다. CE 구현 `ce/services/group-management/service.ts`를 새로 만들고 `AccessControlModule.groupManagementService`로 노출, `domains.ts`는 이를 주입한다. (`accessControlEe` 모듈 자체는 다른 소비자를 위해 남겨 두며 내용은 보지 않았다.)
+  - 저장소 규칙을 따른다: 서비스는 `data-access`를 임포트하지 않고, 신규 `TGroupStore`(`data-access/group-store.ts`, 테스트 대역 `testing/in-memory-group-store.ts`)를 `TAccessControlStores.groupStore`로 트랜잭션 러너에서 받는다.
+  - 규칙: 같은 조직에서 이름 또는 슬러그가 겹치면 `RuleViolationError`(대역과 같은 문구), 그룹 생성은 그룹 행과 조직 멤버십을 한 트랜잭션으로 쓰고, 수정은 행을 `FOR UPDATE`로 잠근 뒤 이름·슬러그 변경과 역할 교체를 한 트랜잭션에서 처리한다. 다른 조직 소유 그룹은 수정 불가(404). 조회는 조직 멤버십 기준이라 루트 조직 그룹이 하위 조직에 연결된 경우도 찾는다.
+  - 테스트: Postgres 통합 테스트 5건(`service.integration-test.ts`).
+  - 미확인: 하위 조직으로 그룹을 연결하는 쓰기 경로는 이 서비스에 없다(ee 쪽 기능으로 추정, 필요가 확인되면 같은 방식으로 설계).

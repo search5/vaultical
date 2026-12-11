@@ -7,13 +7,15 @@ import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { PostgresAccessControlLocks } from "./data-access/access-control-locks";
 import { ActorGrantsCache } from "./data-access/actor-grants-cache";
 import { GrantStore } from "./data-access/grant-store";
+import { GroupStore } from "./data-access/group-store";
 import { GroupMemberStore } from "./data-access/group-member-store";
 import { IdentityAttributeStore } from "./data-access/identity-attribute-store";
 import { MembershipStore } from "./data-access/membership-store";
 import { PrivilegeStore } from "./data-access/privilege-store";
 import { RoleStore } from "./data-access/role-store";
 import { ActorGrantsService, TActorGrantsService } from "./services/actor-grants/service";
-import { TAccessControlStores } from "./services/dependencies";
+import { TAccessControlStores, TGroupManagementService } from "./services/dependencies";
+import { GroupManagementService } from "./services/group-management/service";
 import { GroupService, TGroupService } from "./services/groups/service";
 import { MembershipService, TMembershipService } from "./services/memberships/service";
 import { PrivilegeService, TPrivilegeService } from "./services/privileges/service";
@@ -101,6 +103,8 @@ export class AccessControlModule {
 
   readonly privilegeService: TPrivilegeService;
 
+  readonly groupManagementService: TGroupManagementService;
+
   constructor({ db, keyStore, eventEmitterService, cacheMarkerTtlSeconds }: TAccessControlDeps) {
     const connection = poolStoreConnection(db);
     const grantStore = new GrantStore(connection);
@@ -111,6 +115,7 @@ export class AccessControlModule {
         membershipStore: new MembershipStore(single),
         privilegeStore: new PrivilegeStore(single),
         groupMemberStore: new GroupMemberStore(single),
+        groupStore: new GroupStore(single),
         identityAttributeStore: new IdentityAttributeStore(single),
         grantStore: new GrantStore(single),
         roleStore: new RoleStore(single),
@@ -125,6 +130,7 @@ export class AccessControlModule {
     );
     this.roleService = new RoleService(grantStore, new RoleStore(connection));
     this.groupService = new GroupService(grantStore, membershipStore);
+    this.groupManagementService = new GroupManagementService(new GroupStore(connection), transactionRunner);
     this.privilegeService = new PrivilegeService(new PrivilegeStore(connection), transactionRunner);
     this.membershipService = new MembershipService(membershipStore, grantStore, transactionRunner, eventEmitterService);
   }
