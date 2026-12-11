@@ -82,6 +82,7 @@ describe("registerSecretVersionCeV1Router", () => {
       "GET /projects/:projectId/secret-version-retention",
       "PUT /projects/:projectId/secret-version-retention",
       "GET /projects/:projectId/pitr/commits",
+      "GET /projects/:projectId/pitr/authors",
       "GET /projects/:projectId/pitr/commits/:commitId",
       "POST /projects/:projectId/pitr/commits/:commitId/rollback"
     ]);
@@ -160,6 +161,7 @@ describe("registerSecretVersionCeV4Router", () => {
       "GET /projects/:projectId/secret-version-retention",
       "PUT /projects/:projectId/secret-version-retention",
       "GET /projects/:projectId/pitr/commits",
+      "GET /projects/:projectId/pitr/authors",
       "GET /projects/:projectId/pitr/commits/:commitId",
       "POST /projects/:projectId/pitr/commits/:commitId/rollback"
     ]);

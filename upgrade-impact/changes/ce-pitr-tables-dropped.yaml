@@ -1,0 +1,5 @@
+category: database
+impactLevel: medium
+title: Community Edition PITR now uses the standard folder commit history
+description: The upgrade drops ce_pitr_commits, ce_pitr_commit_changes and the maxPitrCommits and pitrRetentionDays columns, so point-in-time commits recorded by earlier Community Edition builds are deleted. The PITR endpoints now read folder commits, and the retention endpoints no longer accept the two PITR fields.
+action: No action is needed for new data. Remove maxPitrCommits and pitrRetentionDays from any script that calls the secret version retention endpoint.

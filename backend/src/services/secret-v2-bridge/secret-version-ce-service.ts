@@ -10,19 +10,12 @@ import {
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 
 import { assertRestoredValueWithinSizeLimit } from "./secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "./secret-v2-bridge-dal";
 import { TSecretV2BridgeServiceFactory } from "./secret-v2-bridge-service";
-import {
-  buildPitrRollbackPlan,
-  filterPitrEligibleChanges,
-  selectPitrCommitsToPrune,
-  TPitrCommitChangeInput,
-  TPitrSnapshotPayload
-} from "./secret-pitr-ce-fns";
-import { TSecretPitrCeDALFactory } from "./secret-pitr-ce-dal";
 import {
   computeSecretVersionDiff,
   selectVersionsToPrune,
@@ -43,7 +36,17 @@ type TSecretVersionCeServiceDeps = {
     TSecretVersionRetentionDALFactory,
     "findByProjectId" | "upsert" | "findAllActivePolicies" | "findSecretIdsByProjectId"
   >;
-  secretPitrDAL?: TSecretPitrCeDALFactory;
+  folderCommitService: Pick<
+    TFolderCommitServiceFactory,
+    | "getCommitsForFolder"
+    | "getCommitAuthorsForFolder"
+    | "getCommitChanges"
+    | "getLatestCommit"
+    | "compareFolderStates"
+    | "applyFolderStateDifferences"
+    | "deepRollbackFolder"
+    | "revertCommitChanges"
+  >;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   secretsPermissionService: Pick<TSecretsPermissionService, "getSecretsPermission">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
@@ -58,7 +61,7 @@ export const secretVersionCeServiceFactory = ({
   folderDAL,
   secretVersionDAL,
   secretVersionRetentionDAL,
-  secretPitrDAL,
+  folderCommitService,
   kmsDataKeyService,
   secretsPermissionService,
   projectPermissionService,
@@ -339,8 +342,6 @@ export const secretVersionCeServiceFactory = ({
         projectId,
         maxVersions: null,
         retentionDays: null,
-        maxPitrCommits: null,
-        pitrRetentionDays: null,
         updatedAt: null
       };
     }
@@ -349,61 +350,20 @@ export const secretVersionCeServiceFactory = ({
       projectId: row.projectId,
       maxVersions: row.maxVersions,
       retentionDays: row.retentionDays,
-      maxPitrCommits: row.maxPitrCommits ?? null,
-      pitrRetentionDays: row.pitrRetentionDays ?? null,
       updatedAt: row.updatedAt
     };
-  };
-
-  const prunePitrCommitsForProject = async ({
-    projectId,
-    now = new Date()
-  }: {
-    projectId: string;
-    now?: Date;
-  }) => {
-    if (!secretPitrDAL) return { prunedCommits: 0 };
-    const policy = await secretVersionRetentionDAL.findByProjectId(projectId);
-    if (!policy || (policy.maxPitrCommits === null && policy.pitrRetentionDays === null)) {
-      return { prunedCommits: 0 };
-    }
-    const allCommits = await secretPitrDAL.listCommitsByProjectId(projectId);
-    const byFolder = new Map<string, typeof allCommits>();
-    for (const c of allCommits) {
-      const key = `${c.envSlug}:${c.folderId}`;
-      const list = byFolder.get(key) ?? [];
-      list.push(c);
-      byFolder.set(key, list);
-    }
-    const idsToDelete: string[] = [];
-    for (const folderCommits of byFolder.values()) {
-      idsToDelete.push(
-        ...selectPitrCommitsToPrune({
-          commits: folderCommits,
-          maxPitrCommits: policy.maxPitrCommits ?? null,
-          pitrRetentionDays: policy.pitrRetentionDays ?? null,
-          now
-        })
-      );
-    }
-    const prunedCommits = await secretPitrDAL.deleteCommitsByIds(idsToDelete);
-    return { prunedCommits };
   };
 
   const upsertRetentionPolicy = async ({
     actor,
     projectId,
     maxVersions,
-    retentionDays,
-    maxPitrCommits = null,
-    pitrRetentionDays = null
+    retentionDays
   }: {
     actor: TActorContext;
     projectId: string;
     maxVersions: number | null;
     retentionDays: number | null;
-    maxPitrCommits?: number | null;
-    pitrRetentionDays?: number | null;
   }) => {
     const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
@@ -423,90 +383,29 @@ export const secretVersionCeServiceFactory = ({
       });
     }
 
-    if (
-      maxPitrCommits !== null &&
-      (!Number.isInteger(maxPitrCommits) || maxPitrCommits < 1 || maxPitrCommits > MAX_VERSIONS_LIMIT)
-    ) {
-      throw new BadRequestError({
-        message: `maxPitrCommits must be an integer between 1 and ${MAX_VERSIONS_LIMIT}, or null for unlimited.`
-      });
-    }
-
-    if (
-      pitrRetentionDays !== null &&
-      (!Number.isInteger(pitrRetentionDays) || pitrRetentionDays < 1 || pitrRetentionDays > MAX_RETENTION_DAYS_LIMIT)
-    ) {
-      throw new BadRequestError({
-        message: `pitrRetentionDays must be an integer between 1 and ${MAX_RETENTION_DAYS_LIMIT}, or null for unlimited.`
-      });
-    }
-
     const row = await secretVersionRetentionDAL.upsert({
       projectId,
       maxVersions,
-      retentionDays,
-      maxPitrCommits,
-      pitrRetentionDays
+      retentionDays
     });
 
     if (maxVersions !== null || retentionDays !== null) {
       await pruneProjectVersions({ projectId });
     }
-    if (maxPitrCommits !== null || pitrRetentionDays !== null) {
-      setImmediate(() => {
-        void prunePitrCommitsForProject({ projectId }).catch(() => {});
-      });
-    }
-
     return {
       projectId: row.projectId,
       maxVersions: row.maxVersions,
       retentionDays: row.retentionDays,
-      maxPitrCommits: row.maxPitrCommits ?? null,
-      pitrRetentionDays: row.pitrRetentionDays ?? null,
       updatedAt: row.updatedAt
     };
   };
 
-  const recordPitrCommit = async ({
-    projectId,
-    envSlug,
-    folderId,
-    secretPath,
-    actorType,
-    actorId,
-    message,
-    changes
-  }: {
-    projectId: string;
-    envSlug: string;
-    folderId: string;
-    secretPath: string;
-    actorType: string;
-    actorId: string;
-    message: string;
-    changes: TPitrCommitChangeInput[];
-  }) => {
-    if (!secretPitrDAL) return null;
-    const eligible = filterPitrEligibleChanges(changes);
-    if (eligible.length === 0) return null;
-    const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.SecretManager,
-      projectId
-    });
-    const encryptedChanges = eligible.map((c) => ({
-      secretKey: c.secretKey,
-      changeType: c.changeType,
-      secretVersionId: c.secretVersionId ?? null,
-      previousVersionId: c.previousVersionId ?? null,
-      encryptedSnapshot: c.snapshot
-        ? encryptor({ plainText: Buffer.from(JSON.stringify(c.snapshot), "utf8") }).cipherTextBlob
-        : null
-    }));
-    return secretPitrDAL.createCommitWithChanges(
-      { projectId, envSlug, folderId, secretPath, actorType, actorId, message },
-      encryptedChanges
-    );
+  const $resolveFolderLocation = async (projectId: string, folderId: string) => {
+    const [folderWithPath] = await folderDAL.findSecretPathByFolderIds(projectId, [folderId]);
+    if (!folderWithPath) {
+      throw new NotFoundError({ message: `Folder '${folderId}' not found.` });
+    }
+    return { envSlug: folderWithPath.environmentSlug, secretPath: folderWithPath.path };
   };
 
   const listPitrCommits = async ({
@@ -515,7 +414,10 @@ export const secretVersionCeServiceFactory = ({
     envSlug,
     secretPath = "/",
     limit = 25,
-    offset = 0
+    offset = 0,
+    search,
+    sort = "desc",
+    authorFilter
   }: {
     actor: TActorContext;
     projectId: string;
@@ -523,21 +425,41 @@ export const secretVersionCeServiceFactory = ({
     secretPath?: string;
     limit?: number;
     offset?: number;
-  }) => {
-    if (!secretPitrDAL) return { commits: [], totalCount: 0 };
-    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
-    const canRead = permission.can({
-      action: ProjectPermissionCommitsActions.Read,
-      subject: ProjectPermissionSub.Commits,
-      fields: { environment: envSlug, secretPath }
+    search?: string;
+    sort?: "asc" | "desc";
+    authorFilter?: { actorId?: string; actorType?: string };
+  }) =>
+    folderCommitService.getCommitsForFolder({
+      actor,
+      projectId,
+      environment: envSlug,
+      path: secretPath,
+      offset,
+      limit,
+      search,
+      sort,
+      authorFilter
     });
-    if (!canRead) {
-      throw new ForbiddenRequestError({ message: "You do not have permission to read PITR commits." });
-    }
-    return secretPitrDAL.listCommits({ projectId, envSlug, secretPath, limit, offset });
-  };
 
-  const getPitrCommitDetail = async ({
+  const listPitrAuthors = ({
+    actor,
+    projectId,
+    envSlug,
+    secretPath = "/"
+  }: {
+    actor: TActorContext;
+    projectId: string;
+    envSlug: string;
+    secretPath?: string;
+  }) =>
+    folderCommitService.getCommitAuthorsForFolder({
+      actor,
+      projectId,
+      environment: envSlug,
+      path: secretPath
+    });
+
+  const getPitrCommitDetail = ({
     actor,
     projectId,
     commitId
@@ -545,46 +467,7 @@ export const secretVersionCeServiceFactory = ({
     actor: TActorContext;
     projectId: string;
     commitId: string;
-  }) => {
-    if (!secretPitrDAL) {
-      throw new NotFoundError({ message: `PITR commit '${commitId}' not found.` });
-    }
-    const commit = await secretPitrDAL.findCommitById(projectId, commitId);
-    if (!commit) {
-      throw new NotFoundError({ message: `PITR commit '${commitId}' not found.` });
-    }
-    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
-    const canRead = permission.can({
-      action: ProjectPermissionCommitsActions.Read,
-      subject: ProjectPermissionSub.Commits,
-      fields: { environment: commit.envSlug, secretPath: commit.secretPath }
-    });
-    if (!canRead) {
-      throw new ForbiddenRequestError({ message: "You do not have permission to read this PITR commit." });
-    }
-    const rawChanges = await secretPitrDAL.listChangesByCommitId(commit.id);
-    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.SecretManager,
-      projectId
-    });
-    const changes = rawChanges.map((ch) => {
-      let snapshot: TPitrSnapshotPayload | null = null;
-      if (ch.encryptedSnapshot) {
-        const plain = decryptor({ cipherTextBlob: ch.encryptedSnapshot }).toString("utf8");
-        snapshot = JSON.parse(plain) as TPitrSnapshotPayload;
-      }
-      return {
-        id: ch.id,
-        secretKey: ch.secretKey,
-        changeType: ch.changeType,
-        comment: snapshot?.comment ?? "",
-        tags: snapshot?.tags ?? [],
-        isRedacted: Boolean(snapshot?.isRedacted),
-        createdAt: ch.createdAt
-      };
-    });
-    return { commit, changes };
-  };
+  }) => folderCommitService.getCommitChanges({ actor, projectId, commitId });
 
   const rollbackPitrCommit = async ({
     actor,
@@ -592,7 +475,6 @@ export const secretVersionCeServiceFactory = ({
     commitId,
     mode = "to_commit",
     scope = "folder",
-    skipRedacted = false,
     message
   }: {
     actor: TActorContext;
@@ -600,87 +482,76 @@ export const secretVersionCeServiceFactory = ({
     commitId: string;
     mode?: "to_commit" | "revert_commit";
     scope?: "folder" | "environment_recursive";
-    skipRedacted?: boolean;
     message?: string;
   }) => {
-    if (!secretPitrDAL) {
-      throw new NotFoundError({ message: `PITR commit '${commitId}' not found.` });
-    }
-    const commit = await secretPitrDAL.findCommitById(projectId, commitId);
-    if (!commit) {
-      throw new NotFoundError({ message: `PITR commit '${commitId}' not found.` });
-    }
+    const commit = await folderCommitService.getCommitChanges({ actor, projectId, commitId });
+    const { envSlug, secretPath } = await $resolveFolderLocation(projectId, commit.folderId);
+
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
-    const canEdit = permission.can({
-      action: ProjectPermissionSecretActions.Edit,
-      subject: ProjectPermissionSub.Secrets,
-      fields: { environment: commit.envSlug, secretPath: commit.secretPath }
-    });
-    if (!canEdit) {
-      throw new ForbiddenRequestError({ message: "You do not have permission to rollback secrets in this folder." });
+    [
+      ProjectPermissionSecretActions.Create,
+      ProjectPermissionSecretActions.Edit,
+      ProjectPermissionSecretActions.Delete
+    ].forEach((action) =>
+      permission.assert({
+        action,
+        subject: ProjectPermissionSub.Secrets,
+        fields: { environment: envSlug, secretPath }
+      })
+    );
+
+    if (mode === "revert_commit") {
+      const reverted = await folderCommitService.revertCommitChanges({ commitId, actor, projectId, message });
+      const restoredCount = "changesReverted" in reverted ? Number(reverted.changesReverted ?? 0) : 0;
+      return { restoredCount, envSlug, secretPath, scope: "folder" as const, mode };
     }
 
-    const rawChanges = await secretPitrDAL.listChangesByCommitId(commit.id);
-    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.SecretManager,
-      projectId
-    });
-    const decodedChanges = rawChanges.map((ch) => ({
-      secretKey: ch.secretKey,
-      changeType: ch.changeType,
-      snapshot: ch.encryptedSnapshot
-        ? (JSON.parse(decryptor({ cipherTextBlob: ch.encryptedSnapshot }).toString("utf8")) as TPitrSnapshotPayload)
-        : null
-    }));
+    if (scope === "environment_recursive") {
+      const { affectedFolderIds } = await folderCommitService.deepRollbackFolder(
+        commitId,
+        commit.envId,
+        actor.principal.id,
+        actor.principal.type,
+        projectId,
+        message
+      );
+      return { restoredCount: affectedFolderIds.length, envSlug, secretPath, scope, mode };
+    }
 
-    const plan = buildPitrRollbackPlan({ mode, changes: decodedChanges, skipRedacted });
-    const rollbackCommit = await recordPitrCommit({
-      projectId,
-      envSlug: commit.envSlug,
+    const latest = await folderCommitService.getLatestCommit({ folderId: commit.folderId, actor, projectId });
+    if (!latest) {
+      throw new NotFoundError({ message: `No commits found for folder '${commit.folderId}'.` });
+    }
+    const differences = await folderCommitService.compareFolderStates({
+      currentCommitId: latest.id,
+      targetCommitId: commitId
+    });
+    const applied = await folderCommitService.applyFolderStateDifferences({
+      differences,
+      actorInfo: {
+        actorType: actor.principal.type,
+        actorId: actor.principal.id,
+        message: message || `Rolled back to commit ${commitId}`
+      },
       folderId: commit.folderId,
-      secretPath: commit.secretPath,
-      actorType: actor.principal.type,
-      actorId: actor.principal.id,
-      message: message || `Rollback (${mode}, ${scope}) to commit #${commit.commitNumber}`,
-      changes: plan.operations.map((op) => ({
-        secretKey: op.secretKey,
-        changeType: op.action === "delete" ? "delete" : "update",
-        snapshot:
-          op.action === "upsert"
-            ? { key: op.secretKey, value: op.value, comment: op.comment, isRedacted: false, tags: op.tags }
-            : null
-      }))
+      projectId,
+      reconstructNewFolders: true,
+      reconstructUpToCommit: String(commit.commitId)
     });
-
-    return {
-      restoredCount: plan.operations.length,
-      skippedKeys: plan.skippedKeys,
-      rollbackCommit,
-      envSlug: commit.envSlug,
-      secretPath: commit.secretPath,
-      scope
-    };
+    return { restoredCount: applied.totalChanges, envSlug, secretPath, scope, mode };
   };
 
   const pruneAllProjectsWithPolicies = async ({ now = new Date() }: { now?: Date } = {}) => {
     const policies = await secretVersionRetentionDAL.findAllActivePolicies();
     let prunedCount = 0;
-    let prunedCommits = 0;
 
     for (const policy of policies) {
       // eslint-disable-next-line no-await-in-loop
       const result = await pruneProjectVersions({ projectId: policy.projectId, now });
       prunedCount += result.prunedCount;
-      // eslint-disable-next-line no-await-in-loop
-      const pitrRes = await prunePitrCommitsForProject({ projectId: policy.projectId, now });
-      prunedCommits += pitrRes.prunedCommits;
     }
 
-    return {
-      projectsProcessed: policies.length,
-      prunedCount,
-      prunedCommits
-    };
+    return { projectsProcessed: policies.length, prunedCount };
   };
 
   return {
@@ -690,10 +561,9 @@ export const secretVersionCeServiceFactory = ({
     upsertRetentionPolicy,
     pruneVersionsForSecret,
     pruneProjectVersions,
-    prunePitrCommitsForProject,
     pruneAllProjectsWithPolicies,
-    recordPitrCommit,
     listPitrCommits,
+    listPitrAuthors,
     getPitrCommitDetail,
     rollbackPitrCommit
   };

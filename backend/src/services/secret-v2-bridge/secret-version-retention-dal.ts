@@ -10,8 +10,6 @@ export type TSecretVersionRetentionPolicyRow = {
   projectId: string;
   maxVersions: number | null;
   retentionDays: number | null;
-  maxPitrCommits: number | null;
-  pitrRetentionDays: number | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -34,15 +32,11 @@ export const secretVersionRetentionDALFactory = (db: TDbClient) => {
     {
       projectId,
       maxVersions,
-      retentionDays,
-      maxPitrCommits = null,
-      pitrRetentionDays = null
+      retentionDays
     }: {
       projectId: string;
       maxVersions: number | null;
       retentionDays: number | null;
-      maxPitrCommits?: number | null;
-      pitrRetentionDays?: number | null;
     },
     tx?: Knex
   ): Promise<TSecretVersionRetentionPolicyRow> => {
@@ -53,8 +47,6 @@ export const secretVersionRetentionDALFactory = (db: TDbClient) => {
           projectId,
           maxVersions,
           retentionDays,
-          maxPitrCommits,
-          pitrRetentionDays,
           createdAt: now,
           updatedAt: now
         })
@@ -62,8 +54,6 @@ export const secretVersionRetentionDALFactory = (db: TDbClient) => {
         .merge({
           maxVersions,
           retentionDays,
-          maxPitrCommits,
-          pitrRetentionDays,
           updatedAt: now
         })
         .returning("*");
@@ -79,8 +69,6 @@ export const secretVersionRetentionDALFactory = (db: TDbClient) => {
       return await (tx || db.replicaNode())<TSecretVersionRetentionPolicyRow>(CE_SECRET_VERSION_RETENTION_TABLE)
         .whereNotNull("maxVersions")
         .orWhereNotNull("retentionDays")
-        .orWhereNotNull("maxPitrCommits")
-        .orWhereNotNull("pitrRetentionDays")
         .select("*");
     } catch (error) {
       throw new DatabaseError({ error, name: "FindAllActiveSecretVersionRetentionPolicies" });

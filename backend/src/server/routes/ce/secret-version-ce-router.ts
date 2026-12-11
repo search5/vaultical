@@ -32,10 +32,21 @@ const DiffQuerySchema = z.object({
 
 const RetentionPolicyBodySchema = z.object({
   maxVersions: z.number().int().min(1).max(1000).nullable(),
-  retentionDays: z.number().int().min(1).max(3650).nullable(),
-  maxPitrCommits: z.number().int().min(1).max(1000).nullable().optional(),
-  pitrRetentionDays: z.number().int().min(1).max(3650).nullable().optional()
+  retentionDays: z.number().int().min(1).max(3650).nullable()
 });
+
+const PitrListQuerySchema = z.object({
+  envSlug: z.string().trim().min(1),
+  secretPath: z.string().default("/"),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  offset: z.coerce.number().int().min(0).default(0),
+  search: z.string().trim().max(256).optional(),
+  sort: z.enum(["asc", "desc"]).default("desc"),
+  authorId: z.string().trim().max(255).optional(),
+  authorType: z.string().trim().max(64).optional()
+});
+
+const PitrAuthorsQuerySchema = PitrListQuerySchema.pick({ envSlug: true, secretPath: true });
 
 const SecretVersionItemSchema = secretRawSchema.omit({ secretValue: true }).extend({
   isRedacted: z.boolean(),
@@ -97,8 +108,6 @@ const RetentionPolicyResponseSchema = z.object({
     projectId: z.string(),
     maxVersions: z.number().int().nullable(),
     retentionDays: z.number().int().nullable(),
-    maxPitrCommits: z.number().int().nullable().optional(),
-    pitrRetentionDays: z.number().int().nullable().optional(),
     updatedAt: z.date().nullable()
   })
 });
@@ -306,9 +315,7 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         actor: req.actor,
         projectId: req.params.projectId,
         maxVersions: req.body.maxVersions,
-        retentionDays: req.body.retentionDays,
-        maxPitrCommits: req.body.maxPitrCommits ?? null,
-        pitrRetentionDays: req.body.pitrRetentionDays ?? null
+        retentionDays: req.body.retentionDays
       });
       await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.UPDATE_PROJECT,
@@ -327,12 +334,7 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
     schema: {
       operationId: "ceListPitrCommitsV1",
       params: ProjectIdParamSchema,
-      querystring: z.object({
-        envSlug: z.string().trim().min(1),
-        secretPath: z.string().default("/"),
-        limit: z.coerce.number().int().min(1).max(100).default(25),
-        offset: z.coerce.number().int().min(0).default(0)
-      })
+      querystring: PitrListQuerySchema
     },
     onRequest: auth,
     handler: async (req) =>
@@ -342,7 +344,29 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         envSlug: req.query.envSlug,
         secretPath: req.query.secretPath,
         limit: req.query.limit,
-        offset: req.query.offset
+        offset: req.query.offset,
+        search: req.query.search,
+        sort: req.query.sort,
+        authorFilter: { actorId: req.query.authorId, actorType: req.query.authorType }
+      })
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/pitr/authors",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "ceListPitrAuthorsV1",
+      params: ProjectIdParamSchema,
+      querystring: PitrAuthorsQuerySchema
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.secretVersionCe.listPitrAuthors({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        envSlug: req.query.envSlug,
+        secretPath: req.query.secretPath
       })
   });
 
@@ -374,7 +398,6 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         .object({
           mode: z.enum(["to_commit", "revert_commit"]).default("to_commit"),
           scope: z.enum(["folder", "environment_recursive"]).default("folder"),
-          skipRedacted: z.boolean().default(false),
           message: z.string().max(256).optional()
         })
         .optional()
@@ -387,7 +410,6 @@ export const registerSecretVersionCeV1Router = async (server: FastifyZodProvider
         commitId: req.params.commitId,
         mode: req.body?.mode ?? "to_commit",
         scope: req.body?.scope ?? "folder",
-        skipRedacted: req.body?.skipRedacted ?? false,
         message: req.body?.message
       });
       await server.services.auditLogRecorderService.record(req.actor, { event: {
@@ -607,9 +629,7 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         actor: req.actor,
         projectId: req.params.projectId,
         maxVersions: req.body.maxVersions,
-        retentionDays: req.body.retentionDays,
-        maxPitrCommits: req.body.maxPitrCommits ?? null,
-        pitrRetentionDays: req.body.pitrRetentionDays ?? null
+        retentionDays: req.body.retentionDays
       });
       await server.services.auditLogRecorderService.record(req.actor, { event: {
           type: EventType.UPDATE_PROJECT,
@@ -629,12 +649,7 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
       hide: false,
       operationId: "ceListPitrCommitsV4",
       params: ProjectIdParamSchema,
-      querystring: z.object({
-        envSlug: z.string().trim().min(1),
-        secretPath: z.string().default("/"),
-        limit: z.coerce.number().int().min(1).max(100).default(25),
-        offset: z.coerce.number().int().min(0).default(0)
-      })
+      querystring: PitrListQuerySchema
     },
     onRequest: auth,
     handler: async (req) =>
@@ -644,7 +659,30 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         envSlug: req.query.envSlug,
         secretPath: req.query.secretPath,
         limit: req.query.limit,
-        offset: req.query.offset
+        offset: req.query.offset,
+        search: req.query.search,
+        sort: req.query.sort,
+        authorFilter: { actorId: req.query.authorId, actorType: req.query.authorType }
+      })
+  });
+
+  server.route({
+    method: "GET",
+    url: "/projects/:projectId/pitr/authors",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "ceListPitrAuthorsV4",
+      params: ProjectIdParamSchema,
+      querystring: PitrAuthorsQuerySchema
+    },
+    onRequest: auth,
+    handler: async (req) =>
+      server.services.secretVersionCe.listPitrAuthors({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        envSlug: req.query.envSlug,
+        secretPath: req.query.secretPath
       })
   });
 
@@ -678,7 +716,6 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         .object({
           mode: z.enum(["to_commit", "revert_commit"]).default("to_commit"),
           scope: z.enum(["folder", "environment_recursive"]).default("folder"),
-          skipRedacted: z.boolean().default(false),
           message: z.string().max(256).optional()
         })
         .optional()
@@ -691,7 +728,6 @@ export const registerSecretVersionCeV4Router = async (server: FastifyZodProvider
         commitId: req.params.commitId,
         mode: req.body?.mode ?? "to_commit",
         scope: req.body?.scope ?? "folder",
-        skipRedacted: req.body?.skipRedacted ?? false,
         message: req.body?.message
       })
   });

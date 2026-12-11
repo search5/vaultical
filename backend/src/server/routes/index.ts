@@ -602,7 +602,6 @@ import { secretSyncQueueFactory } from "@app/services/secret-sync/secret-sync-qu
 import { secretSyncServiceFactory } from "@app/services/secret-sync/secret-sync-service";
 import { secretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { secretTagServiceFactory } from "@app/services/secret-tag/secret-tag-service";
-import { secretPitrCeDALFactory } from "@app/services/secret-v2-bridge/secret-pitr-ce-dal";
 import { secretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { secretV2BridgeServiceFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-service";
 import { secretVersionCeServiceFactory } from "@app/services/secret-v2-bridge/secret-version-ce-service";
@@ -2922,7 +2921,6 @@ export const registerRoutes = async (
     telemetryService
   });
 
-  const secretPitrCeDAL = secretPitrCeDALFactory(db);
   const orgAdditionalPrivilegeCeDAL = orgAdditionalPrivilegeCeDALFactory(db);
   const orgAdditionalPrivilegeCeService = orgAdditionalPrivilegeCeServiceFactory({
     orgAdditionalPrivilegeCeDAL,
@@ -2951,8 +2949,7 @@ export const registerRoutes = async (
     secretValidationRuleService,
     projectFolderGrantDAL,
     orgDAL,
-    secretVersionRetentionDAL,
-    secretPitrDAL: secretPitrCeDAL
+    secretVersionRetentionDAL
   });
 
   const secretVersionCeService = secretVersionCeServiceFactory({
@@ -2960,7 +2957,7 @@ export const registerRoutes = async (
     folderDAL,
     secretVersionDAL: secretVersionV2BridgeDAL,
     secretVersionRetentionDAL,
-    secretPitrDAL: secretPitrCeDAL,
+    folderCommitService,
     kmsDataKeyService,
     secretsPermissionService,
     projectPermissionService,

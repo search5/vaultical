@@ -322,17 +322,17 @@ CE 라우터는 권한 검사 후 `folderCommitService`의 조회·비교·복�
 경로는 `ee/` 밖에서 존재를 확인한 것이며, `(미확인)`은 아직 존재 여부를 확인하지 못한 것이다. 이 목록의 구현은 시작되지 않았다.
 
 **삭제**
-- [ ] `backend/src/services/secret-v2-bridge/secret-pitr-ce-dal.ts` (자체 PITR DAL)
-- [ ] `backend/src/services/secret-v2-bridge/secret-pitr-ce-fns.ts`의 자체 커밋 기록·스냅샷 로직(`folderCommitService` 위임으로 교체, 파일 전체 삭제 여부는 구현 시 판단)
-- [ ] CE 쓰기·롤백 경로에서 `ce_pitr_commits`에 같은 변경을 다시 기록하는 호출 (`secret-version-ce-service.ts`, 이중 기록)
-- [ ] `ce_pitr_commits`, `ce_pitr_commit_changes` 테이블 (새 마이그레이션 `..._ce-pitr-drop.ts`, `down` 포함. 기존 `backend/src/db/migrations/20261210050000_ce-pitr-commits.ts`는 이미 `main`에 있으면 수정하지 않고 새 마이그레이션으로 제거. `upgrade-impact/changes/<name>.yaml` `database` 조각 추가)
-- [ ] `ce_secret_version_retention_policies`의 `maxPitrCommits`/`pitrRetentionDays` 컬럼 (`backend/src/db/migrations/20261208120000_ce-secret-version-retention-policies.ts` 등에서 추가된 경우만, 미결 항목과 함께 처리)
+- [x] `backend/src/services/secret-v2-bridge/secret-pitr-ce-dal.ts` (자체 PITR DAL) — **완료(2026-12-11): 파일 삭제**
+- [x] `backend/src/services/secret-v2-bridge/secret-pitr-ce-fns.ts`의 자체 커밋 기록·스냅샷 로직(`folderCommitService` 위임으로 교체, 파일 전체 삭제 여부는 구현 시 판단) — **완료(2026-12-11): 파일 삭제, 위임으로 교체**
+- [x] CE 쓰기·롤백 경로에서 `ce_pitr_commits`에 같은 변경을 다시 기록하는 호출 (`secret-version-ce-service.ts`, 이중 기록) — **완료(2026-12-11): `recordPitrCommitIfShared` 3곳과 의존성 제거(업스트림 `folderCommitService.createCommit`만 기록)**
+- [x] `ce_pitr_commits`, `ce_pitr_commit_changes` 테이블 (새 마이그레이션 `..._ce-pitr-drop.ts`, `down` 포함. 기존 `backend/src/db/migrations/20261210050000_ce-pitr-commits.ts`는 이미 `main`에 있으면 수정하지 않고 새 마이그레이션으로 제거. `upgrade-impact/changes/<name>.yaml` `database` 조각 추가) — **완료(2026-12-11): `20261211170000_ce-pitr-drop.ts`(up/down 검증, 706→707 체인), 업그레이드 조각 추가**
+- [x] `ce_secret_version_retention_policies`의 `maxPitrCommits`/`pitrRetentionDays` 컬럼 (`backend/src/db/migrations/20261208120000_ce-secret-version-retention-policies.ts` 등에서 추가된 경우만, 미결 항목과 함께 처리) — **완료(2026-12-11): 같은 마이그레이션에서 두 컬럼 제거, API·DAL·서비스에서 필드 제거(결정: CE는 PITR 커밋 보관을 두지 않는다)**
 
 **수정**
-- [ ] `backend/src/services/secret-v2-bridge/secret-version-ce-service.ts`: PITR 메서드(`listPitrCommits` 등)를 `folderCommitService` 위임으로 교체, 감사 로그를 Recorder로 이전, 정책 저장 시 이벤트 발행
-- [ ] `backend/src/services/secret-v2-bridge/secret-version-retention-dal.ts`, `secret-version-ce-fns.ts`: PITR 보관 필드 정리(미결 결정 후)
-- [ ] `backend/src/server/routes/ce/secret-version-ce-router.ts` (`maxPitrCommits` 입력 스키마, PITR 라우트 검색·필터 파라미터, 감사 호출을 `server.services.auditLog.createAuditLog`에서 Recorder로)
-- [ ] `backend/src/lib/cron/cron-job.ts`의 `CeSecretVersionRetentionCleanup` 핸들러(락 문구 없음, 프로젝트별 분산) 및 `backend/src/server/routes/index.ts`(소비자 등록, `folderCommitService` 주입)
+- [ ] `backend/src/services/secret-v2-bridge/secret-version-ce-service.ts`: PITR 메서드(`listPitrCommits` 등)를 `folderCommitService` 위임으로 교체, 감사 로그를 Recorder로 이전, 정책 저장 시 이벤트 발행 — **부분 완료(2026-12-11): `listPitrCommits`/`listPitrAuthors`/`getPitrCommitDetail`/`rollbackPitrCommit`를 `folderCommitService` 위임으로 교체(Recorder는 라우터에서 이미 사용). 미완료: 정책 변경 이벤트(`policy-changed`) 발행**
+- [x] `backend/src/services/secret-v2-bridge/secret-version-retention-dal.ts`, `secret-version-ce-fns.ts`: PITR 보관 필드 정리(미결 결정 후) — **완료(2026-12-11): PITR 보관 필드 정리**
+- [ ] `backend/src/server/routes/ce/secret-version-ce-router.ts` (`maxPitrCommits` 입력 스키마, PITR 라우트 검색·필터 파라미터, 감사 호출을 `server.services.auditLog.createAuditLog`에서 Recorder로) — **부분 완료(2026-12-11): 검색·정렬·작성자 필터 쿼리, `GET /pitr/authors` 추가(v1·v4), `maxPitrCommits`/`skipRedacted` 입력 제거. 미완료: 정책 변경 전용 감사 이벤트(현재 `UPDATE_PROJECT`)**
+- [ ] `backend/src/lib/cron/cron-job.ts`의 `CeSecretVersionRetentionCleanup` 핸들러(락 문구 없음, 프로젝트별 분산) 및 `backend/src/server/routes/index.ts`(소비자 등록, `folderCommitService` 주입) — **부분 완료: `folderCommitService` 주입 완료, PITR 정리는 제거(요약에서 `prunedCommits` 삭제). 프로젝트별 분산·소비자 등록은 미완료**
 - [ ] `backend/src/domains/platform/audit-log/ce/models/catalog/`에 보관 정책 변경, `CE_PITR_ROLLBACK` 스냅샷 타입 추가(파일 위치 `secrets.ts` 또는 `project.ts` 등은 구현 시 선택)
 - [ ] `frontend/src/hooks/api/secretPitrCe/index.ts`, `frontend/src/pages/secret-manager/SettingsPage/components/SecretVersionRetentionSection/CePitrTimelineSection.tsx`: 커밋 해시, 검색, 작성자 필터, Revert/Roll back 분리
 - [ ] v4: `frontend/src/pages/v4/data/secrets/{contract,live,demo}-commits.ts` 및 `contract-flows.ts`/`live-flows.ts`/`demo-flows.ts`, `frontend/src/pages/v4/secret-manager/OverviewPage/secrets/plan-gates.tsx`
@@ -340,13 +340,13 @@ CE 라우터는 권한 검사 후 `folderCommitService`의 조회·비교·복�
 
 **신규**
 - [ ] `policy-changed` 이벤트 정의와 소비자 (`ce.secret-version-retention.policy-changed.v1`, 소비자 이름 `ce-` 접두, 파일 위치 미확인)
-- [ ] 이중 기록 금지·위임 검증 테스트 `backend/src/services/secret-v2-bridge/secret-pitr-ce.test.ts` 개편, 소비자 테스트, 인메모리 Recorder 테스트 구성(`testing/build-audit-log.ts` 계열, 미확인)
+- [ ] 이중 기록 금지·위임 검증 테스트 `backend/src/services/secret-v2-bridge/secret-pitr-ce.test.ts` 개편, 소비자 테스트, 인메모리 Recorder 테스트 구성(`testing/build-audit-log.ts` 계열, 미확인) — **부분 완료(2026-12-11): `secret-pitr-ce.test.ts`를 위임 검증 7건으로 개편. 미완료: 소비자 테스트, 인메모리 Recorder 테스트**
 
 **테스트·E2E**
 - [ ] `backend/src/services/secret-v2-bridge/secret-version-ce-fns.test.ts`, `secret-version-ce-service.test.ts`, `backend/src/server/routes/ce/secret-version-ce-router.test.ts` 갱신 (6.1~6.4)
 - [ ] `e2e/tests/ce-secret-versioning.spec.ts` 갱신 (6.5), `e2e/screenshots/` 재촬영
 
 **미결 (구현 전 결정 필요)**
-- [ ] PITR 커밋 보관(`maxPitrCommits`/`pitrRetentionDays`)을 유지할지, 업스트림 커밋 정리 규칙(`folder-commit-queue.ts`, 미확인)과의 관계
+- [x] PITR 커밋 보관(`maxPitrCommits`/`pitrRetentionDays`)을 유지할지, 업스트림 커밋 정리 규칙(`folder-commit-queue.ts`, 미확인)과의 관계 — **결정(2026-12-11): 유지하지 않는다. 업스트림 커밋 정리 규칙을 그대로 따른다.**
 - [ ] 보관 정리 Cron 실행 시각(기존 문서의 00:30 UTC와 02:00 UTC 불일치) 확정
-- [ ] `scope: "environment_recursive"`와 `deepRollbackFolder` 매핑
+- [x] `scope: "environment_recursive"`와 `deepRollbackFolder` 매핑 — **결정(2026-12-11): `environment_recursive`는 `deepRollbackFolder`, `folder`는 `compareFolderStates`+`applyFolderStateDifferences`, `revert_commit`은 `revertCommitChanges`로 매핑**
