@@ -2902,17 +2902,6 @@ export const registerRoutes = async (
   });
 
   cronJob.register({
-    name: CronJobName.CeSsoOidcJwksRefresh,
-    pattern: "0 */6 * * *",
-    runHashTtlS: 12 * 60 * 60,
-    enabled: !appCfg.isSecondaryInstance,
-    handler: async () => {
-      // Periodic OIDC JWKS / discovery cache check across active configs
-      await db("ce_oauth2_configs").where({ isActive: true }).select("id").limit(1);
-    }
-  });
-
-  cronJob.register({
     name: CronJobName.CeSamlCertExpiryMonitor,
     pattern: "0 2 * * *",
     runHashTtlS: 48 * 60 * 60,
@@ -2952,7 +2941,7 @@ export const registerRoutes = async (
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
       const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-      await db("ce_scim_events").where("createdAt", "<", cutoff).del().catch(() => {});
+      await db("ce_scim_events").where("createdAt", "<", cutoff).del();
     }
   });
 
@@ -3040,16 +3029,6 @@ export const registerRoutes = async (
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
       await agentVaultCeService.scheduler.runOAuthRefreshSweep();
-    }
-  });
-
-  cronJob.register({
-    name: CronJobName.CeAvApprovalExpirySweep,
-    pattern: "*/5 * * * *",
-    runHashTtlS: 10 * 60,
-    enabled: !appCfg.isSecondaryInstance,
-    handler: async () => {
-      await agentVaultCeService.scheduler.runSessionCleanupSweep();
     }
   });
 

@@ -133,7 +133,7 @@
 - `manageGroupMemberships: true` + `pruneRemovedGroupMemberships: true` 시 IdP 클레임에서 제거된 그룹 멤버십도 CE 그룹에서 회수한다(Full Sync).
 
 ### 5.2. 설정 저장(`PUT`) 직후
-- 해당 조직의 Discovery/JWKS 캐시(`ce:sso:oidc:jwks:<orgId>`)를 **즉시 무효화**하여 다음 로그인 요청에서 새 `discoveryUrl`/`jwksUri`를 반영한다(Access Control 권한 캐시와 무관한 SSO 전용 캐시).
+- 현재 구현에는 Discovery/JWKS 영속 캐시가 없으므로 무효화할 대상이 없다. 설정을 바꾸면 다음 로그인 요청이 새 `discoveryUrl`/`jwksUri`를 그대로 사용한다.
 - `clientSecret`이 빈 문자열이거나 생략되면 기존 KMS 암호화 값을 **보존**하고, 새 값이 전달된 경우에만 재암호화 교체한다.
 - `allowedEmailDomains` 변경 시 이미 로그인된 세션은 유지하되 다음 로그인 시도부터 새 목록을 적용한다.
 
@@ -148,7 +148,7 @@
 
 ## 6. 백그라운드 작업
 
-- **`ce-sso-oidc-jwks-refresh`**: 활성 OIDC 조직 설정(`isActive: true`, `protocolMode: "oidc"`)의 Discovery 문서 및 JWKS 키셋을 사전 갱신해 IdP 키 로테이션 시 검증 실패를 방지한다. Cron Manager가 파드 간 *정확히 한 번* 실행을 보장하므로 핸들러 안에 락을 두지 않는다. **갱신 대상이 프로세스 메모리 캐시이면 `startLocalRefresh`(파드별), keyStore 공유 캐시이면 크론으로 구현하며 구현 시 둘 중 하나로 명시한다**(09 R3, 5.2의 `ce:sso:oidc:jwks:<orgId>`는 공유 캐시 키로 읽힌다). 원격 IdP 장애 시 마지막 정상 JWKS를 유지하고 `logger.warn`을 남긴다. 크론 틱은 빠르게 끝내고 조직별 갱신은 이벤트/큐로 분산한다. 크론 이름은 `CronJobName` 레지스트리(`backend/src/lib/cron/cron-job.ts`)에만 두고 한번 정하면 바꾸지 않는다.
+- **JWKS 사전 갱신 크론은 두지 않는다(R3 구현 결과)**: 검증기는 로그인 호출마다 JWKS 해석기를 새로 만들고 영속 캐시가 없어 미리 갱신할 대상이 없다. `ce-sso-oidc-jwks-refresh` 크론과 `CronJobName.CeSsoOidcJwksRefresh`는 삭제했다. 캐시를 도입하려면 그때 `startLocalRefresh`(프로세스 메모리) 또는 keyStore 공유 캐시와 크론 중 하나로 정한다.
 - `state`/PKCE 정리용 DB 폴백이나 정리 크론은 두지 않는다(2.2-1).
 
 ---
@@ -244,7 +244,7 @@
 - [ ] `services/sso-ce/sso-ce-policy-fns.ts` (존재 확인): 로그인 시점 정책만 남기고 강제 판정 로직 제거 여부 점검
 - [ ] `services/oauth2-sso-ce/oauth2-sso-ce-service.ts` (존재 확인): `UPDATE_ORG name:"ce-oauth2-sso:..."` 제거 → 전용 이벤트 + 커밋 후 Recorder, 권한 거부를 `permission.assert`로, JWKS 캐시 무효화 유지
 - [ ] `server/routes/ce/oauth2-sso-ce-router.ts` (존재 확인): 공개 라우트에 로그인 전용 요청 한도 적용
-- [ ] `lib/cron/cron-job.ts` (존재 확인, `CeSsoOidcJwksRefresh`): JWKS 갱신 크론 → 방식 확정 후 필요 시 `startLocalRefresh`(`lib/cron/local-refresh.ts`)로 이전, 핸들러 내부 락 제거
+- [x] `lib/cron/cron-job.ts`와 `server/routes/index.ts`의 `CeSsoOidcJwksRefresh` 크론 삭제(핸들러가 빈 조회뿐이었음)
 - [ ] `domains/platform/audit-log/ce/models/catalog/` (디렉터리 존재 확인): SSO 설정 이벤트 페이로드 스냅샷 타입 추가
 - [ ] 프론트엔드: `frontend/src/hooks/api/oauth2SsoCe/`, `frontend/src/pages/v4/data/sso/{contract,live,demo}.ts`, v3 `CeOAuth2SsoSection.tsx`, v4 `sso/ce-oauth2-section.tsx` (모두 존재 확인): 정책 필드·i18n 키가 3장·7장과 일치하는지 점검(스키마 변경 없음)
 

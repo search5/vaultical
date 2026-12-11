@@ -61,7 +61,6 @@ export const CronJobName = {
   CeSecretVersionRetentionCleanup: "ce-secret-version-retention-cleanup",
   CeAccessTempExpirySweep: "ce-access-temp-expiry-sweep",
   CeApprovalRequestExpirySweep: "ce-approval-request-expiry-sweep",
-  CeSsoOidcJwksRefresh: "ce-sso-oidc-jwks-refresh",
   CeSamlCertExpiryMonitor: "ce-saml-cert-expiry-monitor",
   CeLdapGroupSyncSweep: "ce-ldap-group-sync-sweep",
   CeScimRetentionSweep: "ce-scim-retention-sweep",
@@ -73,7 +72,6 @@ export const CronJobName = {
   CePamRecordingRetentionSweep: "ce-pam-recording-retention-sweep",
   CeAvSessionCleanup: "ce-av-session-cleanup",
   CeAvOAuthRefresh: "ce-av-oauth-refresh",
-  CeAvApprovalExpirySweep: "ce-av-approval-expiry-sweep",
   CeAvLogsRetentionSweep: "ce-av-logs-retention-sweep"
 } as const;
 
