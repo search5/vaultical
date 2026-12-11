@@ -259,7 +259,7 @@ export type TAuditLogCrlReason =
 
 export type TAuditLogExternalMigrationImportStatus = "imported" | "approval-required";
 
-export type TAuditLogObjectStorageType = "default" | "external";
+export type TAuditLogObjectStorageType = "default" | "external" | "s3-compatible";
 
 export type TAuditLogOrgAccessRemovalCause =
   | "removed-from-group"

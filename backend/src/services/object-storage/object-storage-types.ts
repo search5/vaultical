@@ -3,11 +3,13 @@ import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 
 export enum ObjectStorageType {
   Default = "default",
-  External = "external"
+  External = "external",
+  S3Compatible = "s3-compatible"
 }
 
 export type TStorageConfig =
   | { storageType: ObjectStorageType.Default }
+  | TS3CompatibleStorageConfig
   | {
       storageType: ObjectStorageType.External;
       appConnectionId: string;
@@ -18,6 +20,13 @@ export type TStorageConfig =
       // role, which has to match the external ID in that role's trust policy.
       projectType: ProjectType;
     };
+
+export type TS3CompatibleStorageConfig = {
+  storageType: ObjectStorageType.S3Compatible;
+  appConnectionId: string;
+  bucket: string;
+  keyPrefix?: string | null;
+};
 
 export type TStorageNamespace = {
   id: string;

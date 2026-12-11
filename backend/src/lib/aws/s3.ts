@@ -58,15 +58,19 @@ export const createS3Client = (args: {
 export const createS3Bucket = ({
   region,
   bucket,
-  credentials
+  credentials,
+  endpoint,
+  httpsAgent
 }: {
   region: string;
   bucket: string;
+  endpoint?: string;
+  httpsAgent?: Agent;
   // Null runs as the server's own AWS identity (the environment, the shared config file, or the pod's role), so it has to
   // be passed on purpose. Only default storage does.
   credentials: TS3Credentials | null;
 }) => {
-  const client = buildS3Client({ region, credentials: credentials ?? undefined });
+  const client = buildS3Client({ region, credentials: credentials ?? undefined, endpoint, httpsAgent });
   // The request timeout stops once the headers arrive, so a reply that stalls after them needs an overall limit.
   const sendOptions = () => ({ abortSignal: AbortSignal.timeout(S3_CALL_TIMEOUT_MS) });
 

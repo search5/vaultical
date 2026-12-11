@@ -13,6 +13,8 @@ import { ObjectStorageUploadOutcome, recordObjectStorageUploadMetric } from "@ap
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
+import { getS3CompatibleConnectionConfig } from "@app/services/app-connection/s3-compatible/s3-compatible-connection-fns";
+import { TS3CompatibleConnectionConfig } from "@app/services/app-connection/s3-compatible/s3-compatible-connection-types";
 import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
 import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
 import { getDefaultStorage } from "@app/services/object-storage/object-storage-default-fns";
@@ -20,7 +22,13 @@ import { getDefaultStorage } from "@app/services/object-storage/object-storage-d
 import { awsErrorLabel, isTemporaryAwsError, ObjectStorageError, toObjectStorageError } from "./object-storage-errors";
 import { assertNamespacesValid } from "./object-storage-namespace-fns";
 import { buildNamespaceFolder, buildObjectKey, buildOrgsFolder, buildProductFolder } from "./object-storage-path-fns";
-import { ObjectStorageErrorReason, ObjectStorageType, TStorageConfig, TStorageNamespace } from "./object-storage-types";
+import {
+  ObjectStorageErrorReason,
+  ObjectStorageType,
+  TS3CompatibleStorageConfig,
+  TStorageConfig,
+  TStorageNamespace
+} from "./object-storage-types";
 
 // An org may upload this much a UTC day to default storage on Infisical Cloud, across every product. Each upload counts
 // as at least 16 KiB, so many tiny files cost as much as a few large ones. It stops a modified client from filling
@@ -128,6 +136,45 @@ export const objectStorageServiceFactory = ({
     }
 
     return { s3: createS3Bucket({ region, bucket, credentials }), bucket, region, prefix: config.keyPrefix ?? null };
+  };
+
+  const $openS3Compatible = async (config: TS3CompatibleStorageConfig, orgId: string) => {
+    const { bucket } = config;
+    const fail = (reason: ObjectStorageErrorReason, details: ObjectStorageError["details"] = {}) =>
+      new ObjectStorageError({
+        reason,
+        storageType: ObjectStorageType.S3Compatible,
+        details: { bucket, ...details }
+      });
+
+    const raw = await appConnectionDAL.findById(config.appConnectionId);
+    if (!raw || raw.orgId !== orgId) {
+      throw fail(ObjectStorageErrorReason.ConnectionInvalid, { isConnectionMissing: true });
+    }
+    if (raw.app !== AppConnection.S3Compatible) {
+      throw fail(ObjectStorageErrorReason.ConnectionInvalid, { connectionName: raw.name, connectionApp: raw.app });
+    }
+
+    try {
+      const connection = await decryptAppConnection(raw, kmsDataKeyService);
+      const { region, endpoint, getHttpsAgent, credentials } = await getS3CompatibleConnectionConfig(
+        { credentials: (connection as unknown as TS3CompatibleConnectionConfig).credentials },
+        instanceConfigService
+      );
+      const httpsAgent = await getHttpsAgent?.();
+      return {
+        s3: createS3Bucket({ region, bucket, credentials, endpoint, httpsAgent }),
+        bucket,
+        region,
+        prefix: config.keyPrefix ?? null
+      };
+    } catch (err) {
+      logger.warn({ err }, `objectStorage: could not use the S3-compatible connection [appConnectionId=${raw.id}]`);
+      throw fail(ObjectStorageErrorReason.ConnectionInvalid, {
+        connectionName: raw.name,
+        cause: err instanceof BadRequestError ? err.message : "Infisical could not load the connection's credentials"
+      });
+    }
   };
 
   const capWarnedOn = new Map<string, string>();
@@ -266,8 +313,11 @@ export const objectStorageServiceFactory = ({
   const at = (config: TStorageConfig) => ({
     forOrg: async (orgId: string) => {
       const { storageType } = config;
-      const { s3, bucket, region, prefix } =
-        config.storageType === ObjectStorageType.Default ? $openDefault() : await $openExternal(config, orgId);
+      const { s3, bucket, region, prefix } = await (() => {
+        if (config.storageType === ObjectStorageType.Default) return $openDefault();
+        if (config.storageType === ObjectStorageType.S3Compatible) return $openS3Compatible(config, orgId);
+        return $openExternal(config, orgId);
+      })();
       const isDefault = storageType === ObjectStorageType.Default;
 
       const wrap = (error: unknown, step?: "list" | "write") =>

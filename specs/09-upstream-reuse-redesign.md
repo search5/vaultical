@@ -152,6 +152,7 @@ BullMQ는 "요청 처리 후 페이로드를 전달하는 이벤트성 작업"�
   - **CORS 검사(`presignCorsProbe`)** 와 브라우저 직접 다운로드는 공급자별 CORS 설정 안내가 다르다.
   - **SSRF**: 고객이 지정하는 `endpoint`는 연결 단계에서 검증한다(기존 `s3-compatible` 연결의 검증 범위는 미확인, 구현 시 확인하고 부족하면 Agent Vault S2의 연결 시점 IP 검사를 재사용).
   - **FIPS 이미지**: 비-AWS 엔드포인트의 TLS와 서명 해시 동작은 구현 시 확인한다.
+- **진행(2026-12-11)**: 구현 순서 (1) 중 `s3-compatible` 종류를 추가했다(`ObjectStorageType.S3Compatible`, 기존 `s3-compatible` 연결의 엔드포인트·SSRF 방어 에이전트 재사용, 보존 태그는 `default`에만 붙임). `IObjectStore` 일반화는 `azure-blob` 단계에서 한다. PAM/AV 이전과 `azure-blob`은 남음.
 - **미확인**: 기존 `azure-blob-storage` 연결의 인증 방식(계정 키 또는 서비스 주체)과 SAS 발급 권한 범위, Azure와 GCS의 create-only 동작.
 - **PAM 녹화 이전 전까지**: PAM 녹화는 현재 S3 클라이언트(엔드포인트, path-style)를 유지한다. 이전은 (1) 이후에 한다.
 

@@ -28,6 +28,18 @@ vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), war
 vi.mock("@app/services/app-connection/app-connection-fns", () => ({
   decryptAppConnection: vi.fn(async (raw: object) => raw)
 }));
+const compat = vi.hoisted(() => ({
+  agent: { tag: "ssrf-agent" } as unknown,
+  getHttpsAgent: undefined as undefined | (() => Promise<unknown>)
+}));
+vi.mock("@app/services/app-connection/s3-compatible/s3-compatible-connection-fns", () => ({
+  getS3CompatibleConnectionConfig: vi.fn(async () => ({
+    region: "us-east-1",
+    endpoint: "https://minio.example.com",
+    getHttpsAgent: compat.getHttpsAgent,
+    credentials: { accessKeyId: "AK", secretAccessKey: "SK" }
+  }))
+}));
 vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
   getAwsConnectionConfig: vi.fn(async () => ({ credentials: { accessKeyId: "ASIA", secretAccessKey: "s" } }))
 }));
@@ -425,5 +437,46 @@ describe("the startup check of default storage", () => {
     await service.checkDefaultStorage();
     expect(logger.error).toHaveBeenCalledWith(denied, expect.stringContaining("can't be listed"));
     expect(bucketClient.writeTestObject).not.toHaveBeenCalled();
+  });
+});
+
+describe("s3-compatible storage", () => {
+  const config = {
+    storageType: ObjectStorageType.S3Compatible as const,
+    appConnectionId: CONNECTION_ID,
+    bucket: "minio-bucket",
+    keyPrefix: "inf"
+  };
+  const connection = { id: CONNECTION_ID, orgId: ORG_ID, app: AppConnection.S3Compatible, name: "minio" };
+
+  test("signs against the connection's endpoint with its credentials and no retention tag requirement", async () => {
+    compat.getHttpsAgent = async () => compat.agent;
+    const { service } = build({ connection });
+    const location = await service.at(config).forOrg(ORG_ID);
+    const { key } = await location.namespace(logs).folder({ sessionId: "sess-2" }).presignPut(put);
+
+    expect(key).toBe(`inf/orgs/${ORG_ID}/agent-vault/sessions/sess-2/logs/chunk.json.enc`);
+    expect(createS3Bucket).toHaveBeenCalledWith({
+      region: "us-east-1",
+      bucket: "minio-bucket",
+      credentials: { accessKeyId: "AK", secretAccessKey: "SK" },
+      endpoint: "https://minio.example.com",
+      httpsAgent: compat.agent
+    });
+  });
+
+  test("refuses a connection of another app type", async () => {
+    const { service } = build({ connection: { ...connection, app: AppConnection.AWS } });
+    await expect(service.at(config).forOrg(ORG_ID)).rejects.toMatchObject({
+      reason: ObjectStorageErrorReason.ConnectionInvalid
+    });
+  });
+
+  test("treats another organization's connection as missing", async () => {
+    const { service } = build({ connection: { ...connection, orgId: "other-org" } });
+    await expect(service.at(config).forOrg(ORG_ID)).rejects.toMatchObject({
+      reason: ObjectStorageErrorReason.ConnectionInvalid,
+      details: expect.objectContaining({ isConnectionMissing: true })
+    });
   });
 });
