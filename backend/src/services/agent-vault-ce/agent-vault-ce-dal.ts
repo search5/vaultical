@@ -1007,6 +1007,28 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
     }
   };
 
+  const listSessionLogsPage = async (
+    projectId: string,
+    { limit, after }: { limit: number; after?: { createdAt: Date; id: string } }
+  ): Promise<TAvSessionLogRow[]> => {
+    try {
+      const query = db
+        .replicaNode()<TAvSessionLogRow>("ce_av_session_logs")
+        .where({ projectId })
+        .orderBy([
+          { column: "createdAt", order: "desc" },
+          { column: "id", order: "desc" }
+        ])
+        .limit(limit + 1);
+      if (after) {
+        void query.whereRaw('("createdAt", "id") < (?, ?)', [after.createdAt, after.id]);
+      }
+      return await query;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CeAvListSessionLogsPage" });
+    }
+  };
+
   // Quotas & Usage
   const listQuotas = async (projectId: string): Promise<TAvQuotaRow[]> => {
     try {
@@ -1268,6 +1290,7 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
     deleteHook,
     createSessionLog,
     listSessionLogs,
+    listSessionLogsPage,
     listQuotas,
     upsertQuota,
     deleteQuota,

@@ -178,4 +178,32 @@ describe("agent-vault-ce-service", () => {
     expect(createAccessBundle).not.toHaveBeenCalled();
     await expect(svc.createAccessBundle(actor, "proj-1", { name: "b", rules: [{ credentialId: "c1" }] })).resolves.toBeDefined();
   });
+  it("pages session logs with a cursor and hides the probe row", async () => {
+    const t = (n: number) => new Date(Date.UTC(2026, 11, 11, 10, n));
+    const listSessionLogsPage = vi.fn().mockResolvedValue([
+      { id: "3", createdAt: t(3) },
+      { id: "2", createdAt: t(2) },
+      { id: "1", createdAt: t(1) }
+    ]);
+    const svc = agentVaultCeServiceFactory({
+      agentVaultCeDAL: { listSessionLogsPage } as never,
+      kmsDataKeyService: {} as never,
+      orgPermissionService: {
+        getOrgPermission: vi.fn().mockResolvedValue({ can: () => true, assert: () => undefined })
+      } as never,
+      keyStore: {} as never
+    } as never);
+    const actor = { org: { id: "org-1" }, principal: { type: "user", id: "user-1" } } as never;
+
+    const first = await svc.listSessionLogs(actor, "proj-1", { limit: 2 });
+    expect(first.logs.map((l: { id: string }) => l.id)).toEqual(["3", "2"]);
+    expect(first.nextCursor).toBeTruthy();
+
+    await svc.listSessionLogs(actor, "proj-1", { limit: 2, cursor: first.nextCursor as string });
+    expect(listSessionLogsPage).toHaveBeenLastCalledWith("proj-1", {
+      limit: 2,
+      after: { createdAt: t(2), id: "2" }
+    });
+    await expect(svc.listSessionLogs(actor, "proj-1", { cursor: "garbage" })).rejects.toThrow(/cursor/i);
+  });
 });

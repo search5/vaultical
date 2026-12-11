@@ -761,7 +761,11 @@ const registerAgentVaultRoutes = async (
       hide,
       operationId: `ceAvListSessionLogs${versionTag}`,
       params: z.object({ projectId: z.string().min(1) }),
-      querystring: z.object({ format: z.enum(["json", "csv"]).optional() })
+      querystring: z.object({
+        format: z.enum(["json", "csv"]).optional(),
+        limit: z.coerce.number().int().min(1).max(500).optional(),
+        cursor: z.string().min(1).max(512).optional()
+      })
     },
     onRequest: auth,
     handler: async (req, reply) => {
@@ -776,9 +780,10 @@ const registerAgentVaultRoutes = async (
           .header("Content-Disposition", 'attachment; filename="agent-vault-logs.csv"')
           .send(exported.body);
       }
-      return {
-        logs: await server.services.agentVaultCe.listSessionLogs(req.actor, req.params.projectId)
-      };
+      return server.services.agentVaultCe.listSessionLogs(req.actor, req.params.projectId, {
+        limit: req.query.limit,
+        cursor: req.query.cursor
+      });
     }
   });
 

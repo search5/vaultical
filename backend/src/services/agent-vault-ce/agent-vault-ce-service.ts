@@ -25,6 +25,7 @@ import {
   validateTargetUrlSsrf
 } from "./agent-vault-ce-fns";
 import { guardedFetch } from "./agent-vault-ce-guarded-fetch";
+import { decodeLogCursor, paginateLogRows } from "./agent-vault-ce-log-cursor";
 import { evaluateMcpToolCalls, findBundleHostConflict, validateMcpCustomHeaders, validateMcpServerUrl } from "./agent-vault-ce-mcp-fns";
 import { createAgentVaultCeScheduler } from "./agent-vault-ce-scheduler";
 import {
@@ -817,9 +818,19 @@ export const agentVaultCeServiceFactory = ({
     return { deleted: true };
   };
 
-  const listSessionLogs = async (actor: TActorContext, projectId: string) => {
+  const listSessionLogs = async (
+    actor: TActorContext,
+    projectId: string,
+    page: { limit?: number; cursor?: string } = {}
+  ) => {
     await assertOrgMember(actor);
-    return agentVaultCeDAL.listSessionLogs(projectId);
+    const limit = Math.min(Math.max(page.limit ?? 200, 1), 500);
+    const rows = await agentVaultCeDAL.listSessionLogsPage(projectId, {
+      limit,
+      after: page.cursor ? decodeLogCursor(page.cursor) : undefined
+    });
+    const { items, nextCursor } = paginateLogRows(rows, limit);
+    return { logs: items, nextCursor };
   };
 
   const exportSessionLogs = async (
