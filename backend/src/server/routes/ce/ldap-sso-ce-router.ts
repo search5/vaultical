@@ -173,7 +173,7 @@ export const registerLdapSsoCeV1Router = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/resolve",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: authRateLimit },
     schema: {
       hide: true,
       operationId: "ceResolveLdapSsoV1",

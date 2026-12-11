@@ -243,9 +243,9 @@
 - [ ] `services/sso-ce/sso-ce-session-service.ts` (존재 확인): 사용자 해석을 이메일 → alias 순서로 변경, OIDC placeholder 채택, 프로필 동기화(무중단), `enforceSso` 중복 판정 삭제, 레거시 감사 호출 → Recorder, 그룹 변경을 `within(tx)`/중복 제거 이벤트 규칙에 맞춤 — **부분 완료(2026-12-11): 이메일 → alias 순서 해석(`resolveUsersBySsoExternalId`, 모호하면 `ForbiddenRequestError`), OIDC 전용 placeholder 채택(`adoptProvisionedShadowUser`), 첫 로그인 alias 저장(OIDC `sub`, SAML NameID), 로그인 후 무중단 프로필 동기화(`syncSsoUserProfile`, SSO 강제+도메인 소유일 때만). 미완료: LDAP alias 키(OQ), `enforceSso` 중복 판정 삭제 확인, Recorder 전환, 그룹 변경 `within(tx)` 정렬**
 - [ ] `services/sso-ce/sso-ce-policy-fns.ts` (존재 확인): 로그인 시점 정책만 남기고 강제 판정 로직 제거 여부 점검
 - [ ] `services/oauth2-sso-ce/oauth2-sso-ce-service.ts` (존재 확인): `UPDATE_ORG name:"ce-oauth2-sso:..."` 제거 → 전용 이벤트 + 커밋 후 Recorder, 권한 거부를 `permission.assert`로, JWKS 캐시 무효화 유지
-- [ ] `server/routes/ce/oauth2-sso-ce-router.ts` (존재 확인): 공개 라우트에 로그인 전용 요청 한도 적용
+- [x] `server/routes/ce/oauth2-sso-ce-router.ts` (존재 확인): 공개 라우트에 로그인 전용 요청 한도 적용 — 완료(2026-12-11): 공개 라우트(`providers`, `resolve`, `login`, `callback`) 모두 `authRateLimit`, `sso-public-rate-limit.test.ts`로 검증
 - [x] `lib/cron/cron-job.ts`와 `server/routes/index.ts`의 `CeSsoOidcJwksRefresh` 크론 삭제(핸들러가 빈 조회뿐이었음)
-- [ ] `domains/platform/audit-log/ce/models/catalog/` (디렉터리 존재 확인): SSO 설정 이벤트 페이로드 스냅샷 타입 추가
+- [x] `domains/platform/audit-log/ce/models/catalog/` (디렉터리 존재 확인): SSO 설정 이벤트 페이로드 스냅샷 타입 추가 — 완료: `CE_SSO_CONFIG_UPSERT`/`DELETE`(`TCeSsoProtocol`)
 - [ ] 프론트엔드: `frontend/src/hooks/api/oauth2SsoCe/`, `frontend/src/pages/v4/data/sso/{contract,live,demo}.ts`, v3 `CeOAuth2SsoSection.tsx`, v4 `sso/ce-oauth2-section.tsx` (모두 존재 확인): 정책 필드·i18n 키가 3장·7장과 일치하는지 점검(스키마 변경 없음)
 
 **마이그레이션**
@@ -257,5 +257,5 @@
 - [ ] `e2e/tests/ce-oauth2-sso.spec.ts` (존재 확인): 8.2-5 시나리오 추가
 
 **삭제**
-- [ ] 레거시 `auditLogService` 호출과 `ce-oauth2-sso:` 이름 문자열
+- [x] 레거시 `auditLogService` 호출과 `ce-oauth2-sso:` 이름 문자열 — 완료: 서비스·라우트에 `UPDATE_ORG` 우회와 `ce-*-sso:` 문자열 없음(Recorder 사용)
 - [ ] JWKS 갱신 핸들러 안의 분산 락 코드(있다면)

@@ -310,11 +310,11 @@
 **코드**
 - [ ] `services/ldap-sso-ce/ldap-sso-ce-service.ts` (존재 확인): 레거시 감사 호출 → 커밋 후 Recorder(회수는 실행 단위 요약), 권한 거부 `permission.assert`, 조직별 동기화 이벤트 발행/소비 분리, `sync-now` 이벤트 발행, 설정 삭제·비활성화 시 알림 정리
 - [ ] `services/sso-ce/sso-ce-session-service.ts` (존재 확인): 03 문서 체크리스트와 공통
-- [ ] `server/routes/ce/ldap-sso-ce-router.ts` (존재 확인): 공개 라우트 로그인 전용 요청 한도, `sync-now` 라우트 확인
+- [ ] `server/routes/ce/ldap-sso-ce-router.ts` (존재 확인): 공개 라우트 로그인 전용 요청 한도, `sync-now` 라우트 확인 — **부분 완료(2026-12-11): 공개 `resolve`/`login`은 `authRateLimit` 적용, `sync-now` 라우트 확인은 미완료**
 - [ ] `lib/cron/cron-job.ts` (존재 확인, `CeLdapGroupSyncSweep`): 틱을 "대상 조직 선별 + 이벤트 발행"으로 축소, 핸들러 내부 락 삭제. `ce-ldap-health-check`는 현재 `CronJobName`에 항목이 **없음**(확인함, 신규 구현 필요)
 - [ ] 아웃박스 이벤트 정의와 소비자 신규(`domains/platform/events/` 규칙, 디렉터리 존재 확인), `server/routes/index.ts` 등록
 - [ ] `services/alert/providers/`에 `ldap.connection-health` Provider 신규(디렉터리 존재 확인) + 레지스트리 등록
-- [ ] `domains/platform/audit-log/ce/models/catalog/` (존재 확인): LDAP 이벤트 페이로드 스냅샷 타입
+- [ ] `domains/platform/audit-log/ce/models/catalog/` (존재 확인): LDAP 이벤트 페이로드 스냅샷 타입 — **부분 완료: 설정 이벤트는 공용 `CE_SSO_CONFIG_*`(protocol=ldap)로 충족, 동기화·헬스 이벤트는 미완료**
 - [ ] 프론트엔드: `frontend/src/hooks/api/ldapSsoCe/`, v3 `CeLdapSsoSection.tsx`, v4 `sso/ce-ldap-section.tsx`, `pages/v4/data/sso/*.ts`, 로그인 페이지 2종 (모두 존재 확인): Sync Now 훅·버튼 존재 여부 점검
 
 **마이그레이션**

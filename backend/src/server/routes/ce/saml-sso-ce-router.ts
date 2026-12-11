@@ -167,7 +167,7 @@ export const registerSamlSsoCeV1Router = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/resolve",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: authRateLimit },
     schema: {
       hide: true,
       operationId: "ceResolveSamlPublicProviderV1",
@@ -194,7 +194,7 @@ export const registerSamlSsoCeV1Router = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/metadata/:orgSlug",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: authRateLimit },
     schema: {
       hide: true,
       operationId: "ceGetSamlSpMetadataV1",

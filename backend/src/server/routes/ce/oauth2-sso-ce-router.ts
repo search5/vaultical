@@ -178,7 +178,7 @@ export const registerOAuth2SsoCeV1Router = async (server: FastifyZodProvider) =>
   server.route({
     method: "GET",
     url: "/providers/:orgSlug",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: authRateLimit },
     schema: {
       hide: true,
       operationId: "ceGetOAuth2PublicProviderV1",
@@ -199,7 +199,7 @@ export const registerOAuth2SsoCeV1Router = async (server: FastifyZodProvider) =>
   server.route({
     method: "GET",
     url: "/resolve",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: authRateLimit },
     schema: {
       hide: true,
       operationId: "ceResolveOAuth2PublicProviderV1",
