@@ -825,13 +825,19 @@ export const pamCeDALFactory = (db: TDbClient) => {
     return saved;
   };
 
-  const expireStaleSessions = async (now: Date = new Date()): Promise<number> => {
-    return db("ce_pam_sessions")
-      .where({ status: "active" })
-      .whereNotNull("expiresAt")
-      .andWhere("expiresAt", "<=", now)
-      .update({ status: "terminated", endedAt: now })
-      .catch(() => 0);
+  const expireStaleSessions = async (
+    now: Date = new Date()
+  ): Promise<Array<{ id: string; orgId: string; accountId: string }>> => {
+    try {
+      return await db("ce_pam_sessions")
+        .where({ status: "active" })
+        .whereNotNull("expiresAt")
+        .andWhere("expiresAt", "<=", now)
+        .update({ status: "terminated", endedAt: now })
+        .returning(["id", "orgId", "accountId"]);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CePamExpireStaleSessions" });
+    }
   };
 
   const pruneExpiredRecordings = async (retentionDays = 90): Promise<number> => {

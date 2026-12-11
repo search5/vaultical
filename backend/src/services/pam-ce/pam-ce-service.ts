@@ -9,6 +9,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { TObjectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 
 import { TPamRecordingStorageInput, validatePamRecordingStorageInput } from "./pam-ce-ad-fns";
@@ -64,6 +65,12 @@ type TPamCeServiceDeps = {
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItemPrimary" | "deleteItem">;
   objectStorage: Pick<TObjectStorageServiceFactory, "at">;
+  onSessionEnded?: (session: {
+    orgId: string;
+    sessionId: string;
+    accountId: string;
+    accountName: string;
+  }) => Promise<void>;
 };
 
 export type TPamCeServiceFactory = ReturnType<typeof pamCeServiceFactory>;
@@ -93,7 +100,8 @@ export const pamCeServiceFactory = ({
   orgPermissionService,
   kmsDataKeyService,
   keyStore,
-  objectStorage
+  objectStorage,
+  onSessionEnded
 }: TPamCeServiceDeps) => {
   const recordingStorage = createPamRecordingStorageResolver({
     objectStorage,
@@ -1054,7 +1062,27 @@ export const pamCeServiceFactory = ({
     }
   };
 
-  const runSessionTtlEnforcer = async () => pamCeDAL.expireStaleSessions();
+  const runSessionTtlEnforcer = async () => {
+    const ended = await pamCeDAL.expireStaleSessions();
+    if (onSessionEnded) {
+      await Promise.all(
+        ended.map(async (session) => {
+          try {
+            const account = await pamCeDAL.findAccountById(session.orgId, session.accountId);
+            await onSessionEnded({
+              orgId: session.orgId,
+              sessionId: session.id,
+              accountId: session.accountId,
+              accountName: account?.name ?? "(deleted account)"
+            });
+          } catch (error) {
+            logger.error(error, `ce-pam: failed to record the end of session [sessionId=${session.id}]`);
+          }
+        })
+      );
+    }
+    return ended.length;
+  };
   const runRecordingRetentionSweep = async () => pamCeDAL.pruneExpiredRecordings(90);
 
   const scheduler = createPamCeScheduler({

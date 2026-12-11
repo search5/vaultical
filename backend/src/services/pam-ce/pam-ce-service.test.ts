@@ -82,6 +82,8 @@ const baseAccount: TPamAccountRow = {
   updatedAt: now
 };
 
+vi.mock("@app/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+
 describe("pam-ce-service", () => {
   it("encrypts account credentials and hides ciphertext from public response", async () => {
     const dal = {
@@ -301,5 +303,47 @@ describe("pam-ce-service", () => {
     expect(stored.storageBackend).toBe("object-storage");
     expect(store.size).toBe(1);
     expect((await svc.getSessionRecording(makeActor(), "sess-1")).content).toBe("recorded output");
+  });
+  describe("runSessionTtlEnforcer", () => {
+    const build = (onSessionEnded?: ReturnType<typeof vi.fn>) => {
+      const dal = {
+        expireStaleSessions: vi.fn().mockResolvedValue([
+          { id: "s1", orgId: "org-1", accountId: "acc-1" },
+          { id: "s2", orgId: "org-2", accountId: "acc-2" }
+        ]),
+        findAccountById: vi.fn().mockImplementation(async (_org: string, id: string) =>
+          id === "acc-1" ? { id, name: "DBA" } : null
+        )
+      } as unknown as TPamCeDALFactory;
+      const svc = pamCeServiceFactory({
+        pamCeDAL: dal,
+        pamApproval: { findActiveGrant: vi.fn() },
+        orgPermissionService: makePerm(true),
+        kmsDataKeyService: makeKms(),
+        keyStore: makeKeyStore(),
+        objectStorage: { at: vi.fn() } as never,
+        onSessionEnded
+      });
+      return svc;
+    };
+
+    it("reports each session it expired with the account name", async () => {
+      const onSessionEnded = vi.fn().mockResolvedValue(undefined);
+      const count = await build(onSessionEnded).runSessionTtlEnforcer();
+      expect(count).toBe(2);
+      expect(onSessionEnded).toHaveBeenCalledWith({ orgId: "org-1", sessionId: "s1", accountId: "acc-1", accountName: "DBA" });
+      expect(onSessionEnded).toHaveBeenCalledWith({
+        orgId: "org-2",
+        sessionId: "s2",
+        accountId: "acc-2",
+        accountName: "(deleted account)"
+      });
+    });
+
+    it("keeps going when reporting one session fails", async () => {
+      const onSessionEnded = vi.fn().mockRejectedValueOnce(new Error("audit down")).mockResolvedValue(undefined);
+      await expect(build(onSessionEnded).runSessionTtlEnforcer()).resolves.toBe(2);
+      expect(onSessionEnded).toHaveBeenCalledTimes(2);
+    });
   });
 });

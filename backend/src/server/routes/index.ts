@@ -3086,6 +3086,12 @@ export const registerRoutes = async (
         if (!objectStorageRef.current) throw new Error("Object storage is not ready yet");
         return objectStorageRef.current.at(...args);
       }
+    },
+    onSessionEnded: async ({ orgId, sessionId, accountId, accountName }) => {
+      const actor = await actorContextService.system({ orgId });
+      await domains.auditLog.auditLogRecorderService.record(actor, {
+        event: { type: EventType.PAM_SESSION_END, metadata: { sessionId, accountId, accountName } }
+      });
     }
   });
 
