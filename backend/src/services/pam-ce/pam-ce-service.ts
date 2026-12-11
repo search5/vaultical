@@ -65,6 +65,13 @@ type TPamCeServiceDeps = {
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItemPrimary" | "deleteItem">;
   objectStorage: Pick<TObjectStorageServiceFactory, "at">;
+  onPostureChecked?: (check: {
+    actor: TActorContext;
+    accountId: string;
+    accountName: string;
+    compliant: boolean;
+    failedChecks: string[];
+  }) => Promise<void>;
   onSessionEnded?: (session: {
     orgId: string;
     sessionId: string;
@@ -101,6 +108,7 @@ export const pamCeServiceFactory = ({
   kmsDataKeyService,
   keyStore,
   objectStorage,
+  onPostureChecked,
   onSessionEnded
 }: TPamCeServiceDeps) => {
   const recordingStorage = createPamRecordingStorageResolver({
@@ -495,6 +503,19 @@ export const pamCeServiceFactory = ({
     // Phase 4: Evaluate active device posture policies
     const posturePolicies = await pamCeDAL.listDevicePosturePolicies(actor.org.id);
     const postureResult = evaluateDevicePosture(opts.devicePosture, posturePolicies);
+    if (onPostureChecked && posturePolicies.some((policy) => policy.isActive)) {
+      try {
+        await onPostureChecked({
+          actor,
+          accountId: account.id,
+          accountName: account.name,
+          compliant: postureResult.compliant,
+          failedChecks: postureResult.violations
+        });
+      } catch (error) {
+        logger.error(error, `ce-pam: failed to record the device posture check [accountId=${account.id}]`);
+      }
+    }
     if (!postureResult.compliant) {
       throw new ForbiddenRequestError({
         message: `Device posture check failed: ${postureResult.violations.join("; ")}`

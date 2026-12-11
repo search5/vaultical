@@ -144,6 +144,7 @@ describe("pam-ce-service", () => {
       createSessionActivity: vi.fn().mockResolvedValue({})
     } as unknown as TPamCeDALFactory;
 
+    const onPostureChecked = vi.fn().mockResolvedValue(undefined);
     const findActiveGrant = vi
       .fn()
       .mockResolvedValueOnce(null)
@@ -154,7 +155,8 @@ describe("pam-ce-service", () => {
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
       keyStore: makeKeyStore(),
-      objectStorage: { at: vi.fn() } as never
+      objectStorage: { at: vi.fn() } as never,
+      onPostureChecked
     });
 
     // Fails posture check
@@ -164,6 +166,10 @@ describe("pam-ce-service", () => {
         devicePosture: { diskEncrypted: false }
       })
     ).rejects.toThrow("Device posture check failed");
+
+    expect(onPostureChecked).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actor: expect.anything(), accountId: "acc-1", compliant: false, failedChecks: [expect.stringContaining("Encryption Required")] })
+    );
 
     // Passes posture but missing JIT approval grant
     await expect(
@@ -178,6 +184,7 @@ describe("pam-ce-service", () => {
       clientIp: "127.0.0.1",
       devicePosture: { diskEncrypted: true }
     });
+    expect(onPostureChecked).toHaveBeenLastCalledWith(expect.objectContaining({ compliant: true, failedChecks: [] }));
     expect(ticketRes.ticket.startsWith("pam_tkt_")).toBe(true);
     expect(ticketRes.session.id).toBe("sess-1");
 

@@ -3087,6 +3087,22 @@ export const registerRoutes = async (
         return objectStorageRef.current.at(...args);
       }
     },
+    onPostureChecked: async ({ actor, accountId, accountName, compliant, failedChecks }) => {
+      await domains.auditLog.auditLogRecorderService.record(actor, {
+        event: {
+          type: EventType.PAM_DEVICE_POSTURE_CHECK,
+          metadata: {
+            accountId,
+            accountName,
+            accessType: "session",
+            status: compliant ? "passed" : "failed",
+            deviceSerialNumber: "unknown",
+            failedChecks,
+            via: "browser"
+          }
+        }
+      });
+    },
     onSessionEnded: async ({ orgId, sessionId, accountId, accountName }) => {
       const actor = await actorContextService.system({ orgId });
       await domains.auditLog.auditLogRecorderService.record(actor, {
