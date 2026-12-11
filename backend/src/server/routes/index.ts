@@ -558,6 +558,8 @@ import { agentVaultCeDALFactory } from "@app/services/agent-vault-ce/agent-vault
 import { agentVaultCeServiceFactory } from "@app/services/agent-vault-ce/agent-vault-ce-service";
 import { pamCeDALFactory } from "@app/services/pam-ce/pam-ce-dal";
 import { pamCeServiceFactory } from "@app/services/pam-ce/pam-ce-service";
+import { samlCertificateAlertDALFactory } from "@app/services/alert/providers/saml-certificate-alert-dal";
+import { samlCertificateAlertProviderFactory } from "@app/services/alert/providers/saml-certificate-alert-provider";
 import { scimCeDALFactory } from "@app/services/scim-ce/scim-ce-dal";
 import { scimCeUserDeactivatedConsumerFactory } from "@app/services/scim-ce/scim-ce-user-deactivated-consumer";
 import { scimCeServiceFactory } from "@app/services/scim-ce/scim-ce-service";
@@ -1057,6 +1059,12 @@ export const registerRoutes = async (
     auditLogStreamAlertProviderFactory({
       orgPermissionService,
       auditLogStreamAlertDAL: auditLogStreamAlertDALFactory(db)
+    })
+  );
+  alertProviderRegistry.register(
+    samlCertificateAlertProviderFactory({
+      orgPermissionService,
+      samlCertificateAlertDAL: samlCertificateAlertDALFactory(db)
     })
   );
   alertProviderRegistry.register(
@@ -2902,26 +2910,6 @@ export const registerRoutes = async (
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
       await accessApprovalCeService.runApprovalExpirySweep();
-    }
-  });
-
-  cronJob.register({
-    name: CronJobName.CeSamlCertExpiryMonitor,
-    pattern: "0 2 * * *",
-    runHashTtlS: 48 * 60 * 60,
-    enabled: !appCfg.isSecondaryInstance,
-    handler: async () => {
-      const expiringSoon = await db("ce_saml_configs")
-        .where({ isActive: true })
-        .whereNotNull("certNotAfter")
-        .andWhere("certNotAfter", "<=", new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
-        .select("id", "orgId", "certNotAfter");
-      if (expiringSoon.length) {
-        logger.warn(
-          { count: expiringSoon.length },
-          "CE SAML IdP certificates expiring within 30 days detected"
-        );
-      }
     }
   });
 
