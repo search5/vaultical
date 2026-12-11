@@ -154,4 +154,28 @@ describe("agent-vault-ce-service", () => {
       ).rejects.toThrow(/MCP/);
     });
   });
+  it("refuses a bundle that holds an MCP service and another service on the same host", async () => {
+    const createAccessBundle = vi.fn().mockResolvedValue({ id: "b1" });
+    const svc = agentVaultCeServiceFactory({
+      agentVaultCeDAL: {
+        createAccessBundle,
+        listCredentials: vi.fn().mockResolvedValue([
+          { id: "c1", name: "Docs", serviceType: "mcp", allowedHosts: ["mcp.example.com"] },
+          { id: "c2", name: "API", serviceType: "http", allowedHosts: ["mcp.example.com"] }
+        ])
+      } as never,
+      kmsDataKeyService: {} as never,
+      orgPermissionService: {
+        getOrgPermission: vi.fn().mockResolvedValue({ can: () => true, assert: () => undefined })
+      } as never,
+      keyStore: {} as never
+    } as never);
+    const actor = { org: { id: "org-1" }, principal: { type: "user", id: "user-1" } } as never;
+
+    await expect(
+      svc.createAccessBundle(actor, "proj-1", { name: "b", rules: [{ credentialId: "c1" }, { credentialId: "c2" }] })
+    ).rejects.toThrow(/both cover the host 'mcp.example.com'/);
+    expect(createAccessBundle).not.toHaveBeenCalled();
+    await expect(svc.createAccessBundle(actor, "proj-1", { name: "b", rules: [{ credentialId: "c1" }] })).resolves.toBeDefined();
+  });
 });

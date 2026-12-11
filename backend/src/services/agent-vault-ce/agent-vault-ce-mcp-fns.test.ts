@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { evaluateMcpToolCalls, validateMcpCustomHeaders, validateMcpServerUrl } from "./agent-vault-ce-mcp-fns";
+import { evaluateMcpToolCalls, findBundleHostConflict, validateMcpCustomHeaders, validateMcpServerUrl } from "./agent-vault-ce-mcp-fns";
 
 const call = (name: string, id = 1) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {} } });
 
@@ -87,5 +87,25 @@ describe("validateMcpCustomHeaders", () => {
   it("rejects header names and values that are not valid", () => {
     expect(validateMcpCustomHeaders({ "Bad Name": "x" }, "Authorization").ok).toBe(false);
     expect(validateMcpCustomHeaders({ "X-A": "line\nbreak" }, "Authorization").ok).toBe(false);
+  });
+});
+
+describe("findBundleHostConflict", () => {
+  const svc = (id: string, serviceType: "http" | "mcp", allowedHosts: string[], name = id) => ({
+    id,
+    name,
+    serviceType,
+    allowedHosts
+  });
+
+  it("reports two services that cover the same host when one of them is an MCP service", () => {
+    expect(
+      findBundleHostConflict([svc("a", "mcp", ["mcp.example.com"], "Docs"), svc("b", "http", ["MCP.example.com"], "API")])
+    ).toEqual({ host: "mcp.example.com", names: ["Docs", "API"] });
+  });
+
+  it("allows different hosts, and two plain HTTP services on one host as before", () => {
+    expect(findBundleHostConflict([svc("a", "mcp", ["a.example.com"]), svc("b", "mcp", ["b.example.com"])])).toBeNull();
+    expect(findBundleHostConflict([svc("a", "http", ["x.example.com"]), svc("b", "http", ["x.example.com"])])).toBeNull();
   });
 });

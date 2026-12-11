@@ -95,3 +95,20 @@ export const validateMcpCustomHeaders = (
     reason: `The header '${offending[0]}' is not allowed: it is invalid, carries the credential, or is set by the proxy.`
   };
 };
+
+export const findBundleHostConflict = (
+  services: Array<{ id: string; name: string; serviceType: "http" | "mcp"; allowedHosts: string[] }>
+): { host: string; names: [string, string] } | null => {
+  const seen = new Map<string, { name: string; serviceType: "http" | "mcp" }>();
+  for (const service of services) {
+    for (const rawHost of service.allowedHosts) {
+      const host = rawHost.toLowerCase();
+      const previous = seen.get(host);
+      if (previous && (previous.serviceType === "mcp" || service.serviceType === "mcp")) {
+        return { host, names: [previous.name, service.name] };
+      }
+      if (!previous) seen.set(host, { name: service.name, serviceType: service.serviceType });
+    }
+  }
+  return null;
+};

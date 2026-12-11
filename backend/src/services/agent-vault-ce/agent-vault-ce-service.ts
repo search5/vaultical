@@ -25,7 +25,7 @@ import {
   validateTargetUrlSsrf
 } from "./agent-vault-ce-fns";
 import { guardedFetch } from "./agent-vault-ce-guarded-fetch";
-import { evaluateMcpToolCalls, validateMcpCustomHeaders, validateMcpServerUrl } from "./agent-vault-ce-mcp-fns";
+import { evaluateMcpToolCalls, findBundleHostConflict, validateMcpCustomHeaders, validateMcpServerUrl } from "./agent-vault-ce-mcp-fns";
 import { createAgentVaultCeScheduler } from "./agent-vault-ce-scheduler";
 import {
   buildForwardHeaders,
@@ -340,12 +340,24 @@ export const agentVaultCeServiceFactory = ({
     return agentVaultCeDAL.listAccessBundles(projectId);
   };
 
+  const assertNoBundleHostConflict = async (projectId: string, rules: TAvAccessBundleRule[]) => {
+    const ids = new Set(rules.map((rule) => rule.credentialId));
+    const credentials = (await agentVaultCeDAL.listCredentials(projectId)).filter((cred) => ids.has(cred.id));
+    const conflict = findBundleHostConflict(credentials);
+    if (conflict) {
+      throw new BadRequestError({
+        message: `The services '${conflict.names[0]}' and '${conflict.names[1]}' both cover the host '${conflict.host}'. A bundle can hold only one service per host when one of them is an MCP server.`
+      });
+    }
+  };
+
   const createAccessBundle = async (
     actor: TActorContext,
     projectId: string,
     input: { name: string; description?: string | null; rules: TAvAccessBundleRule[] }
   ) => {
     await assertOrgAdmin(actor);
+    await assertNoBundleHostConflict(projectId, input.rules);
     return agentVaultCeDAL.createAccessBundle({
       projectId,
       name: input.name.trim(),
@@ -361,6 +373,7 @@ export const agentVaultCeServiceFactory = ({
     input: { name?: string; description?: string | null; rules?: TAvAccessBundleRule[] }
   ) => {
     await assertOrgAdmin(actor);
+    if (input.rules) await assertNoBundleHostConflict(projectId, input.rules);
     const updated = await agentVaultCeDAL.updateAccessBundle(projectId, bundleId, input);
     if (!updated) throw new NotFoundError({ message: `Access bundle '${bundleId}' not found.` });
     return updated;
