@@ -86,12 +86,12 @@ const captureRoutes = async (registrar: (server: FastifyZodProvider) => Promise<
 };
 
 describe("accessControlCeRouter", () => {
-  it("registers all 26 endpoints on both v1 and v4", async () => {
+  it("registers all 29 endpoints on both v1 and v4", async () => {
     const { routes: v1Routes } = await captureRoutes(registerAccessControlCeV1Router);
     const { routes: v4Routes } = await captureRoutes(registerAccessControlCeV4Router);
 
-    expect(v1Routes).toHaveLength(39);
-    expect(v4Routes).toHaveLength(39);
+    expect(v1Routes).toHaveLength(29);
+    expect(v4Routes).toHaveLength(29);
     expect(v1Routes.map((r) => `${r.method} ${r.url}`)).toEqual(v4Routes.map((r) => `${r.method} ${r.url}`));
   });
 

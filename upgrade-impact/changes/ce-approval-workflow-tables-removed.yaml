@@ -1,0 +1,5 @@
+category: database
+impactLevel: medium
+title: The old Community Edition approval workflow tables and endpoints are removed
+description: The upgrade drops the ce_approval_policies, ce_approval_requests, ce_approval_reviews and ce_access_grants tables and the /api/v1/ce/access-control/projects/{projectId}/approval-policies, approval-requests and access-grants endpoints. Their policies, requests and grants are not carried over.
+action: Recreate approval policies under the shared approval endpoints (/api/v1/ce/secret-access and /api/v1/ce/secret-change) and move any script that called the removed endpoints. Take a database backup first, because the migration cannot be rolled back.

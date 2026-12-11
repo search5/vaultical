@@ -159,5 +159,5 @@
 6. ~~요청 생성 시 검증~~ **부분 완료**: 비밀 검증 규칙(`secretValidationRuleService`)은 요청 생성 시 적용한다. 비밀 스캔(`scanSecretPolicyViolations`)은 `ee` 모듈이라 CE 구현에서 제외하고, 참조 검증(`$validateSecretReferences`)은 병합 시점 적용 여부를 **남김**.
 7. ~~마이그레이션 실DB 검증~~ **완료**: 임시 Postgres 16에서 필요한 컬럼만 가진 테이블로 `up`/`down`을 실행해 확인했다(열린 요청 `pending`, 병합된 닫힌 요청 `approved`, 병합 안 된 닫힌 요청 `cancelled`, 다른 타입은 그대로, `down`은 타입만 복구). 전체 마이그레이션 체인 실행은 하지 않았다.
 8. `external-migration` 등 `ee` 타입 `RequestState`(webhook)와 유니온의 `ee` import 잔존 결합 정리.
-9. **부분 완료**: 승인 화면(`CeApprovalWorkflowsSection`)을 새 엔드포인트(`/ce/secret-access`, `/ce/secret-change`, 공용 `/approval-policies/<type>/requests`)로 옮겼다. v3와 v4 `SecretApprovalsPage`가 같은 컴포넌트를 쓰므로 둘 다 반영된다. `hooks/api/accessApprovalCe`는 조직 추가 권한(`OrgCeGroupsSection`)이 아직 쓴다. **남음**: 요청 상세의 커밋 diff 표시, v4 `useV4Adapter` 도메인 계약, 레거시 `accessApprovalCe` 서비스와 라우트 제거(마이그레이션으로 `ce_approval_*` 삭제).
+9. **부분 완료**: 승인 화면(`CeApprovalWorkflowsSection`)을 새 엔드포인트(`/ce/secret-access`, `/ce/secret-change`, 공용 `/approval-policies/<type>/requests`)로 옮겼다. v3와 v4 `SecretApprovalsPage`가 같은 컴포넌트를 쓰므로 둘 다 반영된다. `hooks/api/accessApprovalCe`는 조직 추가 권한(`OrgCeGroupsSection`)이 아직 쓴다. 레거시 `accessApprovalCe` 서비스, 라우트, 만료 크론을 제거하고 `ce_approval_*`와 `ce_access_grants`를 삭제하는 마이그레이션(`20261211110000`)을 추가했다. 조직 추가 권한만 `orgAdditionalPrivilegeCe`로 남겼다. **남음**: 요청 상세의 커밋 diff 표시, v4 `useV4Adapter` 도메인 계약.
 

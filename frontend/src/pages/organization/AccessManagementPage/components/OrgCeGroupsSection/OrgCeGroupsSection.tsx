@@ -27,7 +27,7 @@ import {
   useCeOrgAdditionalPrivileges,
   useCreateCeOrgAdditionalPrivilege,
   useDeleteCeOrgAdditionalPrivilege
-} from "@app/hooks/api/accessApprovalCe";
+} from "@app/hooks/api/orgAdditionalPrivilegeCe";
 import {
   getCeErrorMessage,
   useAddCeGroupMember,

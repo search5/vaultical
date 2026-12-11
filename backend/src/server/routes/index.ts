@@ -234,10 +234,10 @@ import { workerHeartbeatFactory } from "@app/lib/worker-heartbeat/worker-heartbe
 import { TQueueServiceFactory } from "@app/queue";
 import { registerSecretScanningV2Webhooks } from "@app/server/plugins/secret-scanner-v2";
 import { registerApiRoutes } from "@app/server/routes/api-routes";
-import { accessApprovalCeDALFactory } from "@app/services/access-control-ce/access-approval-ce-dal";
-import { accessApprovalCeServiceFactory } from "@app/services/access-control-ce/access-approval-ce-service";
 import { accessControlCeDALFactory } from "@app/services/access-control-ce/access-control-ce-dal";
 import { accessControlCeServiceFactory } from "@app/services/access-control-ce/access-control-ce-service";
+import { orgAdditionalPrivilegeCeDALFactory } from "@app/services/access-control-ce/org-additional-privilege-ce-dal";
+import { orgAdditionalPrivilegeCeServiceFactory } from "@app/services/access-control-ce/org-additional-privilege-ce-service";
 import { accessTokenQueueServiceFactory } from "@app/services/access-token-queue/access-token-queue";
 import { accountRecoveryServiceFactory } from "@app/services/account-recovery/account-recovery-service";
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
@@ -2881,12 +2881,10 @@ export const registerRoutes = async (
   });
 
   const secretPitrCeDAL = secretPitrCeDALFactory(db);
-  const accessApprovalCeDAL = accessApprovalCeDALFactory(db);
-  const accessApprovalCeService = accessApprovalCeServiceFactory({
-    accessApprovalCeDAL,
-    orgPermissionService,
-    projectPermissionService,
-    kmsDataKeyService
+  const orgAdditionalPrivilegeCeDAL = orgAdditionalPrivilegeCeDALFactory(db);
+  const orgAdditionalPrivilegeCeService = orgAdditionalPrivilegeCeServiceFactory({
+    orgAdditionalPrivilegeCeDAL,
+    orgPermissionService
   });
 
   const secretV2BridgeService = secretV2BridgeServiceFactory({
@@ -2996,17 +2994,7 @@ export const registerRoutes = async (
     runHashTtlS: 10 * 60,
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
-      await accessApprovalCeService.runTempAccessExpirySweep();
-    }
-  });
-
-  cronJob.register({
-    name: CronJobName.CeApprovalRequestExpirySweep,
-    pattern: "*/10 * * * *",
-    runHashTtlS: 20 * 60,
-    enabled: !appCfg.isSecondaryInstance,
-    handler: async () => {
-      await accessApprovalCeService.runApprovalExpirySweep();
+      await orgAdditionalPrivilegeCeService.runExpirySweep();
     }
   });
 
@@ -5624,7 +5612,7 @@ export const registerRoutes = async (
     secret: secretService,
     secretVersionCe: secretVersionCeService,
     accessControlCe: accessControlCeService,
-    accessApprovalCe: accessApprovalCeService,
+    orgAdditionalPrivilegeCe: orgAdditionalPrivilegeCeService,
     secretAccessCe: secretAccessCeService,
     secretChangeCe: secretChangeCeService,
     secretChangeCeMerge: secretChangeCeMergeService,

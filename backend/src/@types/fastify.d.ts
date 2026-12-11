@@ -180,7 +180,7 @@ import { TOfflineUsageReportServiceFactory } from "@app/services/offline-usage-r
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgProductStatsServiceFactory } from "@app/services/org-product-stats/org-product-stats-service";
 import { TOrgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
-import { TAccessApprovalCeServiceFactory } from "@app/services/access-control-ce/access-approval-ce-service";
+import { TOrgAdditionalPrivilegeCeServiceFactory } from "@app/services/access-control-ce/org-additional-privilege-ce-service";
 import { TAccessControlCeServiceFactory } from "@app/services/access-control-ce/access-control-ce-service";
 import { TOAuth2SsoCeServiceFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-service";
 import { TLdapSsoCeServiceFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-service";
@@ -383,7 +383,7 @@ declare module "fastify" {
     secret: TSecretServiceFactory;
     secretVersionCe: TSecretVersionCeServiceFactory;
     accessControlCe: TAccessControlCeServiceFactory;
-    accessApprovalCe: TAccessApprovalCeServiceFactory;
+    orgAdditionalPrivilegeCe: TOrgAdditionalPrivilegeCeServiceFactory;
     secretAccessCe: TSecretAccessCeServiceFactory;
     secretChangeCe: TSecretChangeCeService;
     secretChangeCeMerge: TSecretChangeCeMergeService;
