@@ -35,7 +35,7 @@ export type TSecretChangeCeCommit = {
   secretId?: string;
   secretVersion?: string;
   encryptedValue?: Buffer;
-  encryptedComment?: Buffer;
+  encryptedComment?: Buffer | null;
   skipMultilineEncoding?: boolean;
   reminderNote?: string | null;
   reminderRepeatDays?: number | null;

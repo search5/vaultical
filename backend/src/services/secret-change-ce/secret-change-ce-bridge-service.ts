@@ -1,0 +1,192 @@
+import { SecretType } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { setKnexStringValue } from "@app/lib/knex/select";
+import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
+import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
+import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
+import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
+
+import { TSecretChangeCeRequestService } from "./secret-change-ce-request-service";
+import { SecretChangeCeOperation, TSecretChangeCeCommit, TSecretChangeCePolicy } from "./secret-change-ce-types";
+
+type TSecretInput = {
+  secretKey: string;
+  newSecretName?: string;
+  secretValue?: string;
+  secretComment?: string;
+  skipMultilineEncoding?: boolean;
+  tagIds?: string[];
+  secretMetadata?: { key: string; value: string; isEncrypted?: boolean }[];
+};
+
+type TDep = {
+  secretsPermissionService: Pick<TSecretsPermissionService, "getSecretsPermission">;
+  kmsDataKeyService: TKmsDataKeyService;
+  folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
+  secretDAL: Pick<TSecretV2BridgeDALFactory, "find" | "transaction">;
+  secretVersionDAL: Pick<TSecretVersionV2DALFactory, "findLatestVersionMany">;
+  secretTagDAL: Pick<TSecretTagDALFactory, "find">;
+  requestService: Pick<TSecretChangeCeRequestService, "createRequest">;
+};
+
+export type TSecretChangeCeBridgeService = ReturnType<typeof secretChangeCeBridgeServiceFactory>;
+
+export const secretChangeCeBridgeServiceFactory = ({
+  secretsPermissionService,
+  kmsDataKeyService,
+  folderDAL,
+  secretDAL,
+  secretVersionDAL,
+  secretTagDAL,
+  requestService
+}: TDep) => {
+  const generateSecretApprovalRequestV2Bridge = async ({
+    policy,
+    secretPath,
+    environment,
+    projectId,
+    actor,
+    data,
+    commitMessage
+  }: {
+    policy: Pick<TSecretChangeCePolicy, "id">;
+    secretPath: string;
+    environment: string;
+    projectId: string;
+    actor: TActorContext;
+    data: Partial<Record<SecretChangeCeOperation, TSecretInput[]>>;
+    commitMessage?: string | null;
+  }) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+
+    const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
+    if (!folder) {
+      throw new NotFoundError({
+        message: `Folder with path '${secretPath}' in environment with slug '${environment}' not found`
+      });
+    }
+
+    const creates = data[SecretChangeCeOperation.Create] ?? [];
+    const updates = data[SecretChangeCeOperation.Update] ?? [];
+    const deletes = data[SecretChangeCeOperation.Delete] ?? [];
+
+    const keys = [...new Set([...creates, ...updates, ...deletes].map(({ secretKey }) => secretKey))];
+    const existing = keys.length
+      ? await secretDAL.find({ folderId: folder.id, type: SecretType.Shared, $in: { key: keys } })
+      : [];
+    const existingByKey = new Map(existing.map((secret) => [secret.key, secret]));
+
+    const tagIds = [...new Set([...creates, ...updates].flatMap((input) => input.tagIds ?? []))];
+    const tags = tagIds.length ? await secretTagDAL.find({ projectId, $in: { id: tagIds } }) : [];
+    if (tags.length !== tagIds.length) {
+      throw new NotFoundError({ message: "One of the tags on this change was not found" });
+    }
+    const tagSlugById = new Map(tags.map((tag) => [tag.id, tag.slug]));
+
+    const assertAllowed = (action: ProjectPermissionSecretActions, input: TSecretInput) =>
+      permission.assert({
+        action,
+        subject: ProjectPermissionSub.Secrets,
+        fields: {
+          environment,
+          secretPath,
+          secretName: input.secretKey,
+          secretTags: (input.tagIds ?? []).map((id) => tagSlugById.get(id) as string)
+        }
+      });
+
+    const { secretManager } = await prepareSecretWriteCiphers({ kmsDataKeyService, projectId, orgId: actor.org.id });
+    const encrypt = (value: string) => secretManager.encryptor({ plainText: Buffer.from(value) }).cipherTextBlob;
+    const metadataOf = (input: TSecretInput) =>
+      input.secretMetadata?.map(({ key, value, isEncrypted }) =>
+        isEncrypted ? { key, encryptedValue: encrypt(value) } : { key, value }
+      );
+
+    const needLatest = [...updates, ...deletes]
+      .map(({ secretKey }) => existingByKey.get(secretKey)?.id)
+      .filter(Boolean) as string[];
+    const latest = needLatest.length ? await secretVersionDAL.findLatestVersionMany(folder.id, needLatest) : {};
+
+    const mustExist = (input: TSecretInput) => {
+      const secret = existingByKey.get(input.secretKey);
+      if (!secret) throw new NotFoundError({ message: `Secret '${input.secretKey}' not found in '${secretPath}'` });
+      return secret;
+    };
+
+    const commits: TSecretChangeCeCommit[] = [
+      ...creates.map((input) => {
+        if (existingByKey.has(input.secretKey)) {
+          throw new BadRequestError({
+            message: `Secret '${input.secretKey}' already exists in path '${secretPath}' of environment '${environment}'`
+          });
+        }
+        assertAllowed(ProjectPermissionSecretActions.Create, input);
+        return {
+          op: SecretChangeCeOperation.Create,
+          key: input.secretKey,
+          encryptedValue: input.secretValue ? encrypt(input.secretValue) : undefined,
+          encryptedComment: setKnexStringValue(input.secretComment, encrypt),
+          skipMultilineEncoding: input.skipMultilineEncoding,
+          secretMetadata: metadataOf(input),
+          tagIds: input.tagIds
+        };
+      }),
+      ...updates.map((input) => {
+        const secret = mustExist(input);
+        assertAllowed(ProjectPermissionSecretActions.Edit, input);
+        return {
+          op: SecretChangeCeOperation.Update,
+          key: input.newSecretName ?? input.secretKey,
+          secretId: secret.id,
+          secretVersion: latest[secret.id]?.id,
+          encryptedValue: input.secretValue === undefined ? undefined : encrypt(input.secretValue),
+          encryptedComment: setKnexStringValue(input.secretComment, encrypt),
+          skipMultilineEncoding: input.skipMultilineEncoding,
+          secretMetadata: metadataOf(input),
+          tagIds: input.tagIds
+        };
+      }),
+      ...deletes.map((input) => {
+        const secret = mustExist(input);
+        assertAllowed(ProjectPermissionSecretActions.Delete, input);
+        return {
+          op: SecretChangeCeOperation.Delete,
+          key: input.secretKey,
+          secretId: secret.id,
+          secretVersion: latest[secret.id]?.id
+        };
+      })
+    ];
+
+    const created = await secretDAL.transaction((tx) =>
+      requestService.createRequest(
+        {
+          policyId: policy.id,
+          folderId: folder.id,
+          actorType: actor.principal.type,
+          actorId: actor.principal.id,
+          commits,
+          commitMessage
+        },
+        tx
+      )
+    );
+    await created.notifyApprovers();
+
+    return {
+      id: created.approvalRequestId,
+      slug: created.slug,
+      policyId: policy.id,
+      folderId: folder.id,
+      committerUserId: actor.principal.type === "user" ? actor.principal.id : null,
+      commits: commits.map(({ op, key }) => ({ op, key }))
+    };
+  };
+
+  return { generateSecretApprovalRequestV2Bridge };
+};
