@@ -322,17 +322,17 @@ Cron Manager가 파드 간 정확히 한 번 실행을 보장하므로 핸들러
 경로는 `ee/` 밖에서 존재를 확인한 것이며 `(미확인)`은 존재 여부를 확인하지 못한 것이다. 이 목록의 구현은 시작되지 않았다.
 
 **삭제**
-- [ ] `backend/src/services/access-control-ce/access-approval-ce-dal.ts`, `access-approval-ce-fns.ts`, `access-approval-ce-service.ts` (자체 승인 엔진, 공용 모듈 위 얇은 파사드·`secret-access` 오케스트레이션·`secret-change` 리소스로 대체. 파일 분할은 구현 시 결정)
-- [ ] `ce_approval_policies`, `ce_approval_requests`, `ce_approval_reviews`, `ce_access_grants` 테이블 (새 마이그레이션 `..._ce-approvals-to-shared-module.ts`, `down` 포함, 이관 없이 삭제. `backend/src/db/migrations/20261210060000_ce-approval-workflows.ts`는 새 마이그레이션으로 되돌림. `upgrade-impact/changes/<name>.yaml` `database` 조각 추가)
+- [x] `backend/src/services/access-control-ce/access-approval-ce-dal.ts`, `access-approval-ce-fns.ts`, `access-approval-ce-service.ts` (자체 승인 엔진, 공용 모듈 위 얇은 파사드·`secret-access` 오케스트레이션·`secret-change` 리소스로 대체. 파일 분할은 구현 시 결정) — **확인(2026-12-11): 파일 삭제 완료(커밋 d0bebc5c59), 승인은 공용 모듈 `secret-access`/`ce-secret-change`로 이동**
+- [x] `ce_approval_policies`, `ce_approval_requests`, `ce_approval_reviews`, `ce_access_grants` 테이블 (새 마이그레이션 `..._ce-approvals-to-shared-module.ts`, `down` 포함, 이관 없이 삭제. `backend/src/db/migrations/20261210060000_ce-approval-workflows.ts`는 새 마이그레이션으로 되돌림. `upgrade-impact/changes/<name>.yaml` `database` 조각 추가) — **확인(2026-12-11): `20261211110000_drop-ce-approval-workflow-tables.ts`와 업그레이드 조각 `ce-approval-workflow-tables-removed.yaml` 존재**
 - [ ] 권한 캐시 즉시 무효화 호출(`access-control-ce-service.ts` 등에서 발견되는 모든 호출), `access-control-ce` DAL의 코어 테이블 직접 쓰기(`access-control-ce-dal.ts`) 중 도메인 서비스로 대체되는 부분
-- [ ] `ce-access-temp-expiry-sweep`에서 `ce_access_grants` 처리와 `auditLogService` 호출, 두 크론 핸들러의 분산 락 코드
+- [x] `ce-access-temp-expiry-sweep`에서 `ce_access_grants` 처리와 `auditLogService` 호출, 두 크론 핸들러의 분산 락 코드 — **확인(2026-12-11): 핸들러는 `orgAdditionalPrivilegeCeService.runExpirySweep()`만 호출, 그랜트·락 코드 없음**
 
 **수정**
 - [ ] `backend/src/services/access-control-ce/access-control-ce-service.ts`, `access-control-ce-fns.ts`: 쓰기를 `roleService`/`membershipService`/`privilegeService` 경유로, 그룹 멤버 제거 이벤트 중복 방지, 감사 로그를 Recorder로
-- [ ] `backend/src/server/routes/ce/access-control-ce-router.ts`: 레거시 `createAuditLog` → Recorder, 승인 경로를 얇은 파사드로 축소(`review` 엔드포인트 제거, `access-grants`는 공용 그랜트 읽기 모델)
+- [x] `backend/src/server/routes/ce/access-control-ce-router.ts`: 레거시 `createAuditLog` → Recorder, 승인 경로를 얇은 파사드로 축소(`review` 엔드포인트 제거, `access-grants`는 공용 그랜트 읽기 모델) — **확인(2026-12-11): 라우터는 Recorder 사용, 승인·review 라우트 없음**
 - [ ] `backend/src/services/approval-policy/approval-policy-enums.ts`: 변경 없음(기존 `SecretChange = "secret-change"` 재사용)
 - [~] `backend/src/server/routes/index.ts`: `approvalResources`에 `SecretAccess`, `SecretChange` 등록, 소비자/서비스 배선 (SecretAccess 등록 완료, SecretChange 남음)
-- [ ] `backend/src/lib/cron/cron-job.ts`: `CeAccessTempExpirySweep`, `CeApprovalRequestExpirySweep` 핸들러 축소
+- [x] `backend/src/lib/cron/cron-job.ts`: `CeAccessTempExpirySweep`, `CeApprovalRequestExpirySweep` 핸들러 축소 — **확인(2026-12-11): 축소 완료(`CeApprovalRequestExpirySweep`는 존재하지 않음)**
 - [ ] `backend/src/domains/platform/audit-log/ce/models/catalog/approvals.ts` 및 신규 CE 전용 이벤트 스냅샷(역할/그룹/조직 추가 권한 만료 등)
 - [ ] 프론트엔드: `frontend/src/hooks/api/accessApprovalCe/index.ts`, `frontend/src/hooks/api/accessControlCe/index.ts`, `frontend/src/pages/secret-manager/SecretApprovalsPage/components/CeApprovalWorkflowsSection.tsx`, `frontend/src/pages/project/AccessControlPage/components/CeAccessControlsSection/CeAccessControlsSection.tsx`, `frontend/src/pages/organization/AccessManagementPage/components/OrgCeGroupsSection/OrgCeGroupsSection.tsx`
 - [ ] v4: `frontend/src/pages/v4/data/access-approvals/{contract,live,demo}.ts`, `frontend/src/pages/v4/data/access/{contract,live,demo}.ts`, `frontend/src/pages/v4/access/project/ce-access-controls-section.tsx`, `frontend/src/pages/v4/access/org/ce-groups-section.tsx`, `frontend/src/pages/v4/secret-manager/SecretApprovalsPage/` (정책 폼의 `isActive` 토글 제거, `environments[]`·`bypassers`·`maxTimePeriod`·`requestExpirationTime`·`requireJustification`·`allowedSelfApprovals` 반영, 상태 배지 매핑), `ce-org-roles-section.tsx`(경로 미확인)
