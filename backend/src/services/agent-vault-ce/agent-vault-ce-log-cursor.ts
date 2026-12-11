@@ -24,3 +24,15 @@ export const paginateLogRows = <T extends TLogCursor>(rows: T[], limit: number) 
   const items = rows.slice(0, limit);
   return { items, nextCursor: encodeLogCursor(items[items.length - 1]) as string | null };
 };
+
+export const parseLogTarget = (
+  target: string
+): { host: string | null; port: number | null; path: string | null } => {
+  try {
+    const url = new URL(target);
+    const defaultPort = url.protocol === "https:" ? 443 : 80;
+    return { host: url.hostname, port: url.port ? Number(url.port) : defaultPort, path: url.pathname };
+  } catch {
+    return { host: null, port: null, path: null };
+  }
+};

@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { DatabaseError } from "@app/lib/errors";
 
+import { parseLogTarget } from "./agent-vault-ce-log-cursor";
 import {
   TAvAccessBundleRow,
   TAvAccessBundleRule,
@@ -986,6 +987,7 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
           latencyMs: data.latencyMs,
           decision: data.decision,
           hookNotes: data.hookNotes ?? null,
+          ...parseLogTarget(data.targetUrl),
           serviceType: data.serviceType ?? null,
           mcp: (data.mcp ? JSON.stringify(data.mcp) : null) as unknown as Array<{ tool: string | null }> | null
         })

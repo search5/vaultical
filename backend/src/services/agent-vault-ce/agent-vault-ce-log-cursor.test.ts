@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { decodeLogCursor, encodeLogCursor, paginateLogRows } from "./agent-vault-ce-log-cursor";
+import { decodeLogCursor, encodeLogCursor, paginateLogRows, parseLogTarget } from "./agent-vault-ce-log-cursor";
 
 const row = (id: string, iso: string) => ({ id, createdAt: new Date(iso) });
 
@@ -35,5 +35,20 @@ describe("paginateLogRows", () => {
 
   it("returns no cursor when the page holds exactly the limit", () => {
     expect(paginateLogRows(rows, 3).nextCursor).toBeNull();
+  });
+});
+
+describe("parseLogTarget", () => {
+  it("splits a logged target into host, port and path without the query", () => {
+    expect(parseLogTarget("https://api.example.com/v1/items?x=1")).toEqual({
+      host: "api.example.com",
+      port: 443,
+      path: "/v1/items"
+    });
+    expect(parseLogTarget("http://127.0.0.1:8080/a")).toEqual({ host: "127.0.0.1", port: 8080, path: "/a" });
+  });
+
+  it("returns nulls for a target that is not a URL", () => {
+    expect(parseLogTarget("not a url")).toEqual({ host: null, port: null, path: null });
   });
 });

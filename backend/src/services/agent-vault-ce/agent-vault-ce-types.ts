@@ -185,6 +185,9 @@ export type TAvSessionLogRow = {
   latencyMs: number;
   decision: "allowed" | "blocked" | "redacted" | "rate_limited" | "pending_approval";
   hookNotes: string | null;
+  host: string | null;
+  port: number | null;
+  path: string | null;
   serviceType: TAvServiceType | null;
   mcp: Array<{ tool: string | null }> | null;
   createdAt: Date;
