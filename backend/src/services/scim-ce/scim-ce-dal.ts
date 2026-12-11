@@ -5,6 +5,7 @@ import { TableName, TGroups, TUsers } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import type { TEventEmitter } from "@app/lib/knex/event-emitter";
 
+import { buildAliasExistsClause, latestScimExternalIdSql, SCIM_USER_ALIAS_TYPE } from "./scim-ce-alias-fns";
 import { ScimUserDeactivatedEventV1 } from "./scim-ce-events";
 
 import {
@@ -145,9 +146,33 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
     }
   };
 
+  const upsertUserExternalId = async (
+    orgId: string,
+    userId: string,
+    externalId: string | null | undefined,
+    tx?: Knex
+  ): Promise<void> => {
+    const value = externalId?.trim();
+    if (!value) return;
+    const conn = tx || db;
+    const existing = await conn(TableName.UserAliases)
+      .where({ userId, orgId, aliasType: SCIM_USER_ALIAS_TYPE, externalId: value })
+      .first<{ id: string }>("id");
+    if (existing) return;
+    const user = await conn(TableName.Users).where({ id: userId }).first<{ email: string | null }>("email");
+    await conn(TableName.UserAliases).insert({
+      userId,
+      orgId,
+      aliasType: SCIM_USER_ALIAS_TYPE,
+      externalId: value,
+      emails: user?.email ? [user.email] : [],
+      isEmailVerified: true
+    });
+  };
+
   const upsertExternalId = async (
     orgId: string,
-    resourceType: "User" | "Group",
+    resourceType: "Group",
     resourceId: string,
     externalId: string | null | undefined,
     tx?: Knex
@@ -179,7 +204,7 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
 
   const deleteExternalId = async (
     orgId: string,
-    resourceType: "User" | "Group",
+    resourceType: "Group",
     resourceId: string,
     tx?: Knex
   ): Promise<void> => {
@@ -191,15 +216,8 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
   const baseOrgUsersQuery = (conn: Knex, orgId: string) =>
     conn(TableName.Membership)
       .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-      .leftJoin(CE_SCIM_EXTERNAL_IDS_TABLE, function joinExt() {
-        this.on(`${CE_SCIM_EXTERNAL_IDS_TABLE}.resourceId`, "=", `${TableName.Users}.id`)
-          .andOnVal(`${CE_SCIM_EXTERNAL_IDS_TABLE}.orgId`, "=", orgId)
-          .andOnVal(`${CE_SCIM_EXTERNAL_IDS_TABLE}.resourceType`, "=", "User");
-      })
-      .where({
-        [`${TableName.Membership}.scope`]: "organization",
-        [`${TableName.Membership}.scopeOrgId`]: orgId
-      })
+      .where(`${TableName.Membership}.scope`, "organization")
+      .where(`${TableName.Membership}.scopeOrgId`, orgId)
       .whereNotNull(`${TableName.Membership}.actorUserId`)
       .select<TJoinedOrgUserRow[]>(
         `${TableName.Users}.id as id`,
@@ -208,7 +226,7 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
         `${TableName.Users}.firstName as firstName`,
         `${TableName.Users}.lastName as lastName`,
         `${TableName.Membership}.isActive as isActive`,
-        `${CE_SCIM_EXTERNAL_IDS_TABLE}.externalId as externalId`,
+        conn.raw(`${latestScimExternalIdSql} as "externalId"`, [orgId, SCIM_USER_ALIAS_TYPE]),
         `${TableName.Membership}.createdAt as createdAt`,
         `${TableName.Users}.updatedAt as updatedAt`
       );
@@ -219,18 +237,32 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
   ): Promise<{ users: TScimUserRecord[]; totalResults: number }> => {
     try {
       const conn = db.replicaNode();
-      let query = baseOrgUsersQuery(conn, orgId);
-      if (opts.filter) {
-        const lowerVal = opts.filter.value.toLowerCase();
-        if (opts.filter.attr === "username" || opts.filter.attr === "emails.value") {
-          query = query.whereRaw(`LOWER(COALESCE(${TableName.Users}.email, ${TableName.Users}.username)) = ?`, [
-            lowerVal
-          ]);
-        } else if (opts.filter.attr === "externalid") {
-          query = query.whereRaw(`LOWER(${CE_SCIM_EXTERNAL_IDS_TABLE}."externalId") = ?`, [lowerVal]);
+      const orderBy = [
+        { column: `${TableName.Membership}.createdAt`, order: "asc" as const },
+        { column: `${TableName.Users}.id`, order: "asc" as const }
+      ];
+      const loadByEmail = (value: string): Promise<TJoinedOrgUserRow[]> =>
+        baseOrgUsersQuery(conn, orgId)
+          .whereRaw(`LOWER(COALESCE(${TableName.Users}.email, ${TableName.Users}.username)) = ?`, [
+            value.toLowerCase()
+          ])
+          .orderBy(orderBy);
+      const loadByAlias = (value: string): Promise<TJoinedOrgUserRow[]> => {
+        const clause = buildAliasExistsClause(orgId, value);
+        return baseOrgUsersQuery(conn, orgId).whereRaw(clause.sql, clause.bindings).orderBy(orderBy);
+      };
+
+      let allRows: TJoinedOrgUserRow[];
+      if (!opts.filter) {
+        allRows = await baseOrgUsersQuery(conn, orgId).orderBy(orderBy);
+      } else if (opts.filter.attr === "externalid") {
+        allRows = await loadByAlias(opts.filter.value);
+      } else {
+        allRows = await loadByEmail(opts.filter.value);
+        if (allRows.length === 0 && opts.filter.attr === "username") {
+          allRows = await loadByAlias(opts.filter.value);
         }
       }
-      const allRows = await query.orderBy(`${TableName.Membership}.createdAt`, "asc");
       const totalResults = allRows.length;
       const offset = Math.max(0, opts.startIndex - 1);
       const sliced = allRows.slice(offset, offset + opts.count).map(mapOrgUserRow);
@@ -326,7 +358,7 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
           isTemporary: false
         });
 
-        await upsertExternalId(orgId, "User", user.id, data.externalId, tx);
+        await upsertUserExternalId(orgId, user.id, data.externalId, tx);
 
         const loaded = await findOrgUserById(orgId, user.id, tx);
         if (!loaded) {
@@ -379,7 +411,7 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
         }
 
         if (updates.externalId !== undefined) {
-          await upsertExternalId(orgId, "User", userId, updates.externalId, tx);
+          await upsertUserExternalId(orgId, userId, updates.externalId, tx);
         }
 
         return findOrgUserById(orgId, userId, tx);
@@ -407,7 +439,6 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
           .where({ scope: "organization", scopeOrgId: orgId, actorUserId: userId })
           .del();
 
-        await deleteExternalId(orgId, "User", userId, tx);
         return deleted > 0;
       });
     } catch (error) {

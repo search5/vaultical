@@ -1,0 +1,5 @@
+category: database
+impactLevel: low
+title: Community Edition SCIM user externalIds move to user aliases
+description: The upgrade moves each SCIM user's externalId from ce_scim_external_ids into user_aliases as a saml alias of the organization, and SCIM user filters now match every alias a user has. Group externalIds stay where they are.
+action: No action is needed. The move cannot be rolled back, so take a database backup first if you want to return to the previous release.

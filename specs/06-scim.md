@@ -262,13 +262,13 @@
 
 ---
 
-## 8. 미결 사항 (결정 필요, 이 문서에서 임의로 정하지 않음)
-- **Group `externalId` 저장소**: 09 R8은 사용자 `externalId`만 `user_aliases`로 옮긴다고 하며 그룹은 언급이 없다. `ce_scim_external_ids`를 그룹용으로 유지할지 결정 필요.
-- **SCIM 사용자 삭제 시 alias 처리**: alias 행을 삭제하는지, 남기는지.
-- **만료 토큰 정리 작업의 존속**: 09는 만료 *경고*의 Provider 전환만 정한다. 정리 하우스키핑을 별도 크론으로 둘지 `ce-scim-events-retention-sweep`에 합칠지, 현재 코드의 `CeScimRetentionSweep`(`ce-scim-retention-sweep`)와 문서의 `ce-scim-events-retention-sweep` 이름을 어느 쪽으로 통일할지 결정 필요.
-- **알림 규칙 생성 방식**: `scim.token` 알림을 관리자가 만드는지, 토큰 생성 시 자동 생성하는지.
-- **감사 이벤트 이름과 actor**: SCIM 감사 이벤트의 카탈로그 이름, SCIM Bearer 토큰 인증 요청에서 Recorder에 넘길 actor 형태.
-- **alias 유형·키**: SCIM으로 저장하는 사용자 alias의 `UserAliasType`과 `externalId`가 SCIM `userName`(UPN)인지 `externalId`인지.
+## 8. 결정 사항 (2026-12-11 사용자 결정, 이전 미결 사항)
+- **alias 유형·키**: SCIM이 저장하는 사용자 alias는 `aliasType: "saml"`(조직 범위 유형)이고 `externalId`는 IdP가 보내는 SCIM `externalId` 값이다. `userName`(이메일)은 `users.username` 정확 조회로 먼저 해석하며 alias 키로 쓰지 않는다.
+- **Group `externalId` 저장소**: `ce_scim_external_ids`를 **그룹 전용**으로 유지하고 사용자 행만 `user_aliases`로 이관한다.
+- **알림 규칙**: `scim.token` 알림은 관리자가 공용 알림 화면에서 만들고, 토큰 삭제 시 해당 규칙을 정리한다(자동 생성 없음).
+- **감사 actor**: SCIM Bearer 토큰으로 인증된 요청은 PLATFORM actor로 기록하고 메타데이터에 `tokenId`와 토큰 접두를 남긴다.
+- **구현 기본값**: SCIM 사용자 삭제 시 alias 행은 **유지**한다(SSO alias와 구분할 수 없어 비파괴 기본값, 변경하려면 사용자 확인 필요). 같은 externalId는 중복 저장하지 않고, 값을 비우는 요청은 alias를 지우지 않는다.
+- **아직 미결**: 만료 토큰 정리 크론의 이름·통합(현재 코드의 `ce-scim-retention-sweep`을 유지할지)은 구현 단계에서 사용자 확인이 필요하다.
 
 ---
 
@@ -289,7 +289,7 @@
 경로는 `backend/src/` 기준이며 모두 `ee/` 밖입니다. "존재 확인"은 `ls`로 확인한 것입니다.
 
 **코드**
-- [ ] `services/scim-ce/scim-ce-service.ts`, `scim-ce-dal.ts`, `scim-ce-fns.ts`, `scim-ce-types.ts` (존재 확인): 사용자 externalId를 `user_aliases`로 이전, 필터 alias `EXISTS`와 전순서 유지, 이메일 변경 규칙과 `409`, 역할 매핑 최초 1회, 활성화 전제 검증, 비활성화 이벤트 발행(같은 트랜잭션), Recorder 병행 기록, 토큰 삭제 시 `deleteAlertsForDeletedResource`, 레거시 `auditLogService`(`CE_SCIM_*`) 호출 제거
+- [ ] `services/scim-ce/scim-ce-service.ts`, `scim-ce-dal.ts`, `scim-ce-fns.ts`, `scim-ce-types.ts` (존재 확인): 사용자 externalId를 `user_aliases`로 이전, 필터 alias `EXISTS`와 전순서 유지, 이메일 변경 규칙과 `409`, 역할 매핑 최초 1회, 활성화 전제 검증, 비활성화 이벤트 발행(같은 트랜잭션), Recorder 병행 기록, 토큰 삭제 시 `deleteAlertsForDeletedResource`, 레거시 `auditLogService`(`CE_SCIM_*`) 호출 제거 — **부분 완료(2026-12-11): 사용자 externalId를 `user_aliases`(saml)로 이전, `userName` 필터는 정확 이메일 조회 실패 후 alias 해석, `externalId` 필터는 alias 대소문자 구분 일치, 목록 전순서(`createdAt`, `id`) 적용. 이메일 변경 규칙과 `409`, 역할 매핑 최초 1회, 활성화 전제 검증은 미완료**
 - [ ] 참고: `services/org/org-dal.ts`(존재 확인)에 업스트림의 `$buildScimMembershipQuery`가 있다. CE `scim-ce-dal.ts`가 재사용 가능한지 구현 시 확인(미확인).
 - [ ] `server/routes/ce/scim-ce-router.ts` (존재 확인): SCIM·관리 라우트 요청 한도
 - [ ] `lib/cron/cron-job.ts` (존재 확인): 현재 `CeScimRetentionSweep`(`ce-scim-retention-sweep`)만 있음. `ce-scim-token-expiry-sweep`과 `ce-scim-events-retention-sweep` 이름은 코드에 **없음**(8장 미결). 핸들러 내부 락·자체 경고 메일 코드가 있다면 삭제
@@ -299,8 +299,8 @@
 - [ ] 프론트엔드: `frontend/src/hooks/api/scimCe/`, v3 `OrgProvisioningTab/CeScimSection.tsx`, v4 `SsoPage/provisioning/ce-scim-section.tsx`, `pages/v4/data/sso/{contract,live,demo}.ts` (모두 존재 확인): 활성화 전제 안내와 비활성화 폼 상태 추가(v3·v4 양쪽)
 
 **마이그레이션**
-- [ ] 신규 `..._ce-scim-aliases.ts`(09 §3, 파일명 미정): 사용자 externalId를 `user_aliases`로 이관/정렬하고 `ce_scim_external_ids`를 정리(그룹용 유지 여부는 8장). `down` 포함
-- [ ] `upgrade-impact/changes/<name>.yaml` (`database`) 조각 추가(`upgrade-impact/changes/` 존재 확인, 작성은 `make new-upgrade-impact-fragment`)
+- [x] 신규 `20261211140000_ce-scim-user-external-ids-to-aliases.ts`: 사용자 externalId를 `user_aliases`로 이관, 그룹 행은 `ce_scim_external_ids`에 유지(전체 마이그레이션 체인 704건과 시드 데이터로 up/down/up 검증). `down`은 SCIM alias를 SSO alias와 구분할 수 없어 no-op
+- [x] `upgrade-impact/changes/ce-scim-user-external-ids-to-aliases.yaml` (`database`) 추가
 
 **테스트**
 - [ ] `services/scim-ce/*.test.ts`, `server/routes/ce/scim-ce-router.test.ts` (존재 확인): 7.1 케이스 추가, 레거시 감사·자체 경고 메일 테스트 삭제
