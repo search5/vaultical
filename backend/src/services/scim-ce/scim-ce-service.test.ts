@@ -24,6 +24,9 @@ const makeBaseDal = (overrides: Partial<TScimCeDALFactory> = {}): TScimCeDALFact
     listTokensByOrg: vi.fn().mockResolvedValue([]),
     findTokenByHash: vi.fn().mockResolvedValue(null),
     createToken: vi.fn(),
+    findEmailChangeContext: vi
+      .fn()
+      .mockResolvedValue({ authEnforced: true, verifiedDomains: ["corp.com"], occupiedByOtherUser: false }),
     findScimPrerequisiteState: vi.fn().mockResolvedValue({
       hasVerifiedEmailDomain: true,
       hasActiveSaml: true,
@@ -191,6 +194,70 @@ describe("scim-ce-service", () => {
     });
     expect(patched.active).toBe(false);
     expect(dal.updateOrgUser).toHaveBeenCalledWith("org-1", "u-1", { isActive: false });
+  });
+
+  describe("email changes", () => {
+    const current: TScimUserRecord = {
+      id: "u-1",
+      email: "old@corp.com",
+      firstName: "A",
+      lastName: "B",
+      isActive: true,
+      externalId: null,
+      createdAt: now,
+      updatedAt: now
+    };
+    const patchEmail = (dal: TScimCeDALFactory, userName: string) =>
+      scimCeServiceFactory({ scimCeDAL: dal, orgPermissionService: makePerm(true) }).patchScimUser({
+        orgId: "org-1",
+        tokenId: "tok-1",
+        userId: "u-1",
+        baseUrl: "http://localhost:8088/api/v1/ce/scim/v2",
+        operations: [{ op: "replace", path: "userName", value: userName }]
+      });
+
+    it("renames an account between owned domains when SSO is enforced", async () => {
+      const dal = makeBaseDal({
+        findOrgUserById: vi.fn().mockResolvedValue(current),
+        updateOrgUser: vi.fn().mockResolvedValue({ ...current, email: "new@corp.com" })
+      });
+      await patchEmail(dal, "new@corp.com");
+      expect(dal.updateOrgUser).toHaveBeenCalledWith("org-1", "u-1", { email: "new@corp.com" });
+    });
+
+    it("rejects the rename when SSO is not enforced and never writes", async () => {
+      const dal = makeBaseDal({
+        findOrgUserById: vi.fn().mockResolvedValue(current),
+        findEmailChangeContext: vi
+          .fn()
+          .mockResolvedValue({ authEnforced: false, verifiedDomains: ["corp.com"], occupiedByOtherUser: false })
+      });
+      await expect(patchEmail(dal, "new@corp.com")).rejects.toMatchObject({ statusCode: 400 });
+      expect(dal.updateOrgUser).not.toHaveBeenCalled();
+    });
+
+    it("answers 409 uniqueness when another account holds the address", async () => {
+      const dal = makeBaseDal({
+        findOrgUserById: vi.fn().mockResolvedValue(current),
+        findEmailChangeContext: vi
+          .fn()
+          .mockResolvedValue({ authEnforced: true, verifiedDomains: ["corp.com"], occupiedByOtherUser: true })
+      });
+      await expect(patchEmail(dal, "new@corp.com")).rejects.toMatchObject({
+        statusCode: 409,
+        scimType: "uniqueness"
+      });
+      expect(dal.updateOrgUser).not.toHaveBeenCalled();
+    });
+
+    it("drops an unchanged address from the update instead of rewriting it", async () => {
+      const dal = makeBaseDal({
+        findOrgUserById: vi.fn().mockResolvedValue(current),
+        updateOrgUser: vi.fn().mockResolvedValue(current)
+      });
+      await patchEmail(dal, "OLD@corp.com");
+      expect(dal.updateOrgUser).toHaveBeenCalledWith("org-1", "u-1", {});
+    });
   });
 
   it("creates SCIM groups and patches member additions and filter-path removals", async () => {

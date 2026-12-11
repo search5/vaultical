@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Community Edition SCIM email changes are restricted
+description: A SCIM update that changes a user's email now fails with a 400 unless the organization enforces SSO and both the old and new addresses are on its verified email domains, and with a 409 when another account already uses the new address. Before, any address was accepted.
+action: Enforce SSO and verify the organization's email domains before relying on your identity provider to rename users through SCIM.

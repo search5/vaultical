@@ -168,3 +168,41 @@ export const describeMissingScimPrerequisites = (state: TScimPrerequisiteState):
   return missing;
 };
 
+export type TScimEmailChangeInput = {
+  currentEmail: string;
+  newEmail: string;
+  authEnforced: boolean;
+  verifiedDomains: string[];
+  occupiedByOtherUser: boolean;
+};
+
+export type TScimEmailChangeDecision =
+  | { outcome: "unchanged" | "allowed" }
+  | { outcome: "rejected"; status: 400 | 409; scimType: "mutability" | "uniqueness"; detail: string };
+
+const emailDomain = (email: string) => email.split("@").pop()?.toLowerCase() ?? "";
+
+export const evaluateScimEmailChange = (input: TScimEmailChangeInput): TScimEmailChangeDecision => {
+  if (input.currentEmail.trim().toLowerCase() === input.newEmail.trim().toLowerCase()) {
+    return { outcome: "unchanged" };
+  }
+  const reject = (status: 400 | 409, scimType: "mutability" | "uniqueness", detail: string) =>
+    ({ outcome: "rejected", status, scimType, detail }) as const;
+
+  if (!input.authEnforced) {
+    return reject(400, "mutability", "Email addresses can be changed through SCIM only when the organization enforces SSO.");
+  }
+  const owned = new Set(input.verifiedDomains.map((domain) => domain.toLowerCase()));
+  if (!owned.has(emailDomain(input.currentEmail)) || !owned.has(emailDomain(input.newEmail))) {
+    return reject(
+      400,
+      "mutability",
+      "Email addresses can be changed through SCIM only between verified domains of the organization."
+    );
+  }
+  if (input.occupiedByOtherUser) {
+    return reject(409, "uniqueness", `Another account already uses '${input.newEmail}'.`);
+  }
+  return { outcome: "allowed" };
+};
+

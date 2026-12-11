@@ -90,6 +90,36 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
     }
   };
 
+  const findEmailChangeContext = async (
+    orgId: string,
+    userId: string,
+    newEmail: string
+  ): Promise<{ authEnforced: boolean; verifiedDomains: string[]; occupiedByOtherUser: boolean }> => {
+    try {
+      const conn = db.replicaNode();
+      const normalized = newEmail.trim().toLowerCase();
+      const [org, domains, occupant] = await Promise.all([
+        conn(TableName.Organization).where({ id: orgId }).first<{ authEnforced: boolean | null }>("authEnforced"),
+        conn(TableName.EmailDomains)
+          .where({ orgId, status: EmailDomainStatus.Verified })
+          .select<{ domain: string }[]>("domain"),
+        conn(TableName.Users)
+          .whereNot({ id: userId })
+          .where((qb) => {
+            void qb.whereRaw("LOWER(email) = ?", [normalized]).orWhereRaw("LOWER(username) = ?", [normalized]);
+          })
+          .first<{ id: string }>("id")
+      ]);
+      return {
+        authEnforced: Boolean(org?.authEnforced),
+        verifiedDomains: domains.map((row) => row.domain),
+        occupiedByOtherUser: Boolean(occupant)
+      };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CeScimFindEmailChangeContext" });
+    }
+  };
+
   const createToken = async (
     data: {
       orgId: string;
@@ -759,6 +789,7 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
     findTokenByHash,
     createToken,
     findScimPrerequisiteState,
+    findEmailChangeContext,
     deleteToken,
     touchTokenLastUsed,
     createEvent,

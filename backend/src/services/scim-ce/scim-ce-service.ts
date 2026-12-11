@@ -9,6 +9,7 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { TScimCeDALFactory } from "./scim-ce-dal";
 import {
   describeMissingScimPrerequisites,
+  evaluateScimEmailChange,
   extractScimEmail,
   formatScimGroup,
   formatScimListResponse,
@@ -73,6 +74,32 @@ const extractMemberValues = (value: unknown): string[] => {
 };
 
 export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService }: TScimCeServiceDeps) => {
+  const guardEmailChange = async <T extends { email?: string }>(
+    orgId: string,
+    userId: string,
+    updates: T
+  ): Promise<T> => {
+    if (updates.email === undefined) return updates;
+    const existing = await scimCeDAL.findOrgUserById(orgId, userId);
+    if (!existing) {
+      throw new ScimHttpError(404, `User '${userId}' not found.`);
+    }
+    const context = await scimCeDAL.findEmailChangeContext(orgId, userId, updates.email);
+    const decision = evaluateScimEmailChange({
+      currentEmail: existing.email,
+      newEmail: updates.email,
+      ...context
+    });
+    if (decision.outcome === "rejected") {
+      throw new ScimHttpError(decision.status, decision.detail, decision.scimType);
+    }
+    if (decision.outcome === "unchanged") {
+      const { email: _unchanged, ...rest } = updates;
+      return rest as T;
+    }
+    return updates;
+  };
+
   const assertOrgScimPerm = async (actor: TActorContext, action: OrgPermissionActions) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
     if (!permission.can({ action, subject: OrgPermissionSubjects.Scim })) {
@@ -295,13 +322,14 @@ export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService }: TScimC
     payload: TScimUserPayload;
   }) => {
     const email = extractScimEmail(payload);
-    const updated = await scimCeDAL.updateOrgUser(orgId, userId, {
+    const updates = await guardEmailChange(orgId, userId, {
       ...(email ? { email } : {}),
       firstName: (payload.name?.givenName ?? "").trim(),
       lastName: (payload.name?.familyName ?? "").trim(),
       isActive: payload.active ?? true,
       externalId: payload.externalId ?? null
     });
+    const updated = await scimCeDAL.updateOrgUser(orgId, userId, updates);
     if (!updated) {
       throw new ScimHttpError(404, `User '${userId}' not found.`);
     }
@@ -373,7 +401,7 @@ export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService }: TScimC
       }
     }
 
-    const updated = await scimCeDAL.updateOrgUser(orgId, userId, updates);
+    const updated = await scimCeDAL.updateOrgUser(orgId, userId, await guardEmailChange(orgId, userId, updates));
     if (!updated) {
       throw new ScimHttpError(404, `User '${userId}' not found.`);
     }

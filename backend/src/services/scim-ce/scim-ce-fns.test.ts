@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   describeMissingScimPrerequisites,
+  evaluateScimEmailChange,
   extractScimEmail,
   formatScimError,
   formatScimGroup,
@@ -136,6 +137,60 @@ describe("describeMissingScimPrerequisites", () => {
     expect(missing).toHaveLength(2);
     expect(missing[0]).toContain("email domain");
     expect(missing[1]).toContain("SAML or OIDC");
+  });
+});
+
+describe("evaluateScimEmailChange", () => {
+  const base = {
+    currentEmail: "old@corp.com",
+    newEmail: "new@corp.com",
+    authEnforced: true,
+    verifiedDomains: ["corp.com"],
+    occupiedByOtherUser: false
+  };
+
+  it("treats an unchanged address, ignoring case, as no change", () => {
+    expect(evaluateScimEmailChange({ ...base, newEmail: "OLD@corp.com", authEnforced: false })).toEqual({
+      outcome: "unchanged"
+    });
+  });
+
+  it("allows a rename between owned domains when SSO is enforced", () => {
+    expect(evaluateScimEmailChange(base)).toEqual({ outcome: "allowed" });
+    expect(
+      evaluateScimEmailChange({
+        ...base,
+        newEmail: "new@other.com",
+        verifiedDomains: ["corp.com", "other.com"]
+      })
+    ).toEqual({ outcome: "allowed" });
+  });
+
+  it("rejects the change when SSO is not enforced", () => {
+    expect(evaluateScimEmailChange({ ...base, authEnforced: false })).toMatchObject({
+      outcome: "rejected",
+      status: 400,
+      scimType: "mutability"
+    });
+  });
+
+  it("rejects a move out of or into a domain the organization does not own", () => {
+    expect(evaluateScimEmailChange({ ...base, newEmail: "new@evil.com" })).toMatchObject({
+      outcome: "rejected",
+      status: 400
+    });
+    expect(evaluateScimEmailChange({ ...base, currentEmail: "old@free.com" })).toMatchObject({
+      outcome: "rejected",
+      status: 400
+    });
+  });
+
+  it("returns 409 uniqueness when another account holds the new address", () => {
+    expect(evaluateScimEmailChange({ ...base, occupiedByOtherUser: true })).toMatchObject({
+      outcome: "rejected",
+      status: 409,
+      scimType: "uniqueness"
+    });
   });
 });
 
