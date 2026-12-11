@@ -1,7 +1,7 @@
 import type WebSocket from "ws";
 import { z } from "zod";
 
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -179,12 +179,10 @@ const registerPamRoutes = async (
     onRequest: auth,
     handler: async (req) => {
       const resource = await server.services.pamCe.createResource(req.actor, req.body);
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.org.id,
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: { name: `ce-pam:resource-created:${resource.resourceType}:${resource.name}` }
+          type: EventType.CE_PAM_RESOURCE_CREATE,
+          metadata: { resourceId: resource.id, resourceType: resource.resourceType, name: resource.name }
         }
       });
       return { resource };
@@ -340,12 +338,17 @@ const registerPamRoutes = async (
     onRequest: auth,
     handler: async (req) => {
       const result = await server.services.pamCe.rotateAccount(req.actor, req.params.id, req.body);
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.org.id,
+      const account = await server.services.pamCe.describeAccount(req.actor, req.params.id);
+      await server.services.auditLogRecorderService.record(req.actor, {
         event: {
-          type: EventType.UPDATE_ORG,
-          metadata: { name: `ce-pam:account-rotated:${req.params.id}` }
+          type: EventType.PAM_ACCOUNT_ROTATE_CREDENTIALS,
+          metadata: {
+            accountId: req.params.id,
+            accountName: account?.name ?? result.account.name,
+            accountType: account?.resourceType ?? "unknown",
+            rotationStatus: "success",
+            manual: true
+          }
         }
       });
       return result;
@@ -431,13 +434,26 @@ const registerPamRoutes = async (
         .optional()
     },
     onRequest: auth,
-    handler: async (req) =>
-      server.services.pamCe.issueSessionTicket(req.actor, req.params.id, {
+    handler: async (req) => {
+      const result = await server.services.pamCe.issueSessionTicket(req.actor, req.params.id, {
         clientIp: req.realIp,
         ttlMinutes: req.body?.ttlMinutes,
         devicePosture: req.body?.devicePosture,
         enableNativeTcp: req.body?.enableNativeTcp
-      })
+      });
+      const account = await server.services.pamCe.describeAccount(req.actor, result.session.accountId);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_SESSION_START,
+          metadata: {
+            sessionId: result.session.id,
+            accountId: result.session.accountId,
+            accountName: account?.name ?? result.session.accountId
+          }
+        }
+      });
+      return result;
+    }
   });
 
   server.route({
@@ -474,9 +490,21 @@ const registerPamRoutes = async (
       params: z.object({ id: z.string().uuid() })
     },
     onRequest: auth,
-    handler: async (req) => ({
-      session: await server.services.pamCe.terminateSession(req.actor, req.params.id)
-    })
+    handler: async (req) => {
+      const session = await server.services.pamCe.terminateSession(req.actor, req.params.id);
+      const account = await server.services.pamCe.describeAccount(req.actor, session.accountId);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_SESSION_TERMINATE,
+          metadata: {
+            sessionId: session.id,
+            accountId: session.accountId,
+            accountName: account?.name ?? session.accountId
+          }
+        }
+      });
+      return { session };
+    }
   });
 
   server.route({

@@ -590,6 +590,13 @@ export const pamCeServiceFactory = ({
     return session;
   };
 
+  const describeAccount = async (actor: TActorContext, accountId: string) => {
+    const account = await pamCeDAL.findAccountById(actor.org.id, accountId);
+    if (!account) return null;
+    const resource = await pamCeDAL.findResourceById(actor.org.id, account.resourceId);
+    return { name: account.name, resourceType: resource?.resourceType ?? "unknown" };
+  };
+
   const terminateSession = async (actor: TActorContext, sessionId: string) => {
     await assertOrgAdmin(actor);
     const adminUserId = getActorUserId(actor);
@@ -1083,6 +1090,7 @@ export const pamCeServiceFactory = ({
     listSessions,
     getSession,
     terminateSession,
+    describeAccount,
     executeSessionSql,
     inspectSessionSchema,
     executeWebProxy,

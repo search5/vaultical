@@ -450,3 +450,8 @@ OQ-015: 처음에는 "현재 유지"를 "기존 S3 클라이언트 유지"로 �
 - `X-Agent-Vault-Approval-Id` 재요청은 같은 지문의 활성 그랜트를 한 트랜잭션에서 소비(`revoked`)해야 통과한다. 기본 그랜트 유효 시간은 30분이다.
 - 미구현: 정책·훅 UI(v3/v4), 정책의 `grantTtlMinutes` 반영(현재 리소스는 기본 30분 고정), 자동 승인·Slack DM, 아웃박스·Alert.
 
+### 7.12 PAM 감사 이벤트 Recorder 전환 현황 (2026-12-11)
+
+- `pam-ce-router.ts`의 레거시 `auditLog.createAuditLog` + `UPDATE_ORG` 우회 2건을 `auditLogRecorderService.record`로 교체했다. 업스트림에 없는 리소스 생성만 CE 전용 이벤트 `CE_PAM_RESOURCE_CREATE`(`ce-pam-resource-create`)로 추가했고, 로테이션(`PAM_ACCOUNT_ROTATE_CREDENTIALS`), 세션 시작(`PAM_SESSION_START`, 티켓 발급 시점), 세션 강제 종료(`PAM_SESSION_TERMINATE`)는 기존 매뉴얼 이벤트를 쓴다.
+- 미구현: 세션 종료(`PAM_SESSION_END`), 계정·폴더·템플릿·멤버십 CRUD, 접근 요청 생성·리뷰(공용 승인 모듈 이벤트와의 대응), 디바이스 포스처 검사, 탐색 소스 이벤트.
+

@@ -82,6 +82,15 @@ export interface CePitrRollbackEvent {
   };
 }
 
+export interface CePamResourceCreateEvent {
+  type: EventType.CE_PAM_RESOURCE_CREATE;
+  metadata: {
+    resourceId: string;
+    resourceType: string;
+    name: string;
+  };
+}
+
 export type TCeAuditLogEvent =
   | CeSsoConfigUpsertEvent
   | CeSsoConfigDeleteEvent
@@ -92,4 +101,5 @@ export type TCeAuditLogEvent =
   | CePrivilegeCreateEvent
   | CePrivilegeUpdateEvent
   | CePrivilegeDeleteEvent
-  | CePitrRollbackEvent;
+  | CePitrRollbackEvent
+  | CePamResourceCreateEvent;

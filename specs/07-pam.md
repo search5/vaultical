@@ -356,7 +356,7 @@ v3.0(2026-12-11)은 본문 해당 절을 직접 고쳤다. 이 목록은 무엇�
 확인 표기: 경로가 `ee/` 밖에 실제로 존재하면 [확인], 존재 여부를 열어 확인하지 않았으면 [미확인].
 
 **코드 변경**
-- [ ] `backend/src/services/pam-ce/pam-ce-service.ts`: 승인 로직을 공용 `approval-policy` 호출로 교체, `ce-pam-access` 리소스 등록, 감사 호출을 Recorder로 [확인] — **부분 완료(2026-12-11): 승인 로직은 공용 승인 모듈 `ce-pam-access`로 교체·등록됨(`pam-ce-approval/`). 감사 호출의 Recorder 전환은 미완료**
+- [ ] `backend/src/services/pam-ce/pam-ce-service.ts`: 승인 로직을 공용 `approval-policy` 호출로 교체, `ce-pam-access` 리소스 등록, 감사 호출을 Recorder로 [확인] — **부분 완료(2026-12-11): 승인 로직은 공용 승인 모듈 `ce-pam-access`로 교체·등록됨(`pam-ce-approval/`). 감사는 Recorder로 전환 시작(리소스 생성 `CE_PAM_RESOURCE_CREATE`, 자격 증명 로테이션, 세션 시작·강제 종료). 계정·폴더·템플릿·멤버십·접근 요청 등 나머지 이벤트는 미완료**
 - [ ] `backend/src/services/pam-ce/pam-ce-broker.ts`: 정책 규칙 집행(`policyRules`), 대상별 TLS 필드, 소켓 레지스트리와 소켓 단위 TTL·idle 종료, `gatewayId` 분기 [확인]
 - [ ] `backend/src/services/pam-ce/pam-ce-recording-storage.ts`: 외부 저장을 `object-storage` 호출로 교체, 청크 AES-GCM/AAD/오프셋 재개, 재생 경로 [확인]
 - [ ] `backend/src/services/pam-ce/pam-ce-scheduler.ts`: 크론 분산 락 문구 제거, TTL enforcer를 DB 전이로 축소, `startLocalRefresh` 스위퍼 추가, approval-expiry를 `expireOverdueRequests`로 축소, recording-retention을 DB 행 한정, BullMQ 업로더 제거 [확인] — **부분 완료: approval-expiry 크론 삭제(공용 `expireOverdueRequests` 담당). 나머지 항목은 미완료**
