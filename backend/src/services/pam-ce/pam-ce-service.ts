@@ -374,9 +374,10 @@ export const pamCeServiceFactory = ({
 
   const deleteAccount = async (actor: TActorContext, accountId: string) => {
     await assertOrgAdmin(actor);
+    const existing = await pamCeDAL.findAccountById(actor.org.id, accountId);
     const deleted = await pamCeDAL.deleteAccount(actor.org.id, accountId);
     if (!deleted) throw new NotFoundError({ message: `PAM account '${accountId}' not found.` });
-    return { deleted: true };
+    return { deleted: true, name: existing?.name ?? accountId };
   };
 
   const rotateAccount = async (

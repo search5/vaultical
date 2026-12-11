@@ -91,6 +91,21 @@ export interface CePamResourceCreateEvent {
   };
 }
 
+export interface CePamAccountCreateEvent {
+  type: EventType.CE_PAM_ACCOUNT_CREATE;
+  metadata: { accountId: string; resourceId: string; name: string; username: string };
+}
+
+export interface CePamAccountUpdateEvent {
+  type: EventType.CE_PAM_ACCOUNT_UPDATE;
+  metadata: { accountId: string; resourceId: string; name: string };
+}
+
+export interface CePamAccountDeleteEvent {
+  type: EventType.CE_PAM_ACCOUNT_DELETE;
+  metadata: { accountId: string; name: string };
+}
+
 export type TCeAuditLogEvent =
   | CeSsoConfigUpsertEvent
   | CeSsoConfigDeleteEvent
@@ -102,4 +117,7 @@ export type TCeAuditLogEvent =
   | CePrivilegeUpdateEvent
   | CePrivilegeDeleteEvent
   | CePitrRollbackEvent
-  | CePamResourceCreateEvent;
+  | CePamResourceCreateEvent
+  | CePamAccountCreateEvent
+  | CePamAccountUpdateEvent
+  | CePamAccountDeleteEvent;

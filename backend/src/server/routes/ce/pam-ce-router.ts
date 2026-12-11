@@ -296,9 +296,21 @@ const registerPamRoutes = async (
       })
     },
     onRequest: auth,
-    handler: async (req) => ({
-      account: await server.services.pamCe.createAccount(req.actor, req.body)
-    })
+    handler: async (req) => {
+      const account = await server.services.pamCe.createAccount(req.actor, req.body);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CE_PAM_ACCOUNT_CREATE,
+          metadata: {
+            accountId: account.id,
+            resourceId: account.resourceId,
+            name: account.name,
+            username: account.username
+          }
+        }
+      });
+      return { account };
+    }
   });
 
   server.route({
@@ -322,9 +334,16 @@ const registerPamRoutes = async (
       })
     },
     onRequest: auth,
-    handler: async (req) => ({
-      account: await server.services.pamCe.updateAccount(req.actor, req.params.id, req.body)
-    })
+    handler: async (req) => {
+      const account = await server.services.pamCe.updateAccount(req.actor, req.params.id, req.body);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CE_PAM_ACCOUNT_UPDATE,
+          metadata: { accountId: account.id, resourceId: account.resourceId, name: account.name }
+        }
+      });
+      return { account };
+    }
   });
 
   server.route({
@@ -337,7 +356,16 @@ const registerPamRoutes = async (
       params: z.object({ id: z.string().uuid() })
     },
     onRequest: auth,
-    handler: async (req) => server.services.pamCe.deleteAccount(req.actor, req.params.id)
+    handler: async (req) => {
+      const result = await server.services.pamCe.deleteAccount(req.actor, req.params.id);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CE_PAM_ACCOUNT_DELETE,
+          metadata: { accountId: req.params.id, name: result.name }
+        }
+      });
+      return { deleted: result.deleted };
+    }
   });
 
   server.route({

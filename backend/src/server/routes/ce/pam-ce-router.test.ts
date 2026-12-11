@@ -50,6 +50,13 @@ describe("pam-ce-router audit logging", () => {
       issueSessionTicket: vi.fn().mockResolvedValue({ session: { id: "sess-1", accountId: "acc-1" }, ticket: "t" }),
       terminateSession: vi.fn().mockResolvedValue({ id: "sess-1", accountId: "acc-1" }),
       describeAccount: vi.fn().mockResolvedValue({ name: "root", resourceType: "postgres" }),
+      createAccount: vi
+        .fn()
+        .mockResolvedValue({ id: "acc-1", resourceId: "res-1", name: "root", username: "postgres" }),
+      updateAccount: vi
+        .fn()
+        .mockResolvedValue({ id: "acc-1", resourceId: "res-1", name: "root2", username: "postgres" }),
+      deleteAccount: vi.fn().mockResolvedValue({ deleted: true, name: "root2" }),
       createFolder: vi.fn().mockResolvedValue({ id: "fol-1", name: "prod", description: null }),
       updateFolder: vi.fn().mockResolvedValue({ id: "fol-1", name: "prod2", description: "d" }),
       deleteFolder: vi.fn().mockResolvedValue({ deleted: true, name: "prod2" }),
@@ -143,6 +150,21 @@ describe("pam-ce-router audit logging", () => {
       { type: "pam-account-template-create", metadata: { templateId: "tpl-1", name: "pg", accountType: "postgres" } },
       { type: "pam-account-template-update", metadata: { templateId: "tpl-1", name: "pg2" } },
       { type: "pam-account-template-delete", metadata: { templateId: "tpl-1", name: "pg2" } }
+    ]);
+  });
+
+  it("records account changes as CE events", async () => {
+    const { handlers, record } = await setup();
+    await handlers.get("POST /accounts")!({ actor, body: {} });
+    await handlers.get("PATCH /accounts/:id")!({ actor, params: { id: "acc-1" }, body: { name: "root2" } });
+    await handlers.get("DELETE /accounts/:id")!({ actor, params: { id: "acc-1" } });
+    expect(record.mock.calls.map(([, input]) => (input as { event: { type: string } }).event)).toEqual([
+      {
+        type: "ce-pam-account-create",
+        metadata: { accountId: "acc-1", resourceId: "res-1", name: "root", username: "postgres" }
+      },
+      { type: "ce-pam-account-update", metadata: { accountId: "acc-1", resourceId: "res-1", name: "root2" } },
+      { type: "ce-pam-account-delete", metadata: { accountId: "acc-1", name: "root2" } }
     ]);
   });
 });

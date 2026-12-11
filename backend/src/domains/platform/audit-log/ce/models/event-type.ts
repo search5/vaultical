@@ -884,5 +884,8 @@ export enum EventType {
   CE_PRIVILEGE_UPDATE = "ce-privilege-update",
   CE_PRIVILEGE_DELETE = "ce-privilege-delete",
   CE_PITR_ROLLBACK = "ce-pitr-rollback",
-  CE_PAM_RESOURCE_CREATE = "ce-pam-resource-create"
+  CE_PAM_RESOURCE_CREATE = "ce-pam-resource-create",
+  CE_PAM_ACCOUNT_CREATE = "ce-pam-account-create",
+  CE_PAM_ACCOUNT_UPDATE = "ce-pam-account-update",
+  CE_PAM_ACCOUNT_DELETE = "ce-pam-account-delete"
 }
