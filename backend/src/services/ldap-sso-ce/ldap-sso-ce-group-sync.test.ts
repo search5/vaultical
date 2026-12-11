@@ -165,7 +165,9 @@ describe("ldap sync now", () => {
     const guarded = ldapSsoCeServiceFactory({
       ldapSsoCeDAL: { findByOrgId: vi.fn().mockResolvedValue(row()) } as never,
       orgPermissionService: {
-        getOrgPermission: vi.fn().mockResolvedValue({ can: vi.fn().mockReturnValue(allowed) })
+        getOrgPermission: vi.fn().mockResolvedValue({ assert: vi.fn(() => {
+      if (!allowed) throw new Error("You do not have permission");
+    }) })
       } as never,
       kmsDataKeyService: kms as never,
       ssoCeSessionService: { provisionAndIssueTokens: vi.fn() },
@@ -190,7 +192,7 @@ describe("ldap sync now", () => {
     const guarded = ldapSsoCeServiceFactory({
       ldapSsoCeDAL: { findByOrgId: vi.fn().mockResolvedValue(row({ manageGroupMemberships: false })) } as never,
       orgPermissionService: {
-        getOrgPermission: vi.fn().mockResolvedValue({ can: vi.fn().mockReturnValue(true) })
+        getOrgPermission: vi.fn().mockResolvedValue({ assert: vi.fn() })
       } as never,
       kmsDataKeyService: kms as never,
       ssoCeSessionService: { provisionAndIssueTokens: vi.fn() },

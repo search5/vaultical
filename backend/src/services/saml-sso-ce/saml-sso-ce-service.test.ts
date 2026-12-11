@@ -120,11 +120,12 @@ const makeActor = (): TActorContext =>
   }) as unknown as TActorContext;
 
 const fullSsoPerm = {
-  can: ({ action, subject }: { action: OrgPermissionActions; subject: OrgPermissionSubjects }) =>
-    subject === OrgPermissionSubjects.Sso &&
-    [OrgPermissionActions.Read, OrgPermissionActions.Edit, OrgPermissionActions.Delete].includes(
-      action
-    )
+  assert: ({ action, subject }: { action: OrgPermissionActions; subject: OrgPermissionSubjects }) => {
+    const allowed =
+      subject === OrgPermissionSubjects.Sso &&
+      [OrgPermissionActions.Read, OrgPermissionActions.Edit, OrgPermissionActions.Delete].includes(action);
+    if (!allowed) throw new Error("You do not have permission");
+  }
 } as unknown as Awaited<ReturnType<TOrgPermissionService["getOrgPermission"]>>;
 
 const makeMemoryKeyStore = () => {

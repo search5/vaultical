@@ -90,11 +90,7 @@ export const ldapSsoCeServiceFactory = ({
 }: TLdapSsoCeServiceDeps) => {
   const assertOrgSsoPerm = async (actor: TActorContext, action: OrgPermissionActions) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    if (!permission.can({ action, subject: OrgPermissionSubjects.Sso })) {
-      throw new ForbiddenRequestError({
-        message: `You do not have permission to ${action} SSO configuration`
-      });
-    }
+    permission.assert({ action, subject: OrgPermissionSubjects.Sso });
   };
 
   const encryptBindPass = async (orgId: string, plainPass: string): Promise<Buffer> => {

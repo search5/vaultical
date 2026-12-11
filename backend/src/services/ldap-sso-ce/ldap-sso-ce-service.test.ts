@@ -29,7 +29,9 @@ const makeKmsService = () => ({
 
 const makeOrgPermissionService = (allowed = true) => ({
   getOrgPermission: vi.fn().mockResolvedValue({
-    can: vi.fn().mockReturnValue(allowed)
+    assert: vi.fn(() => {
+      if (!allowed) throw new Error("You do not have permission");
+    })
   })
 });
 

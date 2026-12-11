@@ -77,11 +77,7 @@ export const samlSsoCeServiceFactory = ({
 }: TSamlSsoCeServiceDeps) => {
   const assertOrgSsoPerm = async (actor: TActorContext, action: OrgPermissionActions) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    if (!permission.can({ action, subject: OrgPermissionSubjects.Sso })) {
-      throw new ForbiddenRequestError({
-        message: `You do not have permission to ${action} SSO configuration`
-      });
-    }
+    permission.assert({ action, subject: OrgPermissionSubjects.Sso });
   };
 
   const createRedisCacheProvider = (): CacheProvider => ({
