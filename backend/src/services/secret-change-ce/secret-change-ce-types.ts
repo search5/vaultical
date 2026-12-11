@@ -20,3 +20,27 @@ export type TSecretChangeCePolicy = {
   enforceOnSecretImports: boolean;
   bypassForMachineIdentities: boolean;
 };
+
+export type TSecretChangeCeRequestData = Record<string, never>;
+
+export enum SecretChangeCeOperation {
+  Create = "create",
+  Update = "update",
+  Delete = "delete"
+}
+
+export type TSecretChangeCeCommit = {
+  op: SecretChangeCeOperation;
+  key: string;
+  secretId?: string;
+  secretVersion?: string;
+  encryptedValue?: Buffer;
+  encryptedComment?: Buffer;
+  skipMultilineEncoding?: boolean;
+  reminderNote?: string | null;
+  reminderRepeatDays?: number | null;
+  metadata?: unknown;
+  secretMetadata?: unknown;
+  internalMetadata?: unknown;
+  tagIds?: string[];
+};

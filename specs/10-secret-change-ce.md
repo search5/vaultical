@@ -30,11 +30,11 @@
 
 - 승인 단계와 승인자, `bypassers`, `enforcementLevel`(hard/soft)은 공용 모델의 `approval_policy_steps`, `approval_policy_step_approvers`, `approval_policy_bypassers`를 쓴다.
 - 요청: 공용 `approval_requests`에 `type = "ce-secret-change"`, `requestData`는 CE 타입 `TSecretChangeCeRequestData`(아래 3절). 변경 커밋은 `secret_approval_requests_secrets_v2.requestId`로 연결한다.
-- **확인 필요(구현 전 첫 작업)**: 레거시 `secret_approval_requests.policyId`와 `secret_approval_requests_secrets_v2.requestId`가 가리키는 대상이 지금 어느 테이블인지(공용 `approval_requests`로 옮겨졌는지), 폴더 ID 컬럼 위치. 마이그레이션 `20261014120100`과 `20261206120000`을 읽고 확정한다. 확정 전에는 `approval_requests.scopeType/scopeId`에 폴더를 두는 안을 기본으로 한다.
+- **저장 구조(확인 완료, 2026-12-11)**: 마이그레이션 `20261014120100`이 확정한다. 시크릿 변경 요청은 공용 `approval_requests`(요청, 단계, 승인)에 더해 확장 테이블 `secret_change_requests`(`approvalRequestId`, `folderId`, `slug`, `hasMerged`, `conflicts`, `commitMessage`, `bypassReason`, `isReplicated`, `statusChangedByUserId`)를 가지며, 변경 커밋은 `secret_approval_requests_secrets_v2.secretChangeId`로 연결되고 태그는 `secret_approval_request_secret_tags_v2`에 둔다. `approval_requests.requestData`는 비어 있다(`{}`). 폴더는 `secret_change_requests.folderId`에 둔다(`scopeType/scopeId`는 쓰지 않음).
 
 ## 3. 요청 데이터 계약
 
-`TSecretChangeCeRequestData`(CE 소유, 새 파일 `secret-change-ce-types.ts`)는 `TApprovalRequestData` 유니온의 새 멤버가 된다.
+`approval_requests.requestData`는 비어 있고(`TSecretChangeCeRequestData = {}`, `TApprovalRequestData` 유니온의 새 멤버), 아래 구조는 `secret_change_requests`와 커밋 행에 저장되는 **논리 모델**이다.
 
 ```
 {
@@ -124,7 +124,7 @@
 | 단계 | 내용 | 완료 기준 | 상태 |
 | --- | --- | --- | --- |
 | P1 | 정책 타입, 환경 바인딩 조회, `shouldApplyCePolicy` | 단위 테스트 4건 | **완료** (`fee4683e9b`) |
-| P2 | 위 2절 "확인 필요" 해소, `TSecretChangeCeRequestData`, 유니온 추가, CE 요청 서비스 생성 경로(4.2 앞 3개 메서드)와 `findFolderIdsWithOpenRequests` | 요청 생성, 충돌, 폴더 조회 테스트 | 미착수 |
+| P2 | 저장 구조 확정, `TSecretChangeCeRequestData`, 유니온 추가, 요청 생성(`createRequest`: 커밋 검증, 요청자 해석, 공용 요청 생성, 커밋과 태그 저장)과 `findFolderIdsWithOpenRequests` | 요청 생성 4건 + 기존 승인 모듈 테스트 통과 | **부분 완료**: 생성과 폴더 조회 완료. 충돌 기록, 소비자 어댑터(`generate...Bridge`의 입력 변환), `createSecretApprovalSideEffects`는 P4와 함께 |
 | P3 | 병합(`mergeSecretChangeRequest`)과 충돌 재검사, 우회 병합, 만료/정리 | 병합 성공, 충돌, 하드 정책 우회 거절, 경쟁 테스트 | 미착수 |
 | P4 | 소비자 약 10개 파일 import 교체, `routes/index.ts`와 `fastify.d.ts` 배선(`ee` 서비스 대신 CE 서비스), 기존 소비자 테스트 갱신 | 기존 `secret`, `secret-v2-bridge`, `secret-folder`, `secret-import` 단위 테스트 통과 | 미착수 |
 | P5 | CE 라우트(정책, 병합), `getSecretApprovalPolicyOfFolder`와 v3 deprecated 라우터 | 라우터 등록 테스트 | 미착수 |

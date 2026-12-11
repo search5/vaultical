@@ -9,6 +9,7 @@ import { Event } from "@app/ee/services/audit-log/audit-log-types";
 import { TSecretChangeRequestData } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { OrgServiceActor } from "@app/lib/types";
 import { TNotification } from "@app/lib/workflow-integrations/types";
+import { TSecretChangeCeRequestData } from "@app/services/secret-change-ce/secret-change-ce-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
@@ -119,6 +120,7 @@ export type TApprovalRequestData =
   | TCertDeletionRequestData
   | TCodeSigningRequestData
   | TSecretChangeRequestData
+  | TSecretChangeCeRequestData
   | TSecretAccessRequestData;
 
 // Bypass-affordance fields the service stamps onto every request response.
