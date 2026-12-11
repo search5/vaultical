@@ -3087,6 +3087,12 @@ export const registerRoutes = async (
         return objectStorageRef.current.at(...args);
       }
     },
+    onDiscoveryScanned: async ({ orgId, ...scan }) => {
+      const actor = await actorContextService.system({ orgId });
+      await domains.auditLog.auditLogRecorderService.record(actor, {
+        event: { type: EventType.PAM_DISCOVERY_SCAN, metadata: { ...scan, triggeredBy: "schedule" } }
+      });
+    },
     onPostureChecked: async ({ actor, accountId, accountName, compliant, failedChecks }) => {
       await domains.auditLog.auditLogRecorderService.record(actor, {
         event: {

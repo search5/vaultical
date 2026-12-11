@@ -4,12 +4,22 @@ import { runResourceHeartbeat } from "./pam-ce-broker";
 import { TPamCeDALFactory } from "./pam-ce-dal";
 import { runDiscoveryConnectorScan } from "./pam-ce-discovery";
 
+export type TDiscoveryScanReport = {
+  orgId: string;
+  sourceId: string;
+  discoveryType: string;
+  status: "success" | "failed";
+  discoveredCount?: number;
+  errorMessage?: string;
+};
+
 type TPamCeSchedulerDeps = {
   pamCeDAL: TPamCeDALFactory;
   rotateDueAccount: (orgId: string, accountId: string) => Promise<void>;
+  onDiscoveryScanned?: (scan: TDiscoveryScanReport) => Promise<void>;
 };
 
-export const createPamCeScheduler = ({ pamCeDAL, rotateDueAccount }: TPamCeSchedulerDeps) => {
+export const createPamCeScheduler = ({ pamCeDAL, rotateDueAccount, onDiscoveryScanned }: TPamCeSchedulerDeps) => {
   const runHeartbeatSweep = async () => {
     const resources = await pamCeDAL.listAllResourcesForSweep();
     const results = await Promise.all(
@@ -48,6 +58,15 @@ export const createPamCeScheduler = ({ pamCeDAL, rotateDueAccount }: TPamCeSched
     return { rotated, failed: outcomes.length - rotated };
   };
 
+  const reportScan = async (scan: TDiscoveryScanReport) => {
+    if (!onDiscoveryScanned) return;
+    try {
+      await onDiscoveryScanned(scan);
+    } catch (err) {
+      logger?.warn({ err, sourceId: scan.sourceId }, "CE PAM failed to record the discovery scan");
+    }
+  };
+
   const runDiscoverySweep = async () => {
     const activeSources = await pamCeDAL.listAllDiscoverySourcesForSweep();
     const counts = await Promise.all(
@@ -69,12 +88,26 @@ export const createPamCeScheduler = ({ pamCeDAL, rotateDueAccount }: TPamCeSched
             )
           );
           await pamCeDAL.updateDiscoverySourceScanned(source.orgId, source.id);
+          await reportScan({
+            orgId: source.orgId,
+            sourceId: source.id,
+            discoveryType: source.provider,
+            status: "success",
+            discoveredCount: result.candidates.length
+          });
           return { scanned: 1, discovered: result.candidates.length };
         } catch (err) {
           logger?.warn(
             { err, orgId: source.orgId, sourceId: source.id },
             "CE PAM scheduled discovery scan failed"
           );
+          await reportScan({
+            orgId: source.orgId,
+            sourceId: source.id,
+            discoveryType: source.provider,
+            status: "failed",
+            errorMessage: err instanceof Error ? err.message : "Scan failed"
+          });
           return { scanned: 0, discovered: 0 };
         }
       })

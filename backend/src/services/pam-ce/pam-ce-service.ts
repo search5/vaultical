@@ -40,7 +40,7 @@ import {
 } from "./pam-ce-recording-storage";
 import { TPamCeApprovalService } from "@app/services/pam-ce-approval/pam-ce-approval-service";
 
-import { createPamCeScheduler } from "./pam-ce-scheduler";
+import { createPamCeScheduler, TDiscoveryScanReport } from "./pam-ce-scheduler";
 import {
   TPamAccountCredentials,
   TPamAccountPolicyConfig,
@@ -65,6 +65,7 @@ type TPamCeServiceDeps = {
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItemPrimary" | "deleteItem">;
   objectStorage: Pick<TObjectStorageServiceFactory, "at">;
+  onDiscoveryScanned?: ((scan: TDiscoveryScanReport) => Promise<void>);
   onPostureChecked?: (check: {
     actor: TActorContext;
     accountId: string;
@@ -108,6 +109,7 @@ export const pamCeServiceFactory = ({
   kmsDataKeyService,
   keyStore,
   objectStorage,
+  onDiscoveryScanned,
   onPostureChecked,
   onSessionEnded
 }: TPamCeServiceDeps) => {
@@ -1109,7 +1111,8 @@ export const pamCeServiceFactory = ({
 
   const scheduler = createPamCeScheduler({
     pamCeDAL,
-    rotateDueAccount: rotateDueAccountInternal
+    rotateDueAccount: rotateDueAccountInternal,
+    onDiscoveryScanned
   });
 
   return {
