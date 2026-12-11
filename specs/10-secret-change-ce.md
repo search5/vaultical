@@ -157,7 +157,7 @@
 4. ~~트랜잭션 합류 경로의 알림 시점~~ **완료**: 호출자 트랜잭션이 커밋된 뒤에만 승인자에게 알린다(`notifyAfterCommit`, 롤백되면 알리지 않음).
 5. ~~하드 정책 직접 쓰기 거절 이전~~ **완료**: `secret-v2-bridge-service`가 CE 정책 조회로 거절하고 레거시 `accessApprovalCe` 의존을 제거했다. 판단은 `isBlockedByHardPolicy`로 분리해 단위 테스트했다.
 6. ~~요청 생성 시 검증~~ **부분 완료**: 비밀 검증 규칙(`secretValidationRuleService`)은 요청 생성 시 적용한다. 비밀 스캔(`scanSecretPolicyViolations`)은 `ee` 모듈이라 CE 구현에서 제외하고, 참조 검증(`$validateSecretReferences`)은 병합 시점 적용 여부를 **남김**.
-7. 마이그레이션 `20261211100000_ce-secret-change-type`은 실제 Postgres에서 아직 실행해 보지 못했다(로컬 컨테이너 중지). 통합 테스트 또는 컨테이너 기동 후 up/down 검증.
+7. ~~마이그레이션 실DB 검증~~ **완료**: 임시 Postgres 16에서 필요한 컬럼만 가진 테이블로 `up`/`down`을 실행해 확인했다(열린 요청 `pending`, 병합된 닫힌 요청 `approved`, 병합 안 된 닫힌 요청 `cancelled`, 다른 타입은 그대로, `down`은 타입만 복구). 전체 마이그레이션 체인 실행은 하지 않았다.
 8. `external-migration` 등 `ee` 타입 `RequestState`(webhook)와 유니온의 `ee` import 잔존 결합 정리.
 9. 프런트엔드 v3/v4(P6), 레거시 `accessApprovalCe` 제거(P7).
 
