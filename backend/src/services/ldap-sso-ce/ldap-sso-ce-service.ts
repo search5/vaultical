@@ -383,6 +383,30 @@ export const ldapSsoCeServiceFactory = ({
     }
   };
 
+  const probeConnection = async ({
+    orgId
+  }: {
+    orgId: string;
+  }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const config = await ldapSsoCeDAL.findByOrgId(orgId);
+    if (!config || !config.isActive) return { ok: true };
+    let session: TLdapClientSession | null = null;
+    try {
+      const bindPass = await decryptBindPass(orgId, config.encryptedBindPass);
+      session = await ldapClientAdapter.connect({
+        url: config.url,
+        caCert: config.caCert,
+        tlsRejectUnauthorized: config.tlsRejectUnauthorized
+      });
+      await session.bind(config.bindDN, bindPass);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "Unable to connect to LDAP directory" };
+    } finally {
+      if (session) await session.close();
+    }
+  };
+
   const requestSyncNow = async (actor: TActorContext): Promise<{ requested: true }> => {
     await assertOrgSsoPerm(actor, OrgPermissionActions.Edit);
     const config = await ldapSsoCeDAL.findByOrgId(actor.org.id);
@@ -499,6 +523,7 @@ export const ldapSsoCeServiceFactory = ({
   };
 
   return {
+    probeConnection,
     requestSyncNow,
     syncGroups,
     getConfig,

@@ -1,0 +1,5 @@
+category: database
+impactLevel: low
+title: Community Edition LDAP connection health check
+description: The upgrade adds nullable health columns to ce_ldap_configs, and a cron job now binds to every active LDAP directory every 15 minutes.
+action: No action is needed. Create an LDAP connection alert in the organization alert settings to be told when the directory becomes unreachable.

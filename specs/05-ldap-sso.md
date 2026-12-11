@@ -287,8 +287,8 @@
 
 ## 8. 미결 사항 (결정 필요, 이 문서에서 임의로 정하지 않음)
 - **동기화 이벤트·소비자 이름**: 09 R2는 `ce-` 접두 고정 규칙만 정한다. 조직별 LDAP 동기화 이벤트 이름과 헬스 체크 이벤트 이름은 구현 시 확정. — **결정(2026-12-11): 이벤트 `com.infisical.ldap.group-sync.requested.v1`(data: `organizationId`), 소비자 `ce-ldap-group-sync`, 감사 `CE_LDAP_GROUP_SYNC`(실행 단위 요약).**
-- **`ldap.connection-health` 알림 규칙 생성 방식**: 관리자가 직접 만드는지, 설정 저장 시 자동 생성하는지 09에 없다.
-- **헬스 체크 크론의 존속**: 09는 "자체 상태 필드 갱신은 유지"라고만 하며, 점검 실행 주체(`ce-ldap-health-check`)를 크론으로 둘지 이벤트로 흡수할지는 정하지 않았다(위 2.5는 크론 틱 + 조직별 이벤트로 기술).
+- **`ldap.connection-health` 알림 규칙 생성 방식**: 관리자가 직접 만드는지, 설정 저장 시 자동 생성하는지 09에 없다. — **결정(2026-12-11): 관리자가 직접 만든다(SCIM 토큰 알림과 동일). 리소스 유형 `ldap.connection`, 이벤트 키 `ldap.connection.health-failed`, 조직 전체 범위 전용.**
+- **헬스 체크 크론의 존속**: 09는 "자체 상태 필드 갱신은 유지"라고만 하며, 점검 실행 주체(`ce-ldap-health-check`)를 크론으로 둘지 이벤트로 흡수할지는 정하지 않았다(위 2.5는 크론 틱 + 조직별 이벤트로 기술). — **결정(2026-12-11): 크론 `ce-ldap-health-check`(15분 주기)가 활성 설정을 병렬로 점검하고 정상→실패(또는 최초 실패) 전이에서만 알림 이벤트를 발행한다. 조직별 이벤트 분산은 하지 않았다(Bind만 점검하므로 비용이 낮다).**
 - **연결 상태 필드 저장 위치**: "자체 상태 필드 갱신 유지"(09)의 필드가 현재 스키마에 없다. `ce_ldap_configs` 컬럼 추가인지 다른 저장소인지 결정 필요(컬럼 추가 시 마이그레이션 필요).
 - **alias 유형·키**: 어떤 `UserAliasType.LDAP`(존재 확인) 식별자를 `externalId`로 저장하는지(`uniqueUserAttribute` 값 사용 여부). — **구현 결정(2026-12-11): `uniqueUserAttribute` 값을 `UserAliasType.LDAP` alias의 `externalId`로 저장한다**(설정 기본값 `uid`, 디렉터리가 불변 키를 제공하면 `entryUUID` 등으로 바꿀 수 있음).
 - **감사 이벤트 이름**: LDAP 설정/동기화 이벤트의 카탈로그 이름과 공개 로그인 라우트의 Recorder actor 형태.
@@ -308,11 +308,11 @@
 경로는 `backend/src/` 기준이며 모두 `ee/` 밖입니다. "존재 확인"은 `ls`로 확인한 것입니다.
 
 **코드**
-- [ ] `services/ldap-sso-ce/ldap-sso-ce-service.ts` (존재 확인): 레거시 감사 호출 → 커밋 후 Recorder(회수는 실행 단위 요약), 권한 거부 `permission.assert`, 조직별 동기화 이벤트 발행/소비 분리, `sync-now` 이벤트 발행, 설정 삭제·비활성화 시 알림 정리 — **부분 완료(2026-12-11): `syncGroups`(디렉터리 그룹 → CE 그룹, 디렉터리에서 사라진 사용자는 그룹만 회수하고 조직 멤버십은 유지, `pruneRemovedGroupMemberships` 준수), `requestSyncNow`(권한 확인 후 이벤트 발행) 완료. 미완료: 헬스 점검/알림, 권한 거부 `permission.assert`, 설정 삭제·비활성화 시 알림 정리**
+- [ ] `services/ldap-sso-ce/ldap-sso-ce-service.ts` (존재 확인): 레거시 감사 호출 → 커밋 후 Recorder(회수는 실행 단위 요약), 권한 거부 `permission.assert`, 조직별 동기화 이벤트 발행/소비 분리, `sync-now` 이벤트 발행, 설정 삭제·비활성화 시 알림 정리 — **부분 완료(2026-12-11): `syncGroups`(디렉터리 그룹 → CE 그룹, 디렉터리에서 사라진 사용자는 그룹만 회수하고 조직 멤버십은 유지, `pruneRemovedGroupMemberships` 준수), `requestSyncNow`(권한 확인 후 이벤트 발행) 완료. `probeConnection`(헬스 점검) 완료. 미완료: 권한 거부 `permission.assert`, 설정 삭제·비활성화 시 알림 정리**
 - [ ] `services/sso-ce/sso-ce-session-service.ts` (존재 확인): 03 문서 체크리스트와 공통 — **부분 완료(2026-12-11): alias 해석·저장·프로필 동기화 공통 구현 완료, LDAP은 `uniqueUserAttribute` 값을 alias 키로 전달. LDAP placeholder 채택 없음. 미완료 항목은 03 문서 참고**
 - [ ] `server/routes/ce/ldap-sso-ce-router.ts` (존재 확인): 공개 라우트 로그인 전용 요청 한도, `sync-now` 라우트 확인 — **부분 완료(2026-12-11): 공개 `resolve`/`login`은 `authRateLimit` 적용, `sync-now` 라우트 확인은 미완료** — **완료 확인: `POST /config/sync-now` v1/v4 추가(2026-12-11)**
-- [ ] `lib/cron/cron-job.ts` (존재 확인, `CeLdapGroupSyncSweep`): 틱을 "대상 조직 선별 + 이벤트 발행"으로 축소, 핸들러 내부 락 삭제. `ce-ldap-health-check`는 현재 `CronJobName`에 항목이 **없음**(확인함, 신규 구현 필요) — **부분 완료(2026-12-11): 틱이 `requestDueSyncs`로 대상 조직만 골라 이벤트 발행(`lastGroupSyncAt` 열 추가), 락 없음. `ce-ldap-health-check` 신규 크론은 미완료**
-- [ ] 아웃박스 이벤트 정의와 소비자 신규(`domains/platform/events/` 규칙, 디렉터리 존재 확인), `server/routes/index.ts` 등록 — **부분 완료(2026-12-11): `com.infisical.ldap.group-sync.requested.v1`과 소비자 `ce-ldap-group-sync`(조직 키 병렬, 이벤트 단위 Delivered/Retry) 등록 완료. 헬스 체크 이벤트는 미완료**
+- [x] `lib/cron/cron-job.ts` (존재 확인, `CeLdapGroupSyncSweep`): 틱을 "대상 조직 선별 + 이벤트 발행"으로 축소, 핸들러 내부 락 삭제. `ce-ldap-health-check`는 현재 `CronJobName`에 항목이 **없음**(확인함, 신규 구현 필요) — **부분 완료(2026-12-11): 틱이 `requestDueSyncs`로 대상 조직만 골라 이벤트 발행(`lastGroupSyncAt` 열 추가), 락 없음. `CeLdapHealthCheck`(`ce-ldap-health-check`, 15분) 추가 완료 → 이 항목 완료**
+- [ ] 아웃박스 이벤트 정의와 소비자 신규(`domains/platform/events/` 규칙, 디렉터리 존재 확인), `server/routes/index.ts` 등록 — **부분 완료(2026-12-11): `com.infisical.ldap.group-sync.requested.v1`과 소비자 `ce-ldap-group-sync`(조직 키 병렬, 이벤트 단위 Delivered/Retry) 등록 완료. 헬스 알림 이벤트는 알림 모듈의 `ldap.connection.health-failed`로 발행(별도 소비자 불필요, 알림 소비자가 처리)**
 - [ ] `services/alert/providers/`에 `ldap.connection-health` Provider 신규(디렉터리 존재 확인) + 레지스트리 등록
 - [ ] `domains/platform/audit-log/ce/models/catalog/` (존재 확인): LDAP 이벤트 페이로드 스냅샷 타입 — **부분 완료: 설정 이벤트는 공용 `CE_SSO_CONFIG_*`(protocol=ldap)로 충족, 동기화·헬스 이벤트는 미완료**
 - [ ] 프론트엔드: `frontend/src/hooks/api/ldapSsoCe/`, v3 `CeLdapSsoSection.tsx`, v4 `sso/ce-ldap-section.tsx`, `pages/v4/data/sso/*.ts`, 로그인 페이지 2종 (모두 존재 확인): Sync Now 훅·버튼 존재 여부 점검

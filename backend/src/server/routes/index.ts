@@ -271,6 +271,7 @@ import { certManagerCertificateAlertDALFactory } from "@app/services/alert/provi
 import { certManagerSignerAlertDALFactory } from "@app/services/alert/providers/cert-manager-signer-alert-dal";
 import { certManagerSignerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-signer-alert-provider";
 import { scimTokenAlertDALFactory } from "@app/services/alert/providers/scim-token-alert-dal";
+import { ldapConnectionAlertProviderFactory } from "@app/services/alert/providers/ldap-connection-alert-provider";
 import { scimTokenAlertProviderFactory } from "@app/services/alert/providers/scim-token-alert-provider";
 import { gatewayAlertDALFactory } from "@app/services/alert/providers/gateway-alert-dal";
 import { gatewayAlertProviderFactory } from "@app/services/alert/providers/gateway-alert-provider";
@@ -467,6 +468,7 @@ import { integrationDALFactory } from "@app/services/integration/integration-dal
 import { integrationDeprecationQueueFactory } from "@app/services/integration/integration-deprecation-queue";
 import { integrationServiceFactory } from "@app/services/integration/integration-service";
 import { ldapSsoCeDALFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-dal";
+import { ldapHealthMonitorFactory } from "@app/services/ldap-sso-ce/ldap-sso-ce-health";
 import {
   ldapGroupSyncConsumerFactory,
   ldapGroupSyncSchedulerFactory
@@ -1108,6 +1110,12 @@ export const registerRoutes = async (
     scimTokenAlertProviderFactory({
       orgPermissionService,
       scimTokenAlertDAL: scimTokenAlertDALFactory(db)
+    })
+  );
+  alertProviderRegistry.register(
+    ldapConnectionAlertProviderFactory({
+      orgPermissionService,
+      ldapSsoCeDAL
     })
   );
   alertProviderRegistry.register(
@@ -3102,6 +3110,17 @@ export const registerRoutes = async (
     enabled: !appCfg.isSecondaryInstance,
     handler: async () => {
       await ldapGroupSyncScheduler.requestDueSyncs(new Date());
+    }
+  });
+
+  const ldapHealthMonitor = ldapHealthMonitorFactory({ ldapSsoCeDAL, ldapSsoCeService, eventEmitter });
+  cronJob.register({
+    name: CronJobName.CeLdapHealthCheck,
+    pattern: "*/15 * * * *",
+    runHashTtlS: 30 * 60,
+    enabled: !appCfg.isSecondaryInstance,
+    handler: async () => {
+      await ldapHealthMonitor.runAll(new Date());
     }
   });
 

@@ -61,6 +61,7 @@ export const CronJobName = {
   CeSecretVersionRetentionCleanup: "ce-secret-version-retention-cleanup",
   CeAccessTempExpirySweep: "ce-access-temp-expiry-sweep",
   CeLdapGroupSyncSweep: "ce-ldap-group-sync-sweep",
+  CeLdapHealthCheck: "ce-ldap-health-check",
   CeScimRetentionSweep: "ce-scim-retention-sweep",
   CePamRotationSweep: "ce-pam-rotation-sweep",
   CePamHeartbeatSweep: "ce-pam-heartbeat-sweep",

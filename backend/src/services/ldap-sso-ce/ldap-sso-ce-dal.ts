@@ -288,7 +288,40 @@ export const ldapSsoCeDALFactory = (db: TDbClient) => {
     }
   };
 
+  const listActiveHealthTargets = async (): Promise<
+    { orgId: string; configId: string; healthStatus: "healthy" | "failed" | null }[]
+  > => {
+    try {
+      return await db
+        .replicaNode()(CE_LDAP_CONFIGS_TABLE)
+        .where({ isActive: true })
+        .select<{ orgId: string; configId: string; healthStatus: "healthy" | "failed" | null }[]>(
+          "orgId",
+          "id as configId",
+          "healthStatus"
+        )
+        .orderBy("orgId", "asc");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListCeLdapHealthTargets" });
+    }
+  };
+
+  const recordHealth = async (
+    orgId: string,
+    health: { status: "healthy" | "failed"; checkedAt: Date; error: string | null }
+  ): Promise<void> => {
+    try {
+      await db(CE_LDAP_CONFIGS_TABLE)
+        .where({ orgId })
+        .update({ healthStatus: health.status, healthCheckedAt: health.checkedAt, healthError: health.error });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "RecordCeLdapHealth" });
+    }
+  };
+
   return {
+    listActiveHealthTargets,
+    recordHealth,
     listLdapAliasMembers,
     listOrgGroups,
     listUserGroupLinks,
