@@ -2825,6 +2825,7 @@ export const registerRoutes = async (
     accessControlCeDAL,
     roleService: domains.accessControl.roleService,
     membershipService: domains.accessControl.membershipService,
+    privilegeService: domains.accessControl.privilegeService,
     projectPermissionService,
     orgPermissionService
   });

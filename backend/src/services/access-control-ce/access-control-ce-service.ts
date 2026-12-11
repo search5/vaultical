@@ -11,8 +11,9 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { AccessScope } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
-import { TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { TMembershipService, TPrivilegeService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { unpackPermissions } from "@app/lib/casl/permission-schemas";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
@@ -28,6 +29,7 @@ import {
 type TAccessControlCeServiceDeps = {
   accessControlCeDAL: TAccessControlCeDALFactory;
   roleService: Pick<TRoleService, "createRole" | "updateRole" | "deleteRole" | "findRoleById">;
+  privilegeService: Pick<TPrivilegeService, "createPrivilege" | "changePrivilege" | "deletePrivilege">;
   membershipService: Pick<TMembershipService, "getMember" | "addMembers" | "changeMembership" | "removeMembers">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
@@ -100,6 +102,7 @@ export const accessControlCeServiceFactory = ({
   accessControlCeDAL,
   roleService,
   membershipService,
+  privilegeService,
   projectPermissionService,
   orgPermissionService
 }: TAccessControlCeServiceDeps) => {
@@ -959,36 +962,22 @@ export const accessControlCeServiceFactory = ({
       });
     }
 
-    const existingName = await accessControlCeDAL.findProjectPrivilegeByName(
-      projectId,
-      actorType,
-      actorId,
-      trimmedName
-    );
-    if (existingName) {
-      throw new BadRequestError({
-        message: `An additional privilege named '${trimmedName}' already exists for this ${actorType}.`
-      });
-    }
     const temp = validateTemporaryPrivilegeInput({
       isTemporary,
       temporaryRange,
       temporaryAccessStartTime
     });
 
-    const row = await accessControlCeDAL.createProjectPrivilege({
+    const privilege = await privilegeService.createPrivilege({
       projectId,
-      orgId: actor.org.id,
+      actor: toActor(actorType, actorId) as Actor<ActorType.USER | ActorType.IDENTITY>,
       name: trimmedName,
-      actorUserId: actorType === "user" ? actorId : null,
-      actorIdentityId: actorType === "identity" ? actorId : null,
+      rules: permissions,
       isTemporary: temp.isTemporary,
-      temporaryMode: temp.temporaryMode,
       temporaryRange: temp.temporaryRange,
-      temporaryAccessStartTime: temp.temporaryAccessStartTime,
-      temporaryAccessEndTime: temp.temporaryAccessEndTime,
-      permissions: packPermissionRules(permissions)
+      temporaryAccessStartTime: temp.temporaryAccessStartTime
     });
+    const row = privilege.toJSON();
 
     return formatPrivilege(row);
   };
@@ -1060,7 +1049,22 @@ export const accessControlCeServiceFactory = ({
       updates.temporaryAccessEndTime = temp.temporaryAccessEndTime;
     }
 
-    const row = await accessControlCeDAL.updateProjectPrivilege(privilegeId, updates);
+    const holder = toActor(actorType, existing.actorUserId ?? existing.actorIdentityId ?? "") as Actor<
+      ActorType.USER | ActorType.IDENTITY
+    >;
+    const privilege = await privilegeService.changePrivilege({
+      projectId,
+      actor: holder,
+      privilegeId,
+      changes: {
+        name: updates.name,
+        rules: permissions,
+        isTemporary: updates.isTemporary,
+        temporaryRange: updates.temporaryRange,
+        temporaryAccessStartTime: updates.temporaryAccessStartTime
+      }
+    });
+    const row = privilege.toJSON();
     return formatPrivilege(row);
   };
 
@@ -1080,7 +1084,13 @@ export const accessControlCeServiceFactory = ({
     const actorType = existing.actorUserId ? "user" : "identity";
     await assertProjectPrivilegePerm(actor, projectId, actorType, ProjectPermissionActions.Edit);
 
-    await accessControlCeDAL.deleteProjectPrivilege(privilegeId);
+    await privilegeService.deletePrivilege({
+      projectId,
+      actor: toActor(actorType, existing.actorUserId ?? existing.actorIdentityId ?? "") as Actor<
+        ActorType.USER | ActorType.IDENTITY
+      >,
+      privilegeId
+    });
     return formatPrivilege(existing);
   };
 

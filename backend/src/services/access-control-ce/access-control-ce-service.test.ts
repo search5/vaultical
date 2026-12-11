@@ -222,6 +222,7 @@ const makeDeps = ({
     accessControlCeDAL: dal,
     roleService: accessControl.roleService,
     membershipService: accessControl.membershipService,
+    privilegeService: accessControl.privilegeService,
     projectPermissionService: {
       getProjectPermission: vi.fn().mockResolvedValue(projectPermission)
     },
@@ -520,7 +521,7 @@ describe("accessControlCeService", () => {
 
   describe("project additional privileges", () => {
     it("creates a temporary additional privilege with computed end time", async () => {
-      const { service, createPrivilege } = makeDeps();
+      const { service, accessControl } = makeDeps();
       const start = new Date("2026-06-01T00:00:00.000Z");
 
       const privilege = await service.createProjectPrivilege({
@@ -535,25 +536,27 @@ describe("accessControlCeService", () => {
         permissions: [{ action: ProjectPermissionSecretActions.ReadValue, subject: "secrets", conditions: { environment: "dev" } }]
       });
 
-      expect(createPrivilege).toHaveBeenCalledTimes(1);
+      expect(
+        await accessControl.privilegeService.findPrivilegeById(privilege.id)
+      ).not.toBeNull();
       expect(privilege.isTemporary).toBe(true);
       expect(privilege.temporaryAccessEndTime?.toISOString()).toBe("2026-06-01T02:00:00.000Z");
     });
 
     it("rejects duplicate privilege name for the same actor in a project", async () => {
-      const { service } = makeDeps({ existingPrivilegeByName: { id: "p-1", name: "temp-dev-read" } });
+      const { service } = makeDeps();
+      const input = {
+        actor: makeActor(),
+        projectId: "proj-1",
+        actorType: "user" as const,
+        actorId: "user-2",
+        name: "temp-dev-read",
+        isTemporary: false,
+        permissions: [{ action: ProjectPermissionSecretActions.ReadValue, subject: "secrets", conditions: { environment: "dev" } }]
+      };
+      await service.createProjectPrivilege(input);
 
-      await expect(
-        service.createProjectPrivilege({
-          actor: makeActor(),
-          projectId: "proj-1",
-          actorType: "user",
-          actorId: "user-2",
-          name: "temp-dev-read",
-          isTemporary: false,
-          permissions: [{ action: ProjectPermissionSecretActions.ReadValue, subject: "secrets", conditions: { environment: "dev" } }]
-        })
-      ).rejects.toThrow(BadRequestError);
+      await expect(service.createProjectPrivilege(input)).rejects.toThrow(RuleViolationError);
     });
 
     it("rejects granting a privilege to an actor not in the organization", async () => {
