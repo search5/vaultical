@@ -62,7 +62,7 @@ const SecretReferenceNodeTree: z.ZodType<TSecretReferenceNode> = SecretReference
   children: z.lazy(() => SecretReferenceNodeTree.array())
 });
 
-const assertNoSecretApprovalPolicy = (policy?: { id: string }) => {
+const assertNoSecretApprovalPolicy = (policy?: { id: string } | null) => {
   if (policy) {
     throw new BadRequestError({
       message: `Secret approval policy with ID '${policy.id}' governs this path, and changes to it need a secret approval request. Use the /api/v4/secrets endpoints to submit the change for review.`
@@ -1326,7 +1326,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         skipMultilineEncoding
       } = req.body;
       if (req.body.type !== SecretType.Personal && req.actor.type === ActorType.USER) {
-        const policy = await server.services.secretChangePolicy.getSecretApprovalPolicyOfFolder({
+        const policy = await server.services.secretChangeCe.getSecretApprovalPolicyOfFolder({
           actor: req.actor,
           secretPath,
           environment,
@@ -1470,7 +1470,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
       } = req.body;
 
       if (req.body.type !== SecretType.Personal && req.actor.type === ActorType.USER) {
-        const policy = await server.services.secretChangePolicy.getSecretApprovalPolicyOfFolder({
+        const policy = await server.services.secretChangeCe.getSecretApprovalPolicyOfFolder({
           actor: req.actor,
           secretPath,
           environment,
@@ -1579,7 +1579,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const { secretPath, type, workspaceId: projectId, secretId, environment } = req.body;
       if (req.body.type !== SecretType.Personal && req.actor.type === ActorType.USER) {
-        const policy = await server.services.secretChangePolicy.getSecretApprovalPolicyOfFolder({
+        const policy = await server.services.secretChangeCe.getSecretApprovalPolicyOfFolder({
           actor: req.actor,
           secretPath,
           environment,
@@ -1739,7 +1739,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const { environment, workspaceId: projectId, secretPath, secrets: inputSecrets } = req.body;
       if (req.actor.type === ActorType.USER) {
-        const policy = await server.services.secretChangePolicy.getSecretApprovalPolicyOfFolder({
+        const policy = await server.services.secretChangeCe.getSecretApprovalPolicyOfFolder({
           actor: req.actor,
           secretPath,
           environment,
@@ -1844,7 +1844,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const { environment, workspaceId: projectId, secretPath, secrets: inputSecrets } = req.body;
       if (req.actor.type === ActorType.USER) {
-        const policy = await server.services.secretChangePolicy.getSecretApprovalPolicyOfFolder({
+        const policy = await server.services.secretChangeCe.getSecretApprovalPolicyOfFolder({
           actor: req.actor,
           secretPath,
           environment,
@@ -1939,7 +1939,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const { environment, workspaceId: projectId, secretPath, secrets: inputSecrets } = req.body;
       if (req.actor.type === ActorType.USER) {
-        const policy = await server.services.secretChangePolicy.getSecretApprovalPolicyOfFolder({
+        const policy = await server.services.secretChangeCe.getSecretApprovalPolicyOfFolder({
           actor: req.actor,
           secretPath,
           environment,

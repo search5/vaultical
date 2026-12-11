@@ -4,6 +4,7 @@ import cookie from "@fastify/cookie";
 import { Knex } from "knex";
 
 import { TDomains } from "@app/domains/domains";
+import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { secretAccessApprovalPolicyDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-dal";
 import { secretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { secretAccessApprovalRequestDALFactory } from "@app/ee/services/access-approval-request/access-approval-request-dal";
@@ -559,10 +560,14 @@ import { scimCeDALFactory } from "@app/services/scim-ce/scim-ce-dal";
 import { scimCeServiceFactory } from "@app/services/scim-ce/scim-ce-service";
 import { scimCeUserDeactivatedConsumerFactory } from "@app/services/scim-ce/scim-ce-user-deactivated-consumer";
 import { secretBlindIndexDALFactory } from "@app/services/secret-blind-index/secret-blind-index-dal";
+import { secretChangeCeApplyCommitsFactory } from "@app/services/secret-change-ce/secret-change-ce-apply-fns";
 import { secretChangeCeBridgeServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-bridge-service";
+import { secretChangeCeMergeServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-merge-service";
+import { secretChangeCePolicyAdminServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-policy-admin-service";
 import { secretChangeCePolicyServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-policy-service";
 import { secretChangeCeRequestDALFactory } from "@app/services/secret-change-ce/secret-change-ce-request-dal";
 import { secretChangeCeRequestServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-request-service";
+import { secretChangeCeApprovalResourceFactory } from "@app/services/secret-change-ce/secret-change-ce-resource";
 import { secretChangeCeServiceFactory } from "@app/services/secret-change-ce/secret-change-ce-service";
 import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { secretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
@@ -2446,13 +2451,15 @@ export const registerRoutes = async (
 
   // approvalPolicyService is created after the services that open secret change requests, so it is bound later.
   const approvalPolicyServiceRef: { current?: TApprovalPolicyServiceFactory } = {};
+  const requireApprovalPolicyService = () => {
+    if (!approvalPolicyServiceRef.current) throw new Error("The approval policy service is not ready yet");
+    return approvalPolicyServiceRef.current;
+  };
   const secretChangeCeRequestDAL = secretChangeCeRequestDALFactory(db);
   const secretChangeCeRequestService = secretChangeCeRequestServiceFactory({
     approvalPolicyService: {
-      createRequestFromPolicy: (...args: Parameters<TApprovalPolicyServiceFactory["createRequestFromPolicy"]>) => {
-        if (!approvalPolicyServiceRef.current) throw new Error("The approval policy service is not ready yet");
-        return approvalPolicyServiceRef.current.createRequestFromPolicy(...args);
-      }
+      createRequestFromPolicy: (...args: Parameters<TApprovalPolicyServiceFactory["createRequestFromPolicy"]>) =>
+        requireApprovalPolicyService().createRequestFromPolicy(...args)
     },
     approvalPolicyDAL,
     secretChangeCeRequestDAL,
@@ -2630,6 +2637,46 @@ export const registerRoutes = async (
     projectEventsService,
     projectFolderGrantDAL,
     orgDAL
+  });
+
+  const secretChangeCeMergeService = secretChangeCeMergeServiceFactory({
+    approvalRequestDAL,
+    secretChangeCeRequestDAL,
+    secretVersionDAL: secretVersionV2BridgeDAL,
+    transaction: (fn) => db.transaction(fn),
+    assertCanMerge: async ({ actor, projectId, requesterUserId }) => {
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+      if (requesterUserId && requesterUserId === actor.id) return;
+      permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval });
+    },
+    applyCommits: secretChangeCeApplyCommitsFactory({
+      kmsDataKeyService,
+      folderDAL,
+      secretDAL: secretV2BridgeDAL,
+      secretVersionDAL: secretVersionV2BridgeDAL,
+      secretTagDAL,
+      secretVersionTagDAL: secretVersionTagV2BridgeDAL,
+      resourceMetadataDAL,
+      folderCommitService,
+      secretQueueService,
+      eventEmitter
+    })
+  });
+  const secretChangeCePolicyAdminService = secretChangeCePolicyAdminServiceFactory({
+    approvalPolicyService: {
+      create: (...args: Parameters<TApprovalPolicyServiceFactory["create"]>) =>
+        requireApprovalPolicyService().create(...args),
+      list: (...args: Parameters<TApprovalPolicyServiceFactory["list"]>) =>
+        requireApprovalPolicyService().list(...args),
+      getById: (...args: Parameters<TApprovalPolicyServiceFactory["getById"]>) =>
+        requireApprovalPolicyService().getById(...args),
+      updateById: (...args: Parameters<TApprovalPolicyServiceFactory["updateById"]>) =>
+        requireApprovalPolicyService().updateById(...args),
+      deleteById: (...args: Parameters<TApprovalPolicyServiceFactory["deleteById"]>) =>
+        requireApprovalPolicyService().deleteById(...args)
+    },
+    approvalPolicySecretEnvironmentDAL,
+    projectEnvDAL
   });
 
   const secretValueTrackingQueue = secretValueTrackingQueueFactory({
@@ -4395,6 +4442,9 @@ export const registerRoutes = async (
       approvalPolicyDAL,
       approvalRequestGrantsDAL
     }) as TApprovalResourceRegistry[ApprovalPolicyType],
+    [ApprovalPolicyType.CeSecretChange]: secretChangeCeApprovalResourceFactory({
+      projectPermissionService
+    }) as TApprovalResourceRegistry[ApprovalPolicyType],
     [ApprovalPolicyType.SecretAccess]: secretAccessCeApprovalResourceFactory({
       baseResource: secretAccessApprovalGlobalResource,
       projectPermissionService
@@ -5565,6 +5615,9 @@ export const registerRoutes = async (
     accessControlCe: accessControlCeService,
     accessApprovalCe: accessApprovalCeService,
     secretAccessCe: secretAccessCeService,
+    secretChangeCe: secretChangeCeService,
+    secretChangeCeMerge: secretChangeCeMergeService,
+    secretChangeCePolicyAdmin: secretChangeCePolicyAdminService,
     oauth2SsoCe: oauth2SsoCeService,
     samlSsoCe: samlSsoCeService,
     ldapSsoCe: ldapSsoCeService,

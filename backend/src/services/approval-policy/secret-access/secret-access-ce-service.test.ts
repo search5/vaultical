@@ -1,5 +1,5 @@
-import { TApprovalActorContext } from "../approval-policy-types";
 import { ApprovalPolicyScope, ApprovalPolicyType, ApproverType } from "../approval-policy-enums";
+import { TApprovalActorContext } from "../approval-policy-types";
 import { secretAccessCeServiceFactory } from "./secret-access-ce-service";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
@@ -8,10 +8,19 @@ const ENV_PROD = "22222222-2222-4222-8222-222222222222";
 const POLICY = "33333333-3333-4333-8333-333333333333";
 const APPROVER = "44444444-4444-4444-8444-444444444444";
 
-const actor = { id: "55555555-5555-4555-8555-555555555555", orgId: "org-1", type: "user" } as never as TApprovalActorContext;
+const actor = {
+  id: "55555555-5555-4555-8555-555555555555",
+  orgId: "org-1",
+  type: "user"
+} as never as TApprovalActorContext;
 
 const steps = [{ requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: APPROVER }] }];
-const constraints = { allowedSelfApprovals: false, requestExpirationTime: null, maxTimePeriod: null, requireJustification: false };
+const constraints = {
+  allowedSelfApprovals: false,
+  requestExpirationTime: null,
+  maxTimePeriod: null,
+  requireJustification: false
+};
 
 const matchedPolicy = {
   id: POLICY,
@@ -56,7 +65,13 @@ const build = (opts: { envFail?: boolean; matched?: unknown } = {}) => {
     projectEnvDAL: projectEnvDAL as never,
     projectPermissionService: { getProjectPermission: vi.fn(async () => ({})) } as never,
     userDAL: {
-      findById: vi.fn(async () => ({ id: actor.id, email: "a@example.com", firstName: "A", lastName: "B", username: "ab" }))
+      findById: vi.fn(async () => ({
+        id: actor.id,
+        email: "a@example.com",
+        firstName: "A",
+        lastName: "B",
+        username: "ab"
+      }))
     } as never
   });
   return { service, approvalPolicyService, envRows };
@@ -168,7 +183,10 @@ describe("secretAccessCeService", () => {
         permissions: input.permissions,
         isTemporary: true
       });
-      const call = (approvalPolicyService.createRequestFromPolicy.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+      const call = (approvalPolicyService.createRequestFromPolicy.mock.calls[0] as unknown[])[0] as Record<
+        string,
+        unknown
+      >;
       expect(call).toMatchObject({
         projectId: PROJECT,
         organizationId: "org-1",
@@ -194,7 +212,10 @@ describe("secretAccessCeService", () => {
       const { service } = build({
         matched: {
           ...matchedPolicy,
-          constraints: { version: 1, constraints: { ...constraints, maxTimePeriod: "30m", requireJustification: false } }
+          constraints: {
+            version: 1,
+            constraints: { ...constraints, maxTimePeriod: "30m", requireJustification: false }
+          }
         }
       });
       await expect(service.createRequest(input)).rejects.toThrow(/limited to 30m/);

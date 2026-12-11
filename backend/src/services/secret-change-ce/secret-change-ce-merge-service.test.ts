@@ -50,6 +50,7 @@ const build = (
       findLatestVersionMany: vi.fn(async () => opts.latest ?? { "s-1": { id: "v-1" } })
     } as never,
     applyCommits,
+    transaction: ((fn: (t: unknown) => Promise<unknown>) => fn(tx)) as never,
     assertCanMerge: opts.assertCanMerge ?? (async () => {})
   });
   return { service, applyCommits, update };

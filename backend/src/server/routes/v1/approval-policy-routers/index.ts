@@ -43,6 +43,13 @@ import {
   UpdatePamAccessPolicySchema
 } from "@app/services/approval-policy/pam-access/pam-access-policy-schemas";
 import {
+  CreateSecretChangeCePolicySchema,
+  SecretChangeCeGrantSchema,
+  SecretChangeCePolicySchema,
+  SecretChangeCeRequestSchema,
+  UpdateSecretChangeCePolicySchema
+} from "@app/services/secret-change-ce/secret-change-ce-schemas";
+import {
   CreateSecretAccessPolicySchema,
   SecretAccessPolicyInputsSchema,
   SecretAccessPolicySchema,
@@ -153,6 +160,21 @@ export const APPROVAL_POLICY_REGISTER_ROUTER_MAP: Partial<
       policyResponseSchema: SecretAccessPolicySchema,
       requestResponseSchema: SecretAccessRequestSchema,
       grantResponseSchema: SecretAccessRequestGrantSchema,
+      inputsSchema: SecretAccessPolicyInputsSchema,
+      checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema,
+      allowRequestCreation: false,
+      allowPolicyManagement: false
+    });
+  },
+  [ApprovalPolicyType.CeSecretChange]: async (server: FastifyZodProvider) => {
+    registerApprovalPolicyEndpoints({
+      server,
+      policyType: ApprovalPolicyType.CeSecretChange,
+      createPolicySchema: CreateSecretChangeCePolicySchema,
+      updatePolicySchema: UpdateSecretChangeCePolicySchema,
+      policyResponseSchema: SecretChangeCePolicySchema,
+      requestResponseSchema: SecretChangeCeRequestSchema,
+      grantResponseSchema: SecretChangeCeGrantSchema,
       inputsSchema: SecretAccessPolicyInputsSchema,
       checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema,
       allowRequestCreation: false,

@@ -47,6 +47,10 @@ import {
   UpdateCodeSigningPolicySchema
 } from "@app/services/approval-policy/code-signing/code-signing-policy-schemas";
 import {
+  CreateSecretChangeCePolicySchema,
+  UpdateSecretChangeCePolicySchema
+} from "@app/services/secret-change-ce/secret-change-ce-schemas";
+import {
   CreateSecretAccessPolicySchema,
   UpdateSecretAccessPolicySchema
 } from "@app/services/approval-policy/secret-access/secret-access-policy-schemas";
@@ -62,14 +66,16 @@ type TCreatePolicySchema =
   | typeof CreateCertRevocationPolicySchema
   | typeof CreateCertDeletionPolicySchema
   | typeof CreateCodeSigningPolicySchema
-  | typeof CreateSecretAccessPolicySchema;
+  | typeof CreateSecretAccessPolicySchema
+  | typeof CreateSecretChangeCePolicySchema;
 type TUpdatePolicySchema =
   | typeof UpdatePamAccessPolicySchema
   | typeof UpdateCertRequestPolicySchema
   | typeof UpdateCertRevocationPolicySchema
   | typeof UpdateCertDeletionPolicySchema
   | typeof UpdateCodeSigningPolicySchema
-  | typeof UpdateSecretAccessPolicySchema;
+  | typeof UpdateSecretAccessPolicySchema
+  | typeof UpdateSecretChangeCePolicySchema;
 
 const PKI_APPROVAL_POLICY_TYPES = new Set<ApprovalPolicyType>([
   ApprovalPolicyType.CertRequest,

@@ -1,7 +1,7 @@
+import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
-import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import { secretAccessCeApprovalResourceFactory } from "./secret-access-ce-resource";
 
 const base = {

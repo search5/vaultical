@@ -151,9 +151,9 @@
 
 ## 10. 미적용 항목(후속 갱신 목록)
 
-1. v3 deprecated 라우터의 `services.secretChangePolicy.getSecretApprovalPolicyOfFolder` 6곳과 `fastify.d.ts`의 `secretChangePolicy`/`secretChangeRequest` 타입을 CE 서비스로 전환.
-2. 자동 승인 카탈로그 라우트(`getAutoApprovalCatalog`, `listAutoApprovalOptions`): CE 정책 서비스에 같은 이름으로 제공.
-3. 병합 라우트, 요청 목록/상세 라우트, CE 정책 CRUD 라우트(5절)와 감사 로그 이벤트.
+1. ~~v3 deprecated 라우터와 `fastify.d.ts` 전환~~ **완료**: 라우터 6곳이 `services.secretChangeCe`를 쓴다. `services.secretChangePolicy`/`secretChangeRequest`는 `ee` 타입 자동 승인 카탈로그 라우트만 쓴다.
+2. 자동 승인 카탈로그: **CE 시크릿 변경 승인에서는 지원하지 않기로 한다**(조건 목록은 정책의 승인자와 우회자로만 구성). 기존 `secret-change` 카탈로그 라우트는 `ee` 타입용으로 남는다.
+3. ~~정책 CRUD, 병합, 요청 조회 라우트~~ **완료**: `/api/v1|v4/ce/secret-change/projects/:projectId/policies`, `/policies/:policyId`, `/requests/:requestId/merge`. 병합 권한은 요청자 본인 또는 프로젝트 `SecretApproval` 편집 권한자이다. 요청 목록과 상세, 승인, 거부, 취소는 공용 `/api/v1/approval-policies/ce-secret-change/...`. 감사 로그 이벤트(`Recorder`)는 **남음**. 요청 상세에 커밋(마스킹된 값) 포함도 남음(P6와 함께).
 4. 트랜잭션에 합류하는 생성 경로(이동, 가져오기)는 호출부에 커밋 후 훅이 없어 승인자 알림을 커밋 전에 보낸다. 커밋 후 훅이나 아웃박스 이벤트로 옮긴다.
 5. 하드 정책 직접 쓰기 거절(`enforceChangeApprovalPolicyIfHard`)을 레거시 `accessApprovalCe`에서 CE 정책 서비스로 이전.
 6. 요청 생성 시 비밀 스캔과 검증 규칙(`$validateSecrets`, 참조 검증) 적용 여부 확인.

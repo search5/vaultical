@@ -34,6 +34,7 @@ type TDep = {
     actor: TApprovalActorContext;
     tx: Knex;
   }) => Promise<void>;
+  transaction: <T>(fn: (tx: Knex) => Promise<T>) => Promise<T>;
   assertCanMerge: (args: {
     actor: TApprovalActorContext;
     projectId: string;
@@ -48,7 +49,8 @@ export const secretChangeCeMergeServiceFactory = ({
   secretChangeCeRequestDAL,
   secretVersionDAL,
   applyCommits,
-  assertCanMerge
+  assertCanMerge,
+  transaction
 }: TDep) => {
   const merge = async ({ requestId, actor }: { requestId: string; actor: TApprovalActorContext }, tx: Knex) => {
     const request = await approvalRequestDAL.findByIdForUpdate(requestId, tx);
@@ -102,5 +104,5 @@ export const secretChangeCeMergeServiceFactory = ({
     return { secretChangeId: secretChange.id, folderId: secretChange.folderId };
   };
 
-  return { merge };
+  return { merge, transaction };
 };

@@ -31,10 +31,16 @@ export const secretAccessCeApprovalResourceFactory = ({
   ({
     ...baseResource,
     assertCanManagePolicy: async ({ projectId, actor, action }) => {
-      const permission = await projectPermissionService.getProjectPermission({ actor: actor as TApprovalActorContext, projectId });
+      const permission = await projectPermissionService.getProjectPermission({
+        actor: actor as TApprovalActorContext,
+        projectId
+      });
       permission.assert({
         action: POLICY_ACTION_TO_PROJECT_ACTION[action],
         subject: ProjectPermissionSub.SecretApproval
       });
     }
-  }) satisfies Pick<TApprovalResource<TSecretAccessPolicyInputs, TSecretAccessPolicy, TSecretAccessRequestData>, "assertCanManagePolicy">;
+  }) satisfies Pick<
+    TApprovalResource<TSecretAccessPolicyInputs, TSecretAccessPolicy, TSecretAccessRequestData>,
+    "assertCanManagePolicy"
+  >;
