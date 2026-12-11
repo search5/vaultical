@@ -433,3 +433,12 @@ OQ-015: 처음에는 "현재 유지"를 "기존 S3 클라이언트 유지"로 �
 - 따라서 CE secret-change는 "리소스 하나 등록"이 아니라 **CE 소유 대체 구현**이다: (1) CE 정책 서비스(`getSecretApprovalPolicy`, `...ByPaths`, `...OfFolder`와 `shouldApplyPolicy` 대응 함수), (2) CE 요청 서비스(`createSecretApprovalRequestV2Bridge` 대응, 커밋 저장, 병합 시 비밀 적용), (3) 위 소비자 파일의 import 교체와 `routes/index.ts`·`fastify.d.ts` 배선, (4) `ApprovalPolicyType.CeSecretChange` 추가와 `TApprovalRequestData` 유니온에 CE 타입 추가, (5) 프런트엔드 v3/v4. 소비자 호출부에서 요구되는 시그니처만 보고 `ee/`는 열지 않고 만든다.
 - 사용자 결정: 방안 2(CE 전용 정책 타입 추가) 수용. 위 (1)~(5)를 단계별로 진행한다.
 
+
+### 7.10 PAM 승인 구현 현황 (2026-12-11)
+
+- `ce-pam-access` 유형을 `ApprovalPolicyType.CePamAccess`로 추가하고 `services/pam-ce-approval/`에 리소스(`matchPolicy`: 계정 정책이 리소스 정책보다 우선, `canAccess`: 활성 그랜트의 `attributes.accountId`와 `expiresAt` 확인, `postApprovalTxRoutine`: `ttlMinutes` 만큼의 그랜트 발급)와 제품 서비스를 두었다. 승인 권한은 조직 권한(`orgPermissionService`)으로 판정한다.
+- 프로젝트는 조직당 암묵 PAM 프로젝트(`projectDAL.findOne({orgId, type: PAM})`, 없으면 `bootstrapPamProject`)로 해석한다.
+- 경로: `/api/v1|v4/ce/pam-approval/{policies,requests}`(정책 CRUD, 요청 목록·생성). 승인·거절은 제네릭 `/api/v1/approval-policies/ce-pam-access/requests/:id/(approve|reject)`를 쓴다.
+- `pamCe.issueSessionTicket`은 `requireApproval` 계정에서 `pamApproval.findActiveGrant`로 활성 그랜트를 확인하고 세션 `accessRequestId`에 공용 요청 ID를 기록한다. 세션 TTL은 그랜트 만료로 제한된다.
+- 마이그레이션 `20261211130000`: `ce_pam_access_requests`, `ce_pam_access_request_reviews`, `ce_pam_approval_policies` 삭제, `ce_pam_sessions.accessRequestId` FK를 `approval_requests`로 교체(기존 값 NULL). 브레이크 글래스는 정책의 `bypassers`로만 가능하다(PAM 화면의 체크박스 제거). `ce-pam-approval-expiry-sweep` 크론은 삭제했다(공용 모듈의 `expireOverdueRequests`가 담당).
+- 미구현: PAM 정책의 자동 승인·Slack DM, 승인자 선택 UI(현재는 사용자 ID 입력), 브레이크 글래스 UI.
