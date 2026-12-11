@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Agent Vault credentials with an empty allowedHosts list deny every host
+description: A credential whose allowedHosts list is empty used to allow any host and now refuses every request. Hosts matching a *. wildcard are limited to a single label, so *.example.com no longer matches a.b.example.com.
+action: Set allowedHosts on each credential to the hosts it should reach, or to * to allow any host explicitly.

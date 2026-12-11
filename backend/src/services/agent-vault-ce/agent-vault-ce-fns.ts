@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
-import dns from "node:dns/promises";
 import net from "node:net";
 
+import { isBlockedAddress, isHostAllowed, isMetadataAddress, isPathAllowed } from "./agent-vault-ce-security-fns";
 import { TAvCredentialPayload, TAvHookRow, TAvSessionLogRow } from "./agent-vault-ce-types";
 
 export const hashSessionToken = (rawToken: string): string =>
@@ -16,35 +16,7 @@ export const generateAgentSessionToken = () => {
   };
 };
 
-export const isCloudMetadataIp = (ip: string): boolean => {
-  const lower = ip.toLowerCase().trim();
-  return (
-    lower === "169.254.169.254" ||
-    lower === "169.254.170.2" ||
-    lower === "fd00:ec2::254" ||
-    lower === "metadata.google.internal"
-  );
-};
-
-export const isPrivateOrLoopbackIp = (ip: string): boolean => {
-  const lower = ip.toLowerCase().trim();
-  if (lower === "::1" || lower === "localhost" || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe80:")) {
-    return true;
-  }
-  const v4 = lower.startsWith("::ffff:") ? lower.slice(7) : lower;
-  if (net.isIPv4(v4)) {
-    const [a, b] = v4.split(".").map((n) => Number.parseInt(n, 10));
-    if (a === 10) return true;
-    if (a === 127) return true;
-    if (a === 0) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-  }
-  return false;
-};
-
-export const validateTargetUrlSsrf = async (
+export const validateTargetUrlSsrf = (
   targetUrl: string,
   opts: {
     allowedHosts: string[];
@@ -53,7 +25,7 @@ export const validateTargetUrlSsrf = async (
     allowPrivateNetwork: boolean;
     method: string;
   }
-): Promise<{ allowed: boolean; reason?: string; parsedUrl?: URL }> => {
+): { allowed: boolean; reason?: string; parsedUrl?: URL } => {
   let parsed: URL;
   try {
     parsed = new URL(targetUrl);
@@ -64,24 +36,16 @@ export const validateTargetUrlSsrf = async (
     return { allowed: false, reason: `Disallowed protocol '${parsed.protocol}'.` };
   }
 
-  const hostLower = parsed.hostname.toLowerCase();
-  if (isCloudMetadataIp(hostLower)) {
+  const hostLower = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (isMetadataAddress(hostLower) || hostLower === "metadata.google.internal") {
     return { allowed: false, reason: "Access to cloud metadata endpoints is strictly blocked." };
   }
 
-  const allowedHosts = opts.allowedHosts.map((h) => h.trim().toLowerCase()).filter(Boolean);
-  if (allowedHosts.length > 0) {
-    const hostMatched = allowedHosts.some((pattern) => {
-      if (pattern === "*") return true;
-      if (pattern.startsWith("*.")) {
-        const suffix = pattern.slice(1);
-        return hostLower.endsWith(suffix) && hostLower.length > suffix.length;
-      }
-      return hostLower === pattern || `${hostLower}:${parsed.port}` === pattern;
-    });
-    if (!hostMatched) {
-      return { allowed: false, reason: `Host '${parsed.hostname}' is not in allowedHosts policy.` };
-    }
+  if (!isHostAllowed(hostLower, parsed.port, opts.allowedHosts)) {
+    return {
+      allowed: false,
+      reason: `Host '${parsed.hostname}' is not in the credential's allowedHosts policy. An empty allowedHosts list denies every host.`
+    };
   }
 
   const methodUpper = opts.method.toUpperCase();
@@ -90,48 +54,19 @@ export const validateTargetUrlSsrf = async (
     return { allowed: false, reason: `HTTP method '${methodUpper}' is not permitted by policy.` };
   }
 
-  const pathPatterns = opts.allowedPathPatterns.map((p) => p.trim()).filter(Boolean);
-  if (pathPatterns.length > 0) {
-    const pathMatched = pathPatterns.some((pat) => {
-      if (pat === "*" || pat === "/*") return true;
-      const escaped = pat.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
-      return new RegExp(`^${escaped}$`).test(parsed.pathname);
-    });
-    if (!pathMatched) {
-      return {
-        allowed: false,
-        reason: `Path '${parsed.pathname}' is not permitted by allowedPathPatterns.`
-      };
-    }
+  if (!isPathAllowed(parsed.pathname, opts.allowedPathPatterns)) {
+    return {
+      allowed: false,
+      reason: `Path '${parsed.pathname}' is not permitted by allowedPathPatterns.`
+    };
   }
 
-  // DNS Rebinding & IP-level SSRF check
-  if (net.isIP(hostLower)) {
-    if (isCloudMetadataIp(hostLower)) {
-      return { allowed: false, reason: "Access to cloud metadata IP is strictly blocked." };
-    }
-    if (!opts.allowPrivateNetwork && isPrivateOrLoopbackIp(hostLower)) {
+  if (net.isIP(hostLower) !== 0 || /^[0-9.]+$/.test(hostLower)) {
+    if (isBlockedAddress(hostLower, { allowPrivateNetwork: opts.allowPrivateNetwork })) {
       return {
         allowed: false,
-        reason: `Private/loopback IP '${hostLower}' is blocked unless allowPrivateNetwork is enabled.`
+        reason: `Address '${hostLower}' is blocked by the network policy unless allowPrivateNetwork is enabled.`
       };
-    }
-  } else {
-    try {
-      const resolved = await dns.lookup(hostLower, { all: true });
-      for (const rec of resolved) {
-        if (isCloudMetadataIp(rec.address)) {
-          return { allowed: false, reason: "Resolved IP points to cloud metadata endpoint." };
-        }
-        if (!opts.allowPrivateNetwork && isPrivateOrLoopbackIp(rec.address)) {
-          return {
-            allowed: false,
-            reason: `Host '${hostLower}' resolved to private IP '${rec.address}', blocked by SSRF policy.`
-          };
-        }
-      }
-    } catch {
-      // Allow fetch to surface DNS errors naturally
     }
   }
 

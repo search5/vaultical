@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Agent Vault no longer follows upstream redirects
+description: A brokered request that receives a 3xx response now returns that response to the caller instead of following it to the new location.
+action: Update clients that relied on the broker following redirects to request the final URL directly, or to follow the Location header themselves.

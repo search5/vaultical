@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Agent Vault webhook hooks fail closed and require https
+description: A webhook hook now blocks the request when it does not return an explicit allow or deny decision within 3 seconds, where it used to allow the request. Hook URLs must use https and may not contain credentials, a query string or a fragment.
+action: Make sure each webhook hook endpoint answers with JSON containing a boolean allow within 3 seconds, and edit any hook whose URL does not meet the new rules.

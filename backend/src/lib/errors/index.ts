@@ -162,9 +162,12 @@ export class GatewayTransportError extends BadRequestError {
 }
 
 export class RateLimitError extends Error {
-  constructor({ message }: { message?: string }) {
+  retryAfterSeconds?: number;
+
+  constructor({ message, retryAfterSeconds }: { message?: string; retryAfterSeconds?: number }) {
     super(message || "Rate limit exceeded");
     this.name = "RateLimitExceeded";
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 

@@ -870,7 +870,8 @@ const registerAgentVaultRoutes = async (
         targetUrl: req.body.targetUrl,
         path: req.body.path,
         headers: req.body.headers,
-        body: req.body.body
+        body: req.body.body,
+        clientIp: req.realIp
       });
     }
   });
@@ -956,7 +957,8 @@ const registerAgentVaultRoutes = async (
             ? { "Content-Type": req.headers["content-type"] }
             : {})
         },
-        body: rawBody
+        body: rawBody,
+        clientIp: req.realIp
       });
       return reply
         .code(result.status)

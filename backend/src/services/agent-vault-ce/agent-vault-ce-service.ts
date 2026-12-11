@@ -21,8 +21,20 @@ import {
   redactLeakedSecrets,
   validateTargetUrlSsrf
 } from "./agent-vault-ce-fns";
+import { guardedFetch } from "./agent-vault-ce-guarded-fetch";
 import { skillsToMcpToolList } from "./agent-vault-ce-mcp-s3-fns";
 import { createAgentVaultCeScheduler } from "./agent-vault-ce-scheduler";
+import {
+  buildForwardHeaders,
+  createSlidingWindowLimiter,
+  isPathAllowed,
+  readBodyWithLimit,
+  sanitizeTargetForLog,
+  signStandardWebhook,
+  substituteTemplate,
+  TTemplateSurface,
+  validateWebhookHookUrl
+} from "./agent-vault-ce-security-fns";
 import {
   TAvAccessBundleRule,
   TAvAuthType,
@@ -34,6 +46,17 @@ import {
 } from "./agent-vault-ce-types";
 
 const OAUTH_STATE_PREFIX = "ce:av:oauth:state:";
+
+const UPSTREAM_TIMEOUT_MS = 30_000;
+const MAX_UPSTREAM_RESPONSE_BYTES = 10 * 1024 * 1024;
+const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
+const HOOK_TIMEOUT_MS = 3_000;
+const HOOK_MAX_REQUEST_BYTES = 1024 * 1024;
+const HOOK_MAX_RESPONSE_BYTES = 64 * 1024;
+const AUTH_FAILURE_MAX = 50;
+const AUTH_FAILURE_WINDOW_MS = 5 * 60_000;
+const SESSION_MAX_PER_MINUTE = 600;
+const SESSION_MAX_CONCURRENT = 20;
 
 type TAgentVaultCeServiceDeps = {
   agentVaultCeDAL: TAgentVaultCeDALFactory;
@@ -432,20 +455,9 @@ export const agentVaultCeServiceFactory = ({
       client_id: conn.clientId,
       client_secret: clientSecret
     });
-    const resp = await fetch(conn.tokenUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json"
-      },
-      body: body.toString()
-    });
-    const tokenJson = (await resp.json()) as {
-      access_token?: string;
-      refresh_token?: string;
-      expires_in?: number;
-    };
-    if (!resp.ok || !tokenJson.access_token) {
+    const exchanged = await postTokenRequest(conn.tokenUrl, body);
+    const tokenJson = exchanged.json;
+    if (!exchanged.ok || !tokenJson.access_token) {
       throw new BadRequestError({ message: "OAuth token exchange failed." });
     }
     const expiresAt = tokenJson.expires_in
@@ -464,7 +476,54 @@ export const agentVaultCeServiceFactory = ({
     return { connected: true, connectionId: conn.id };
   };
 
-  const refreshOAuthUserTokenInternal = async (connectionId: string, userId: string) => {
+  const inflightTokenRequests = new Map<string, Promise<unknown>>();
+  const singleflight = <T>(key: string, run: () => Promise<T>): Promise<T> => {
+    const existing = inflightTokenRequests.get(key);
+    if (existing) return existing as Promise<T>;
+    const promise = run().finally(() => inflightTokenRequests.delete(key));
+    inflightTokenRequests.set(key, promise);
+    return promise;
+  };
+
+  const postTokenRequest = async (tokenUrl: string, params: URLSearchParams) => {
+    try {
+      const resp = await guardedFetch(tokenUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: params.toString(),
+        allowPrivateNetwork: false,
+        timeoutMs: 10_000,
+        maxResponseBytes: 64 * 1024
+      });
+      return {
+        ok: resp.status >= 200 && resp.status < 300,
+        json: JSON.parse(resp.text) as { access_token?: string; refresh_token?: string; expires_in?: number }
+      };
+    } catch {
+      return { ok: false, json: {} as { access_token?: string; refresh_token?: string; expires_in?: number } };
+    }
+  };
+
+  const fetchClientCredentialsToken = (
+    credentialId: string,
+    input: { tokenUrl: string; clientId: string; clientSecret: string }
+  ) =>
+    singleflight(`cc:${credentialId}`, async () => {
+      const res = await postTokenRequest(
+        input.tokenUrl,
+        new URLSearchParams({
+          grant_type: "client_credentials",
+          client_id: input.clientId,
+          client_secret: input.clientSecret
+        })
+      );
+      return res.ok ? res.json.access_token : undefined;
+    });
+
+  const refreshOAuthUserTokenInternal = (connectionId: string, userId: string) =>
+    singleflight(`refresh:${connectionId}:${userId}`, () => refreshOAuthUserTokenUnshared(connectionId, userId));
+
+  const refreshOAuthUserTokenUnshared = async (connectionId: string, userId: string) => {
     const conn = await agentVaultCeDAL.findOAuthConnectionById(connectionId);
     if (!conn) return;
     const existing = await agentVaultCeDAL.findOAuthUserToken(connectionId, userId);
@@ -484,17 +543,9 @@ export const agentVaultCeServiceFactory = ({
       client_id: conn.clientId,
       client_secret: clientSecret
     });
-    const resp = await fetch(conn.tokenUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body: body.toString()
-    });
-    if (!resp.ok) return;
-    const next = (await resp.json()) as {
-      access_token?: string;
-      refresh_token?: string;
-      expires_in?: number;
-    };
+    const refreshed = await postTokenRequest(conn.tokenUrl, body);
+    if (!refreshed.ok) return;
+    const next = refreshed.json;
     if (!next.access_token) return;
     const encryptedTokens = await encryptJson(conn.orgId, {
       accessToken: next.access_token,
@@ -803,7 +854,10 @@ export const agentVaultCeServiceFactory = ({
     };
   };
 
-  // Core Broker Execution Pipeline (Phase 1-4 unified)
+  const authFailureLimiter = createSlidingWindowLimiter({ max: AUTH_FAILURE_MAX, windowMs: AUTH_FAILURE_WINDOW_MS });
+  const sessionRateLimiter = createSlidingWindowLimiter({ max: SESSION_MAX_PER_MINUTE, windowMs: 60_000 });
+  const inFlightBySession = new Map<string, number>();
+
   const executeBrokeredRequest = async (opts: {
     sessionToken: string;
     credentialSlug: string;
@@ -812,14 +866,59 @@ export const agentVaultCeServiceFactory = ({
     path?: string;
     headers?: Record<string, string>;
     body?: string;
+    clientIp?: string;
   }) => {
-    const started = Date.now();
     const session = await agentVaultCeDAL.findSessionByTokenHash(
       hashSessionToken(opts.sessionToken)
     );
     if (!session || session.revokedAt || new Date(session.expiresAt).getTime() <= Date.now()) {
+      const failure = authFailureLimiter.hit(opts.clientIp ?? "unknown");
+      if (!failure.allowed) {
+        throw new RateLimitError({
+          message: "Too many invalid Agent Vault session tokens from this address. Try again later.",
+          retryAfterSeconds: failure.retryAfterSeconds
+        });
+      }
       throw new ForbiddenRequestError({ message: "Invalid, expired, or revoked Agent Vault session token." });
     }
+
+    const bucket = sessionRateLimiter.hit(`${session.actorId}:${session.projectId}`);
+    if (!bucket.allowed) {
+      throw new RateLimitError({
+        message: `This session exceeded ${SESSION_MAX_PER_MINUTE} requests per minute.`,
+        retryAfterSeconds: bucket.retryAfterSeconds
+      });
+    }
+    const active = inFlightBySession.get(session.id) ?? 0;
+    if (active >= SESSION_MAX_CONCURRENT) {
+      throw new RateLimitError({
+        message: `This session already has ${SESSION_MAX_CONCURRENT} requests in flight.`,
+        retryAfterSeconds: 1
+      });
+    }
+    inFlightBySession.set(session.id, active + 1);
+    try {
+      return await runBrokeredRequest(session, opts);
+    } finally {
+      const remaining = (inFlightBySession.get(session.id) ?? 1) - 1;
+      if (remaining <= 0) inFlightBySession.delete(session.id);
+      else inFlightBySession.set(session.id, remaining);
+    }
+  };
+
+  // Core Broker Execution Pipeline (Phase 1-4 unified)
+  const runBrokeredRequest = async (
+    session: NonNullable<Awaited<ReturnType<typeof agentVaultCeDAL.findSessionByTokenHash>>>,
+    opts: {
+      credentialSlug: string;
+      method: string;
+      targetUrl?: string;
+      path?: string;
+      headers?: Record<string, string>;
+      body?: string;
+    }
+  ) => {
+    const started = Date.now();
 
     const cred = await agentVaultCeDAL.findCredentialBySlug(session.projectId, opts.credentialSlug);
     if (!cred) {
@@ -838,6 +937,7 @@ export const agentVaultCeServiceFactory = ({
     if (!resolvedUrl) {
       throw new BadRequestError({ message: "Either targetUrl or credential baseUrl + path is required." });
     }
+    const logTarget = sanitizeTargetForLog(resolvedUrl);
 
     // Check delegation limits if bound
     let delegatorUserId: string | null = null;
@@ -857,7 +957,7 @@ export const agentVaultCeServiceFactory = ({
           orgId: session.orgId,
           credentialId: cred.id,
           method: opts.method.toUpperCase(),
-          targetUrl: resolvedUrl,
+          targetUrl: logTarget,
           latencyMs: Date.now() - started,
           decision: "blocked",
           hookNotes: "Delegation expired or revoked"
@@ -871,7 +971,7 @@ export const agentVaultCeServiceFactory = ({
           orgId: session.orgId,
           credentialId: cred.id,
           method: opts.method.toUpperCase(),
-          targetUrl: resolvedUrl,
+          targetUrl: logTarget,
           latencyMs: Date.now() - started,
           decision: "rate_limited",
           hookNotes: `Delegation maxCalls (${delegation.maxCalls}) exceeded`
@@ -904,12 +1004,7 @@ export const agentVaultCeServiceFactory = ({
           if (!allowedMethods.includes("*") && !allowedMethods.includes(methodUpper)) return false;
         }
         if (r.pathPatterns && r.pathPatterns.length > 0) {
-          const pathOk = r.pathPatterns.some((pat) => {
-            if (pat === "*" || pat === "/*") return true;
-            const escaped = pat.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
-            return new RegExp(`^${escaped}$`).test(reqPathname);
-          });
-          if (!pathOk) return false;
+          if (!isPathAllowed(reqPathname, r.pathPatterns)) return false;
         }
         return true;
       });
@@ -920,7 +1015,7 @@ export const agentVaultCeServiceFactory = ({
           orgId: session.orgId,
           credentialId: cred.id,
           method: methodUpper,
-          targetUrl: resolvedUrl,
+          targetUrl: logTarget,
           latencyMs: Date.now() - started,
           decision: "blocked",
           hookNotes: "Credential, method, or path not permitted by session access bundles"
@@ -949,7 +1044,7 @@ export const agentVaultCeServiceFactory = ({
           orgId: session.orgId,
           credentialId: cred.id,
           method: opts.method.toUpperCase(),
-          targetUrl: resolvedUrl,
+          targetUrl: logTarget,
           latencyMs: Date.now() - started,
           decision: "rate_limited",
           hookNotes: `RPM quota (${exceededRpm.rpmLimit}) exceeded`
@@ -968,7 +1063,7 @@ export const agentVaultCeServiceFactory = ({
           orgId: session.orgId,
           credentialId: cred.id,
           method: opts.method.toUpperCase(),
-          targetUrl: resolvedUrl,
+          targetUrl: logTarget,
           latencyMs: Date.now() - started,
           decision: "rate_limited",
           hookNotes: `Daily request quota (${exceededDaily.dailyRequestLimit}) exceeded`
@@ -987,7 +1082,7 @@ export const agentVaultCeServiceFactory = ({
           orgId: session.orgId,
           credentialId: cred.id,
           method: opts.method.toUpperCase(),
-          targetUrl: resolvedUrl,
+          targetUrl: logTarget,
           latencyMs: Date.now() - started,
           decision: "rate_limited",
           hookNotes: `Monthly token quota (${exceededTokens.monthlyTokenLimit}) exceeded (100%)`
@@ -1008,7 +1103,7 @@ export const agentVaultCeServiceFactory = ({
           orgId: session.orgId,
           credentialId: cred.id,
           method: opts.method.toUpperCase(),
-          targetUrl: resolvedUrl,
+          targetUrl: logTarget,
           latencyMs: Date.now() - started,
           decision: "rate_limited",
           hookNotes: `Monthly cost quota (${exceededCost.monthlyCostCentsLimit} cents) exceeded (100%)`
@@ -1029,7 +1124,7 @@ export const agentVaultCeServiceFactory = ({
     }
 
     // SSRF & Host/Method/Path policy validation
-    const ssrf = await validateTargetUrlSsrf(resolvedUrl, {
+    const ssrf = validateTargetUrlSsrf(resolvedUrl, {
       allowedHosts: cred.allowedHosts,
       allowedMethods: cred.allowedMethods,
       allowedPathPatterns: cred.allowedPathPatterns,
@@ -1043,7 +1138,7 @@ export const agentVaultCeServiceFactory = ({
         orgId: session.orgId,
         credentialId: cred.id,
         method: opts.method.toUpperCase(),
-        targetUrl: resolvedUrl,
+        targetUrl: logTarget,
         latencyMs: Date.now() - started,
         decision: "blocked",
         hookNotes: ssrf.reason || "SSRF or policy denied"
@@ -1063,7 +1158,7 @@ export const agentVaultCeServiceFactory = ({
         orgId: session.orgId,
         credentialId: cred.id,
         method: opts.method.toUpperCase(),
-        targetUrl: resolvedUrl,
+        targetUrl: logTarget,
         latencyMs: Date.now() - started,
         decision: "blocked",
         hookNotes: preHook.reason || "Blocked by pre-request hook"
@@ -1082,27 +1177,52 @@ export const agentVaultCeServiceFactory = ({
       const webhookResults = await Promise.all(
         webhookPreHooks.map(async (wh) => {
           const whUrl = String(wh.config.url);
-          const resp = await fetch(whUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              hookName: wh.name,
-              method: opts.method.toUpperCase(),
-              targetUrl: resolvedUrl,
-              body: requestBody
-            })
+          const deny = (reason: string) => ({ allow: false, reason });
+          const urlCheck = validateWebhookHookUrl(whUrl);
+          if (!urlCheck.ok) return deny(`Webhook '${wh.name}' is not usable: ${urlCheck.reason}`);
+          const hookBody = JSON.stringify({
+            hookName: wh.name,
+            method: opts.method.toUpperCase(),
+            targetUrl: logTarget,
+            body: requestBody.slice(0, HOOK_MAX_REQUEST_BYTES)
           });
-          if (!resp.ok) {
-            return { allow: false, reason: `Webhook '${wh.name}' returned HTTP ${resp.status}` };
+          const hookHeaders: Record<string, string> = { "Content-Type": "application/json" };
+          const signingSecret = typeof wh.config.signingSecret === "string" ? wh.config.signingSecret : "";
+          if (signingSecret) {
+            const id = `msg_${crypto.randomUUID()}`;
+            const timestamp = Math.floor(Date.now() / 1000);
+            hookHeaders["webhook-id"] = id;
+            hookHeaders["webhook-timestamp"] = String(timestamp);
+            hookHeaders["webhook-signature"] = signStandardWebhook({
+              secretBase64: signingSecret,
+              id,
+              timestamp,
+              body: hookBody
+            });
           }
-          const json = (await resp.json().catch(() => ({ allow: true }))) as {
-            allow?: boolean;
-            reason?: string;
-          };
-          return {
-            allow: json.allow !== false,
-            reason: json.reason || `Blocked by webhook '${wh.name}'`
-          };
+          try {
+            const resp = await guardedFetch(whUrl, {
+              method: "POST",
+              headers: hookHeaders,
+              body: hookBody,
+              allowPrivateNetwork: false,
+              timeoutMs: HOOK_TIMEOUT_MS,
+              maxResponseBytes: HOOK_MAX_RESPONSE_BYTES
+            });
+            if (resp.status < 200 || resp.status > 299) {
+              return deny(`Webhook '${wh.name}' returned HTTP ${resp.status}`);
+            }
+            const parsed = JSON.parse(resp.text) as { allow?: unknown; reason?: unknown };
+            if (typeof parsed.allow !== "boolean") {
+              return deny(`Webhook '${wh.name}' did not return an explicit allow or deny decision.`);
+            }
+            return {
+              allow: parsed.allow,
+              reason: typeof parsed.reason === "string" && parsed.reason ? parsed.reason : `Blocked by webhook '${wh.name}'`
+            };
+          } catch {
+            return deny(`Webhook '${wh.name}' did not answer with a valid decision in time.`);
+          }
         })
       );
       const denied = webhookResults.find((r) => !r.allow);
@@ -1113,7 +1233,7 @@ export const agentVaultCeServiceFactory = ({
           orgId: session.orgId,
           credentialId: cred.id,
           method: opts.method.toUpperCase(),
-          targetUrl: resolvedUrl,
+          targetUrl: logTarget,
           latencyMs: Date.now() - started,
           decision: "blocked",
           hookNotes: denied.reason
@@ -1130,11 +1250,6 @@ export const agentVaultCeServiceFactory = ({
       : await decryptJson<TAvCredentialPayload>(cred.orgId, cred.encryptedPayload);
 
     const forwardHeaders: Record<string, string> = {};
-    for (const [k, v] of Object.entries(opts.headers ?? {})) {
-      const lower = k.toLowerCase();
-      if (lower === "host" || lower === "authorization" || lower === "content-length") continue;
-      forwardHeaders[k] = v;
-    }
 
     const targetUrlObj = new URL(ssrf.parsedUrl.toString());
     const extraSecretsToMask: string[] = [];
@@ -1192,37 +1307,51 @@ export const agentVaultCeServiceFactory = ({
         payload.clientId &&
         payload.clientSecret
       ) {
-        const tokenResp = await fetch(payload.tokenUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-            Accept: "application/json"
-          },
-          body: new URLSearchParams({
-            grant_type: "client_credentials",
-            client_id: payload.clientId,
-            client_secret: payload.clientSecret
-          }).toString()
+        const accessToken = await fetchClientCredentialsToken(cred.id, {
+          tokenUrl: payload.tokenUrl,
+          clientId: payload.clientId,
+          clientSecret: payload.clientSecret
         });
-        const tokenData = (await tokenResp.json().catch(() => ({}))) as {
-          access_token?: string;
-        };
-        if (tokenResp.ok && tokenData.access_token) {
-          forwardHeaders.Authorization = `Bearer ${tokenData.access_token}`;
-          extraSecretsToMask.push(tokenData.access_token);
+        if (accessToken) {
+          forwardHeaders.Authorization = `Bearer ${accessToken}`;
+          extraSecretsToMask.push(accessToken);
         }
       }
     }
 
-    const upstreamResp = await fetch(targetUrlObj.toString(), {
-      method: opts.method.toUpperCase(),
-      headers: forwardHeaders,
-      body:
-        opts.method.toUpperCase() !== "GET" && opts.method.toUpperCase() !== "HEAD" && requestBody
-          ? requestBody
-          : undefined
-    });
-    const rawResponseBody = await upstreamResp.text();
+    const methodForUpstream = opts.method.toUpperCase();
+    if (Buffer.byteLength(requestBody, "utf8") > MAX_REQUEST_BODY_BYTES) {
+      throw new BadRequestError({
+        message: `Request body exceeds the ${MAX_REQUEST_BODY_BYTES} byte limit of Agent Vault.`
+      });
+    }
+    let upstreamResp: { status: number; headers: Headers; text: string };
+    try {
+      upstreamResp = await guardedFetch(targetUrlObj.toString(), {
+        method: methodForUpstream,
+        headers: buildForwardHeaders(opts.headers ?? {}, forwardHeaders),
+        body: methodForUpstream !== "GET" && methodForUpstream !== "HEAD" && requestBody ? requestBody : undefined,
+        allowPrivateNetwork: cred.allowPrivateNetwork,
+        timeoutMs: UPSTREAM_TIMEOUT_MS,
+        maxResponseBytes: MAX_UPSTREAM_RESPONSE_BYTES
+      });
+    } catch (err) {
+      await agentVaultCeDAL.createSessionLog({
+        sessionId: session.id,
+        projectId: session.projectId,
+        orgId: session.orgId,
+        credentialId: cred.id,
+        method: methodForUpstream,
+        targetUrl: logTarget,
+        latencyMs: Date.now() - started,
+        decision: "blocked",
+        hookNotes: "Upstream request failed or was refused"
+      });
+      throw new BadRequestError({
+        message: `The upstream request to '${targetUrlObj.host}' was not completed: ${err instanceof Error ? err.message : "unknown error"}`
+      });
+    }
+    const rawResponseBody = upstreamResp.text;
 
     // Post-Response Hooks + Leak Prevention Masking
     const postHook = evaluateGuardrailHooks("post", hooks, rawResponseBody);
@@ -1259,7 +1388,7 @@ export const agentVaultCeServiceFactory = ({
       orgId: session.orgId,
       credentialId: cred.id,
       method: opts.method.toUpperCase(),
-      targetUrl: resolvedUrl,
+      targetUrl: logTarget,
       statusCode: upstreamResp.status,
       latencyMs,
       decision: leakMasked.redactedCount > 0 || hookNotes.length > 0 ? "redacted" : "allowed",
@@ -1332,19 +1461,29 @@ export const agentVaultCeServiceFactory = ({
       });
     }
 
-    const interpolate = (template: string) =>
-      template.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_match, expr: string) => {
-        if (expr === "credential.username") return credPayload.username ?? "";
-        if (expr === "credential.password") return credPayload.password ?? "";
-        if (expr === "credential.apiKey") return credPayload.apiKey ?? "";
-        if (expr === "credential.token") return credPayload.token ?? "";
-        if (expr.startsWith("var.")) return varMap.get(expr.slice(4)) ?? "";
-        if (expr.startsWith("args.")) return argsMap[expr.slice(5)] ?? "";
-        return argsMap[expr] ?? "";
-      });
+    const templateValues: Record<string, string> = {
+      "credential.username": credPayload.username ?? "",
+      "credential.password": credPayload.password ?? "",
+      "credential.apiKey": credPayload.apiKey ?? "",
+      "credential.token": credPayload.token ?? ""
+    };
+    for (const [key, value] of varMap) templateValues[`var.${key}`] = value;
+    for (const [key, value] of Object.entries(argsMap)) {
+      templateValues[`args.${key}`] = value;
+      if (!(key in templateValues)) templateValues[key] = value;
+    }
 
-    const resolvedPath = interpolate(skill.pathTemplate);
-    const resolvedBody = opts.bodyTemplate ? interpolate(opts.bodyTemplate) : undefined;
+    const interpolate = (template: string, surface: TTemplateSurface) => {
+      const result = substituteTemplate(template, surface, templateValues);
+      if (!result.ok) {
+        throw new BadRequestError({ message: `Skill '${skill.name}' could not be rendered: ${result.reason}` });
+      }
+      return result.text;
+    };
+
+    const resolvedPath = interpolate(skill.pathTemplate, "path");
+    const bodyLooksJson = /^\s*[{[]/.test(opts.bodyTemplate ?? "");
+    const resolvedBody = opts.bodyTemplate ? interpolate(opts.bodyTemplate, bodyLooksJson ? "json" : "raw") : undefined;
 
     return executeBrokeredRequest({
       sessionToken: opts.sessionToken,

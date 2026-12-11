@@ -343,6 +343,7 @@ export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider
         "http.route": req.routeOptions.url ?? "unknown",
         "http.request.method": normalizeHttpMethod(req.method)
       });
+      if (error.retryAfterSeconds) void res.header("Retry-After", String(error.retryAfterSeconds));
       void res.status(HttpStatusCodes.TooManyRequests).send({
         reqId: req.id,
         statusCode: HttpStatusCodes.TooManyRequests,
