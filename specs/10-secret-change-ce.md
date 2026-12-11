@@ -149,3 +149,15 @@
 - 대안과 기각 이유: (a) 두 타입 공존(ee 타입 정책은 ee 서비스, 새 정책은 CE)은 같은 폴더에 두 정책이 생겨 어느 쪽도 강제되지 않을 수 있어 기각. (b) 이관하지 않고 새로 만들게 하기는 정책 우회 공백이 생겨 기각.
 - 자체 호스팅 영향이 있으므로(`known-issue`/`database`) `upgrade-impact/changes/ce-secret-change-policy-migration.yaml` 조각을 이관 마이그레이션과 같은 변경에 추가한다.
 
+## 10. 미적용 항목(후속 갱신 목록)
+
+1. v3 deprecated 라우터의 `services.secretChangePolicy.getSecretApprovalPolicyOfFolder` 6곳과 `fastify.d.ts`의 `secretChangePolicy`/`secretChangeRequest` 타입을 CE 서비스로 전환.
+2. 자동 승인 카탈로그 라우트(`getAutoApprovalCatalog`, `listAutoApprovalOptions`): CE 정책 서비스에 같은 이름으로 제공.
+3. 병합 라우트, 요청 목록/상세 라우트, CE 정책 CRUD 라우트(5절)와 감사 로그 이벤트.
+4. 트랜잭션에 합류하는 생성 경로(이동, 가져오기)는 호출부에 커밋 후 훅이 없어 승인자 알림을 커밋 전에 보낸다. 커밋 후 훅이나 아웃박스 이벤트로 옮긴다.
+5. 하드 정책 직접 쓰기 거절(`enforceChangeApprovalPolicyIfHard`)을 레거시 `accessApprovalCe`에서 CE 정책 서비스로 이전.
+6. 요청 생성 시 비밀 스캔과 검증 규칙(`$validateSecrets`, 참조 검증) 적용 여부 확인.
+7. 마이그레이션 `20261211100000_ce-secret-change-type`은 실제 Postgres에서 아직 실행해 보지 못했다(로컬 컨테이너 중지). 통합 테스트 또는 컨테이너 기동 후 up/down 검증.
+8. `external-migration` 등 `ee` 타입 `RequestState`(webhook)와 유니온의 `ee` import 잔존 결합 정리.
+9. 프런트엔드 v3/v4(P6), 레거시 `accessApprovalCe` 제거(P7).
+
