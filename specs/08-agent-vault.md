@@ -63,6 +63,7 @@
    - **Pre-Request Hook**: 요청 본문/헤더 내 PII·시크릿 패턴 탐지 및 차단/마스킹. 고위험 작업 시 공용 승인 모듈 연동(`hookType:"approval"`, Phase 3-4) 또는 외부 Webhook 검증.
    - **Post-Response Hook**: 업스트림 응답 내 민감 정보/주입 자격 증명 마스킹 및 크기 제한.
    - **Webhook 훅 프로토콜(R10, S4)**: 프록시가 **서명된 요청 설명**을 훅 서버로 보내고 서버는 **3초 안에** 명시적 `allow`/`deny`로 답한다. 응답이 없거나 해석 불가·타임아웃이면 **거부(fail-closed)**. 서명은 Standard Webhooks(`webhook-id`, `webhook-timestamp`, `webhook-signature` = `v1,base64(HMAC-SHA256(secret, "{id}.{ts}.{body}"))`)를 따르고 서명 비밀은 KMS 암호화 저장한다. 훅 URL은 `https://`만, 사용자명·비밀번호·쿼리·프래그먼트 금지, 호출에 연결 시점 SSRF 검사(S2)를 적용하며 로그에는 `scheme://host`만 남긴다. 요청 본문 prefix와 응답 크기에 상한을 둔다(공식 hook.go 기준: 요청 본문 prefix 최대 1 MiB, 응답 최대 64 KiB, 초과 시 거부). 훅 서버는 자격 증명을 받지 않는다.
+   - **서명 비밀 저장 구현(2026-12-11)**: 쓰기 시 `config.signingSecret`을 조직 KMS로 암호화해 `config.encryptedSigningSecret`(base64)에 저장하고 평문은 버린다. 목록·생성·수정 응답은 비밀 대신 `config.hasSigningSecret`만 반환한다. 수정에서 비밀을 생략하면 기존 암호문을 유지한다. 브로커는 호출 때 복호화하며 이전 평문 `signingSecret`도 읽는다(저장된 평문은 훅을 다시 저장할 때 암호화로 바뀐다). 별도 컬럼·마이그레이션은 서비스당 `hookId` 개편 때 함께 정한다.
    - **훅 범위(공식 hook 계약)**: 훅은 `methods`, `paths`, `tools`로 적용 범위를 좁힐 수 있다. method override 헤더·`_method`·폼 POST는 해당 메서드로 간주하는 보수적 매칭을 한다. 자체 정책(트래픽 정책, 메서드/경로, 허용 도구)을 **먼저** 평가하고 위반 시 훅을 호출하지 않는다. 변경은 다음 호출부터 적용된다.
 2a. **MCP 서버 서비스 유형 (`serviceType:"mcp"`, 에이전트가 원격 MCP 서버를 자격 증명 없이 사용)**:
    - 전송은 **Streamable HTTP**(기본) 또는 **SSE**, 서버 URL은 `https://`만 허용하며 사용자명·비밀번호·쿼리·프래그먼트 금지. 서비스는 서버 URL **호스트 전체**를 덮는다(기본 포트 443 외 포트를 쓰면 그 포트만).

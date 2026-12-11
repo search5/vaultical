@@ -760,9 +760,32 @@ export const agentVaultCeServiceFactory = ({
     return { deleted: true };
   };
 
+  const sealHookConfig = async (orgId: string, config: Record<string, unknown>) => {
+    const { signingSecret, ...rest } = config;
+    if (typeof signingSecret !== "string" || !signingSecret) return rest;
+    const sealed = await encryptJson(orgId, { signingSecret });
+    return { ...rest, encryptedSigningSecret: sealed.toString("base64") };
+  };
+
+  const toPublicHook = <T extends { config: Record<string, unknown> }>(hook: T): T => {
+    const { signingSecret, encryptedSigningSecret, ...rest } = hook.config;
+    return { ...hook, config: { ...rest, hasSigningSecret: Boolean(signingSecret || encryptedSigningSecret) } };
+  };
+
+  const readHookSigningSecret = async (orgId: string, config: Record<string, unknown>) => {
+    if (typeof config.encryptedSigningSecret === "string" && config.encryptedSigningSecret) {
+      const { signingSecret } = await decryptJson<{ signingSecret: string }>(
+        orgId,
+        Buffer.from(config.encryptedSigningSecret, "base64")
+      );
+      return signingSecret;
+    }
+    return typeof config.signingSecret === "string" ? config.signingSecret : "";
+  };
+
   const listHooks = async (actor: TActorContext, projectId: string) => {
     await assertOrgMember(actor);
-    return agentVaultCeDAL.listHooks(projectId);
+    return (await agentVaultCeDAL.listHooks(projectId)).map(toPublicHook);
   };
 
   const createHook = async (
@@ -778,15 +801,16 @@ export const agentVaultCeServiceFactory = ({
     }
   ) => {
     await assertOrgAdmin(actor);
-    return agentVaultCeDAL.createHook({
+    const created = await agentVaultCeDAL.createHook({
       projectId,
       name: input.name.trim(),
       stage: input.stage,
       hookType: input.hookType,
-      config: input.config ?? {},
+      config: await sealHookConfig(actor.org.id, input.config ?? {}),
       isActive: input.isActive ?? true,
       priority: input.priority ?? 100
     });
+    return toPublicHook(created);
   };
 
   const updateHook = async (
@@ -803,12 +827,23 @@ export const agentVaultCeServiceFactory = ({
     }>
   ) => {
     await assertOrgAdmin(actor);
+    let config: Record<string, unknown> | undefined;
+    if (input.config) {
+      config = await sealHookConfig(actor.org.id, input.config);
+      if (!config.encryptedSigningSecret && !("signingSecret" in input.config)) {
+        const existing = (await agentVaultCeDAL.listHooks(projectId)).find((hook) => hook.id === hookId);
+        if (existing?.config.encryptedSigningSecret) {
+          config = { ...config, encryptedSigningSecret: existing.config.encryptedSigningSecret };
+        }
+      }
+    }
     const updated = await agentVaultCeDAL.updateHook(projectId, hookId, {
       ...input,
+      ...(config ? { config } : {}),
       name: input.name?.trim()
     });
     if (!updated) throw new NotFoundError({ message: `Hook '${hookId}' not found.` });
-    return updated;
+    return toPublicHook(updated);
   };
 
   const deleteHook = async (actor: TActorContext, projectId: string, hookId: string) => {
@@ -1373,7 +1408,7 @@ export const agentVaultCeServiceFactory = ({
             body: requestBody.slice(0, HOOK_MAX_REQUEST_BYTES)
           });
           const hookHeaders: Record<string, string> = { "Content-Type": "application/json" };
-          const signingSecret = typeof wh.config.signingSecret === "string" ? wh.config.signingSecret : "";
+          const signingSecret = await readHookSigningSecret(session.orgId, wh.config);
           if (signingSecret) {
             const id = `msg_${crypto.randomUUID()}`;
             const timestamp = Math.floor(Date.now() / 1000);

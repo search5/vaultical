@@ -206,4 +206,70 @@ describe("agent-vault-ce-service", () => {
     });
     await expect(svc.listSessionLogs(actor, "proj-1", { cursor: "garbage" })).rejects.toThrow(/cursor/i);
   });
+  describe("webhook hook signing secret", () => {
+    const build = () => {
+      const createHook = vi.fn().mockImplementation(async (d: Record<string, unknown>) => ({ id: "h1", ...d }));
+      const updateHook = vi.fn().mockImplementation(async (_p: string, _id: string, d: Record<string, unknown>) => ({
+        id: "h1",
+        name: "gate",
+        config: {},
+        ...d
+      }));
+      const svc = agentVaultCeServiceFactory({
+        agentVaultCeDAL: {
+          createHook,
+          updateHook,
+          listHooks: vi.fn().mockResolvedValue([
+            { id: "h1", config: { url: "https://x.example.com/h", encryptedSigningSecret: "AAAA" } },
+            { id: "h2", config: { url: "https://x.example.com/h", signingSecret: "plain" } }
+          ])
+        } as never,
+        kmsDataKeyService: {
+          createCipherPairWithDataKey: vi.fn().mockResolvedValue({
+            encryptor: ({ plainText }: { plainText: Buffer }) => ({
+              cipherTextBlob: Buffer.from(`enc:${plainText.toString("utf8")}`)
+            })
+          })
+        },
+        orgPermissionService: {
+          getOrgPermission: vi.fn().mockResolvedValue({ can: () => true, assert: () => undefined })
+        } as never,
+        keyStore: {} as never
+      } as never);
+      return { svc, createHook, updateHook };
+    };
+    const actor = { org: { id: "org-1" }, principal: { type: "user", id: "user-1" } } as never;
+
+    it("stores the secret encrypted and never returns it", async () => {
+      const { svc, createHook } = build();
+      const hook = await svc.createHook(actor, "proj-1", {
+        name: "gate",
+        stage: "pre",
+        hookType: "webhook",
+        config: { url: "https://x.example.com/h", signingSecret: "whsec_PLAIN" }
+      });
+      const stored = createHook.mock.calls[0][0].config as Record<string, unknown>;
+      expect(stored.signingSecret).toBeUndefined();
+      expect(typeof stored.encryptedSigningSecret).toBe("string");
+      expect(JSON.stringify(stored)).not.toContain("whsec_PLAIN");
+      expect(JSON.stringify(hook)).not.toContain("encryptedSigningSecret");
+      expect(hook.config).toMatchObject({ url: "https://x.example.com/h", hasSigningSecret: true });
+    });
+
+    it("keeps the stored secret when an update leaves it out", async () => {
+      const { svc, updateHook } = build();
+      await svc.updateHook(actor, "proj-1", "h1", { config: { url: "https://x.example.com/other" } });
+      expect(updateHook.mock.calls[0][2].config).toEqual({
+        url: "https://x.example.com/other",
+        encryptedSigningSecret: "AAAA"
+      });
+    });
+
+    it("hides secrets in the hook list, including legacy plaintext ones", async () => {
+      const { svc } = build();
+      const hooks = await svc.listHooks(actor, "proj-1");
+      expect(JSON.stringify(hooks)).not.toMatch(/plain|AAAA|encryptedSigningSecret|"signingSecret"/);
+      expect(hooks.map((h: { config: Record<string, unknown> }) => h.config.hasSigningSecret)).toEqual([true, true]);
+    });
+  });
 });
