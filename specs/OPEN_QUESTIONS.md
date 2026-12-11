@@ -16,6 +16,28 @@
 
 각 항목의 `원 상태`는 이력이며, 최종 결정은 `상태` 줄을 따른다.
 
+### 결정 대기 (사용자 확인 필요)
+
+| 항목 | 내용 |
+|---|---|
+| README ee 규칙 문장 | README에 추가한 ee 열람 금지 문장을 유지할지 되돌릴지 |
+| 푸시 | 현재 커밋은 모두 로컬 `main`에만 있고 푸시는 승인되지 않음 |
+| 서비스당 `hookId` 1개 | 훅 우선순위·체인을 없애는 설계이며 마이그레이션이 필요함 |
+
+### 미검증 (단위 테스트·`tsc`까지만 확인)
+
+- 실제 서버 기동, 브라우저 UI, 크론 실행, 아웃박스 전달, 감사 로그 저장
+- SCIM·SSO·PITR e2e와 Docker 통합 테스트
+- 기존에 있던 실패(이번 작업 회귀 아님): `samlSsoCeRouter` 라우트 수 테스트(7 기대, 8 실제), `agent-vault-ce-service.ts`·`-dal.ts`·`pam-ce-service.ts`·`pam-ce-router.ts` 타입 인식 린트 오류, `CeAgentVaultSections.tsx`의 `no-use-before-define`, 프론트 v4 `tsc` 오류
+
+### 남은 작업 (체크리스트는 각 명세 참조)
+
+- PAM: 멤버십 감사 이벤트, 자동 승인·Slack DM·승인자 선택·break-glass UI, 게이트웨이(OQ-023)
+- SCIM·SSO: SSO 프론트 잔여 확인, e2e, 그룹 변경의 `within(tx)`
+- PITR: 프로젝트별 크론 분산, e2e, 커밋 해시 표시(필드 없음), i18n
+- Agent Vault: 멤버 제공 모드, 위임 번들 범위 제한, 로그 청크 형식(OQ-024), 공식 API 정렬, 포워드 프록시, 정책·훅 UI(v3·v4), `grantTtlMinutes`
+- 보류: `AgentVaultSessionLogStorageUnavailable`(OQ-024와 함께), PAM 감사 조회 범위
+
 
 ## OQ-001: Podman 실행 경로 및 권한 확인
 - **상태**: `RESOLVED`
