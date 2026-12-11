@@ -328,7 +328,7 @@ Cron Manager가 파드 간 정확히 한 번 실행을 보장하므로 핸들러
 - [x] `ce-access-temp-expiry-sweep`에서 `ce_access_grants` 처리와 `auditLogService` 호출, 두 크론 핸들러의 분산 락 코드 — **확인(2026-12-11): 핸들러는 `orgAdditionalPrivilegeCeService.runExpirySweep()`만 호출, 그랜트·락 코드 없음**
 
 **수정**
-- [ ] `backend/src/services/access-control-ce/access-control-ce-service.ts`, `access-control-ce-fns.ts`: 쓰기를 `roleService`/`membershipService`/`privilegeService` 경유로, 그룹 멤버 제거 이벤트 중복 방지, 감사 로그를 Recorder로
+- [ ] `backend/src/services/access-control-ce/access-control-ce-service.ts`, `access-control-ce-fns.ts`: 쓰기를 `roleService`/`membershipService`/`privilegeService` 경유로, 그룹 멤버 제거 이벤트 중복 방지, 감사 로그를 Recorder로 — **확인(2026-12-11): 그룹 멤버 쓰기는 도메인 `TGroupManagementService`가 EE 구현이라 CE에서 내용을 볼 수 없어 자체 DAL 쓰기를 유지(미확인). 감사는 Recorder 사용 확인**
 - [x] `backend/src/server/routes/ce/access-control-ce-router.ts`: 레거시 `createAuditLog` → Recorder, 승인 경로를 얇은 파사드로 축소(`review` 엔드포인트 제거, `access-grants`는 공용 그랜트 읽기 모델) — **확인(2026-12-11): 라우터는 Recorder 사용, 승인·review 라우트 없음**
 - [ ] `backend/src/services/approval-policy/approval-policy-enums.ts`: 변경 없음(기존 `SecretChange = "secret-change"` 재사용)
 - [~] `backend/src/server/routes/index.ts`: `approvalResources`에 `SecretAccess`, `SecretChange` 등록, 소비자/서비스 배선 (SecretAccess 등록 완료, SecretChange 남음)
