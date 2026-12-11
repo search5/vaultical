@@ -559,6 +559,7 @@ import { agentVaultCeServiceFactory } from "@app/services/agent-vault-ce/agent-v
 import { pamCeDALFactory } from "@app/services/pam-ce/pam-ce-dal";
 import { pamCeServiceFactory } from "@app/services/pam-ce/pam-ce-service";
 import { scimCeDALFactory } from "@app/services/scim-ce/scim-ce-dal";
+import { scimCeUserDeactivatedConsumerFactory } from "@app/services/scim-ce/scim-ce-user-deactivated-consumer";
 import { scimCeServiceFactory } from "@app/services/scim-ce/scim-ce-service";
 import { samlSsoCeDALFactory } from "@app/services/saml-sso-ce/saml-sso-ce-dal";
 import { samlSsoCeServiceFactory } from "@app/services/saml-sso-ce/saml-sso-ce-service";
@@ -753,7 +754,7 @@ export const registerRoutes = async (
   const oauth2SsoCeDAL = oauth2SsoCeDALFactory(db);
   const samlSsoCeDAL = samlSsoCeDALFactory(db);
   const ldapSsoCeDAL = ldapSsoCeDALFactory(db);
-  const scimCeDAL = scimCeDALFactory(db);
+  const scimCeDAL = scimCeDALFactory(db, eventEmitter);
   const pamCeDAL = pamCeDALFactory(db);
   const agentVaultCeDAL = agentVaultCeDALFactory(db);
   const secretVersionTagV2BridgeDAL = secretVersionV2TagBridgeDALFactory(db);
@@ -3589,6 +3590,7 @@ export const registerRoutes = async (
     })
   );
   domains.events.registerConsumer(licenseOrgDeletedConsumerFactory({ envConfig, licenseService }));
+  domains.events.registerConsumer(scimCeUserDeactivatedConsumerFactory({ tokenService }));
   const orgAccessSweepQueue = orgAccessSweepQueueFactory({
     cronJob,
     orgDAL,

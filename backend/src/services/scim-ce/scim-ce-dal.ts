@@ -3,6 +3,9 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { TableName, TGroups, TUsers } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
+import type { TEventEmitter } from "@app/lib/knex/event-emitter";
+
+import { ScimUserDeactivatedEventV1 } from "./scim-ce-events";
 
 import {
   TCeScimEventRow,
@@ -41,7 +44,7 @@ const mapOrgUserRow = (row: TJoinedOrgUserRow): TScimUserRecord => ({
 
 export type TScimCeDALFactory = ReturnType<typeof scimCeDALFactory>;
 
-export const scimCeDALFactory = (db: TDbClient) => {
+export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => {
   const listTokensByOrg = async (orgId: string, tx?: Knex): Promise<TCeScimTokenRow[]> => {
     try {
       return await (tx || db.replicaNode())<TCeScimTokenRow>(CE_SCIM_TOKENS_TABLE)
@@ -371,7 +374,7 @@ export const scimCeDALFactory = (db: TDbClient) => {
             .where({ scope: "organization", scopeOrgId: orgId, actorUserId: userId })
             .update({ isActive: updates.isActive });
           if (updates.isActive === false) {
-            await tx(TableName.AuthTokenSession).where({ userId }).del();
+            await eventEmitter.emit([ScimUserDeactivatedEventV1.build({ organizationId: orgId, userId })], tx);
           }
         }
 

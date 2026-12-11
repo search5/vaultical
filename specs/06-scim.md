@@ -293,7 +293,7 @@
 - [ ] 참고: `services/org/org-dal.ts`(존재 확인)에 업스트림의 `$buildScimMembershipQuery`가 있다. CE `scim-ce-dal.ts`가 재사용 가능한지 구현 시 확인(미확인).
 - [ ] `server/routes/ce/scim-ce-router.ts` (존재 확인): SCIM·관리 라우트 요청 한도
 - [ ] `lib/cron/cron-job.ts` (존재 확인): 현재 `CeScimRetentionSweep`(`ce-scim-retention-sweep`)만 있음. `ce-scim-token-expiry-sweep`과 `ce-scim-events-retention-sweep` 이름은 코드에 **없음**(8장 미결). 핸들러 내부 락·자체 경고 메일 코드가 있다면 삭제
-- [ ] 아웃박스 이벤트 `ce.scim.user.deactivated.v1`과 소비자 신규(`domains/platform/events/` 규칙, 디렉터리 존재 확인), `server/routes/index.ts` 등록
+- [x] 아웃박스 이벤트(구현명 `com.infisical.scim.user.deactivated.v1`, 프레임워크가 `com.infisical.` 접두를 붙이며 `ce.` 접두는 소비자 이름 `ce-scim-user-deactivated`에만 둔다)와 소비자 신규(`domains/platform/events/` 규칙, 디렉터리 존재 확인), `server/routes/index.ts` 등록
 - [ ] `services/alert/providers/`에 `scim.token` Provider 신규(디렉터리 존재 확인) + 레지스트리 등록
 - [ ] `domains/platform/audit-log/ce/models/catalog/` (존재 확인): SCIM 이벤트 페이로드 스냅샷 타입
 - [ ] 프론트엔드: `frontend/src/hooks/api/scimCe/`, v3 `OrgProvisioningTab/CeScimSection.tsx`, v4 `SsoPage/provisioning/ce-scim-section.tsx`, `pages/v4/data/sso/{contract,live,demo}.ts` (모두 존재 확인): 활성화 전제 안내와 비활성화 폼 상태 추가(v3·v4 양쪽)
