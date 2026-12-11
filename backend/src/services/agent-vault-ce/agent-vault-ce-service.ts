@@ -11,6 +11,9 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, RateLimitError } from "@app/lib/errors";
 
 import { TAgentVaultCeDALFactory } from "./agent-vault-ce-dal";
+import { computeRequestFingerprint } from "@app/services/agent-vault-ce-approval/agent-vault-ce-approval-fns";
+import { TAvCeApprovalService } from "@app/services/agent-vault-ce-approval/agent-vault-ce-approval-service";
+
 import {
   evaluateGuardrailHooks,
   extractSecretsForLeakMasking,
@@ -65,6 +68,8 @@ type TAgentVaultCeServiceDeps = {
   >;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   keyStore: TKeyStoreFactory;
+  avApproval: Pick<TAvCeApprovalService, "requestApproval" | "consumeGrant" | "getRequestStatus">;
+  describeActor: (actorType: string, actorId: string) => Promise<{ name: string; email: string }>;
 };
 
 const toPublicCredential = (row: TAvCredentialRow): TAvCredentialPublic => {
@@ -86,7 +91,9 @@ export const agentVaultCeServiceFactory = ({
   agentVaultCeDAL,
   kmsDataKeyService,
   orgPermissionService,
-  keyStore
+  keyStore,
+  avApproval,
+  describeActor
 }: TAgentVaultCeServiceDeps) => {
   const assertOrgMember = async (actor: TActorContext) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
@@ -866,6 +873,7 @@ export const agentVaultCeServiceFactory = ({
     headers?: Record<string, string>;
     body?: string;
     clientIp?: string;
+    approvalId?: string;
   }) => {
     const session = await agentVaultCeDAL.findSessionByTokenHash(
       hashSessionToken(opts.sessionToken)
@@ -905,6 +913,16 @@ export const agentVaultCeServiceFactory = ({
     }
   };
 
+  const getApprovalStatus = async (sessionToken: string, requestId: string) => {
+    const session = await agentVaultCeDAL.findSessionByTokenHash(hashSessionToken(sessionToken));
+    if (!session || session.revokedAt || new Date(session.expiresAt).getTime() <= Date.now()) {
+      throw new ForbiddenRequestError({ message: "Invalid, expired, or revoked Agent Vault session token." });
+    }
+    const result = await avApproval.getRequestStatus({ projectId: session.projectId, requestId });
+    if (!result) throw new NotFoundError({ message: `Approval request '${requestId}' not found.` });
+    return result;
+  };
+
   // Core Broker Execution Pipeline (Phase 1-4 unified)
   const runBrokeredRequest = async (
     session: NonNullable<Awaited<ReturnType<typeof agentVaultCeDAL.findSessionByTokenHash>>>,
@@ -915,6 +933,7 @@ export const agentVaultCeServiceFactory = ({
       path?: string;
       headers?: Record<string, string>;
       body?: string;
+      approvalId?: string;
     }
   ) => {
     const started = Date.now();
@@ -1168,6 +1187,73 @@ export const agentVaultCeServiceFactory = ({
     }
     requestBody = preHook.transformedText;
     hookNotes.push(...preHook.notes);
+
+    if (preHook.approvalHook) {
+      const fingerprint = computeRequestFingerprint({
+        sessionId: session.id,
+        credentialId: cred.id,
+        method: opts.method,
+        url: resolvedUrl,
+        body: requestBody
+      });
+      const logApprovalDecision = (decision: "blocked" | "pending_approval", note: string) =>
+        agentVaultCeDAL.createSessionLog({
+          sessionId: session.id,
+          projectId: session.projectId,
+          orgId: session.orgId,
+          credentialId: cred.id,
+          method: opts.method.toUpperCase(),
+          targetUrl: logTarget,
+          latencyMs: Date.now() - started,
+          decision,
+          hookNotes: note
+        });
+
+      if (opts.approvalId) {
+        const consumed = await avApproval.consumeGrant({
+          projectId: session.projectId,
+          requestId: opts.approvalId,
+          fingerprint
+        });
+        if (!consumed) {
+          await logApprovalDecision("blocked", `Approval ${opts.approvalId} is not valid for this request`);
+          throw new ForbiddenRequestError({
+            message:
+              "The approval is not granted yet, has expired, was already used, or was issued for a different request."
+          });
+        }
+        hookNotes.push(`${preHook.approvalHook.name}: approved by ${opts.approvalId}`);
+      } else {
+        const requester = await describeActor(session.actorType, session.actorId);
+        const { requestId } = await avApproval.requestApproval({
+          orgId: session.orgId,
+          projectId: session.projectId,
+          session: { actorType: session.actorType, actorId: session.actorId, ...requester },
+          request: {
+            hookId: preHook.approvalHook.id,
+            credentialId: cred.id,
+            method: opts.method.toUpperCase(),
+            target: logTarget,
+            fingerprint,
+            sessionId: session.id
+          }
+        });
+        await logApprovalDecision("pending_approval", `Waiting for approval ${requestId}`);
+        return {
+          status: 202,
+          contentType: "application/json",
+          body: JSON.stringify({
+            status: "pending_approval",
+            approvalRequestId: requestId,
+            pollUrl: `/api/v4/ce/agent-vault/approvals/${requestId}`
+          }),
+          latencyMs: Date.now() - started,
+          redactedCount: 0,
+          hookNotes,
+          usage: null
+        };
+      }
+    }
 
     const webhookPreHooks = hooks.filter(
       (h) => h.isActive && h.stage === "pre" && h.hookType === "webhook" && typeof h.config.url === "string"
@@ -1658,6 +1744,7 @@ export const agentVaultCeServiceFactory = ({
     deleteQuota,
     getUsageSummary,
     executeBrokeredRequest,
+    getApprovalStatus,
     executeSkillByName,
     getSessionLogStorage,
     upsertSessionLogStorage,

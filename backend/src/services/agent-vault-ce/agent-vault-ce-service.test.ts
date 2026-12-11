@@ -34,7 +34,9 @@ describe("agent-vault-ce-service", () => {
           assert: () => undefined
         })
       } as never,
-      keyStore: {} as never
+      keyStore: {} as never,
+    avApproval: { requestApproval: vi.fn(), consumeGrant: vi.fn() } as never,
+    describeActor: vi.fn().mockResolvedValue({ name: "Ada", email: "ada@example.com" })
     });
 
     const actor = {

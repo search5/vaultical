@@ -15,6 +15,7 @@ const logs: Array<Record<string, unknown>> = [];
 const buildService = (overrides: {
   cred?: Record<string, unknown>;
   hooks?: Array<Record<string, unknown>>;
+  avApproval?: Record<string, unknown>;
 }) => {
   const session = {
     id: "sess-1",
@@ -66,7 +67,9 @@ const buildService = (overrides: {
       })
     },
     orgPermissionService: {} as never,
-    keyStore: {} as never
+    keyStore: {} as never,
+    avApproval: (overrides.avApproval ?? { requestApproval: vi.fn(), consumeGrant: vi.fn() }) as never,
+    describeActor: vi.fn().mockResolvedValue({ name: "Ada", email: "ada@example.com" })
   });
 };
 
@@ -175,7 +178,9 @@ describe("executeBrokeredRequest security", () => {
       agentVaultCeDAL: { findSessionByTokenHash: vi.fn().mockResolvedValue(null) } as never,
       kmsDataKeyService: {} as never,
       orgPermissionService: {} as never,
-      keyStore: {} as never
+      keyStore: {} as never,
+    avApproval: { requestApproval: vi.fn(), consumeGrant: vi.fn() } as never,
+    describeActor: vi.fn().mockResolvedValue({ name: "Ada", email: "ada@example.com" })
     });
     let last: unknown;
     for (let i = 0; i < 51; i += 1) {
@@ -257,7 +262,9 @@ describe("executeSkillByName template substitution (S8)", () => {
         })
       },
       orgPermissionService: {} as never,
-      keyStore: {} as never
+      keyStore: {} as never,
+    avApproval: { requestApproval: vi.fn(), consumeGrant: vi.fn() } as never,
+    describeActor: vi.fn().mockResolvedValue({ name: "Ada", email: "ada@example.com" })
     });
   };
 
@@ -282,6 +289,59 @@ describe("executeSkillByName template substitution (S8)", () => {
   it("rejects an unknown placeholder instead of substituting an empty string", async () => {
     const svc = skillSvc({ pathTemplate: "/r/{{var.nope}}" });
     await expect(svc.executeSkillByName({ sessionToken: "t", skillName: "s" })).rejects.toThrow(/nope/);
+    expect(upstreamHits).toHaveLength(0);
+  });
+});
+
+describe("approval hook", () => {
+  const approvalHook = {
+    id: "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+    projectId: "proj-1",
+    name: "Needs approval",
+    stage: "pre",
+    hookType: "approval",
+    config: {},
+    isActive: true,
+    priority: 1
+  };
+
+  it("answers 202 with the approval request and never calls the upstream", async () => {
+    const requestApproval = vi.fn().mockResolvedValue({ requestId: "req-1" });
+    const svc = buildService({ hooks: [approvalHook], avApproval: { requestApproval, consumeGrant: vi.fn() } });
+    const res = await svc.executeBrokeredRequest({ sessionToken: "t", credentialSlug: "svc", method: "POST", path: "/pay", body: "{}" });
+    expect(res.status).toBe(202);
+    expect(JSON.parse(res.body)).toMatchObject({ status: "pending_approval", approvalRequestId: "req-1" });
+    expect(upstreamHits).toHaveLength(0);
+    const [call] = requestApproval.mock.calls[0] as [{ projectId: string; session: { actorType: string; actorId: string } }];
+    expect(call.projectId).toBe("proj-1");
+    expect(call.session).toMatchObject({ actorType: "user", actorId: "user-1" });
+    expect(logs[0]).toMatchObject({ decision: "pending_approval" });
+  });
+
+  it("forwards the request once the approval id matches a live grant", async () => {
+    const consumeGrant = vi.fn().mockResolvedValue(true);
+    const svc = buildService({ hooks: [approvalHook], avApproval: { requestApproval: vi.fn(), consumeGrant } });
+    const res = await svc.executeBrokeredRequest({
+      sessionToken: "t",
+      credentialSlug: "svc",
+      method: "POST",
+      path: "/pay",
+      body: "{}",
+      approvalId: "req-1"
+    });
+    expect(res.status).toBe(200);
+    expect(upstreamHits).toHaveLength(1);
+    expect(consumeGrant).toHaveBeenCalledWith(expect.objectContaining({ projectId: "proj-1", requestId: "req-1" }));
+  });
+
+  it("refuses an approval id that has no usable grant", async () => {
+    const svc = buildService({
+      hooks: [approvalHook],
+      avApproval: { requestApproval: vi.fn(), consumeGrant: vi.fn().mockResolvedValue(false) }
+    });
+    await expect(
+      svc.executeBrokeredRequest({ sessionToken: "t", credentialSlug: "svc", method: "POST", path: "/pay", approvalId: "req-1" })
+    ).rejects.toThrow("not granted yet");
     expect(upstreamHits).toHaveLength(0);
   });
 });

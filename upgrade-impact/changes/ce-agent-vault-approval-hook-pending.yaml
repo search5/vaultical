@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Community Edition Agent Vault approval hooks now answer 202 and wait for a reviewer
+description: A brokered request that matches an approval hook used to be refused with 403. It now returns 202 with an approvalRequestId and pollUrl, and is forwarded only when the agent repeats it with the X-Agent-Vault-Approval-Id header after a reviewer approves it. A hook with no approval policy still refuses the request.
+action: Create an approval policy for each approval hook under /api/v1/ce/agent-vault-approval/projects/{projectId}/policies, and update agents to handle the 202 response and resend the request with the approval ID header.

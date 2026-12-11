@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { BadRequestError } from "@app/lib/errors";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
@@ -31,6 +32,15 @@ const extractBearerSessionToken = (authHeader?: string): string => {
   const trimmed = authHeader.trim();
   if (trimmed.toLowerCase().startsWith("bearer ")) return trimmed.slice(7).trim();
   return trimmed;
+};
+
+const getApprovalId = (header: string | string[] | undefined) => {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (!value) return undefined;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim())) {
+    throw new BadRequestError({ message: "X-Agent-Vault-Approval-Id must be an approval request ID." });
+  }
+  return value.trim();
 };
 
 const registerAgentVaultRoutes = async (
@@ -871,9 +881,26 @@ const registerAgentVaultRoutes = async (
         path: req.body.path,
         headers: req.body.headers,
         body: req.body.body,
-        clientIp: req.realIp
+        clientIp: req.realIp,
+        approvalId: getApprovalId(req.headers["x-agent-vault-approval-id"])
       });
     }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/approvals/:requestId",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide,
+      operationId: `ceAvApprovalStatus${versionTag}`,
+      params: z.object({ requestId: z.string().uuid() })
+    },
+    handler: async (req) =>
+      server.services.agentVaultCe.getApprovalStatus(
+        extractBearerSessionToken(req.headers.authorization),
+        req.params.requestId
+      )
   });
 
   server.route({
@@ -933,7 +960,8 @@ const registerAgentVaultRoutes = async (
             : {})
         },
         body: rawBody,
-        clientIp: req.realIp
+        clientIp: req.realIp,
+        approvalId: getApprovalId(req.headers["x-agent-vault-approval-id"])
       });
       return reply
         .code(result.status)

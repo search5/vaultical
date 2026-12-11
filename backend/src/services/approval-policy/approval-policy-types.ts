@@ -10,6 +10,12 @@ import { TSecretChangeRequestData } from "@app/ee/services/secret-change-request
 import { OrgServiceActor } from "@app/lib/types";
 import { TNotification } from "@app/lib/workflow-integrations/types";
 import {
+  TAvCeApprovalConditions,
+  TAvCeApprovalConstraints,
+  TAvCeApprovalPolicyInputs,
+  TAvCeApprovalRequestData
+} from "@app/services/agent-vault-ce-approval/agent-vault-ce-approval-types";
+import {
   TPamCeAccessConditions,
   TPamCeAccessPolicyConstraints,
   TPamCeAccessRequestData
@@ -100,14 +106,16 @@ export type TApprovalPolicyInputs =
   | TCertRequestPolicyInputs
   | TCertificateActionPolicyInputs
   | TCodeSigningPolicyInputs
-  | TSecretAccessPolicyInputs;
+  | TSecretAccessPolicyInputs
+  | TAvCeApprovalPolicyInputs;
 export type TApprovalPolicyConditions =
   | TPamAccessPolicyConditions
   | TCertRequestPolicyConditions
   | TCertificateActionPolicyConditions
   | TCodeSigningPolicyConditions
   | TSecretAccessPolicyConditions
-  | TPamCeAccessConditions;
+  | TPamCeAccessConditions
+  | TAvCeApprovalConditions;
 export type TApprovalPolicyConstraints =
   | TPamAccessPolicyConstraints
   | TCertRequestPolicyConstraints
@@ -115,7 +123,8 @@ export type TApprovalPolicyConstraints =
   | TCodeSigningPolicyConstraints
   | TSecretAccessPolicyConstraints
   | TSecretChangeCePolicyConstraints
-  | TPamCeAccessPolicyConstraints;
+  | TPamCeAccessPolicyConstraints
+  | TAvCeApprovalConstraints;
 
 export type TApprovalRequest =
   | TPamAccessRequest
@@ -133,6 +142,7 @@ export type TApprovalRequestData =
   | TSecretChangeRequestData
   | TSecretChangeCeRequestData
   | TPamCeAccessRequestData
+  | TAvCeApprovalRequestData
   | TSecretAccessRequestData;
 
 // Bypass-affordance fields the service stamps onto every request response.
@@ -208,7 +218,7 @@ export interface TCreateRequestDTO {
   // Secret access and secret change requests are created in their bridges, not through this DTO.
   requestData: Exclude<
     TApprovalRequestData,
-    TSecretAccessRequestData | TSecretChangeRequestData | TPamCeAccessRequestData
+    TSecretAccessRequestData | TSecretChangeRequestData | TPamCeAccessRequestData | TAvCeApprovalRequestData
   >;
   justification?: TApprovalRequest["justification"];
   requestDuration?: string | null;

@@ -59,6 +59,10 @@ import {
   UpdatePamAccessPolicySchema
 } from "@app/services/approval-policy/pam-access/pam-access-policy-schemas";
 import {
+  CreateAvCeApprovalPolicySchema,
+  UpdateAvCeApprovalPolicySchema
+} from "@app/services/agent-vault-ce-approval/agent-vault-ce-approval-schemas";
+import {
   CreatePamCeAccessPolicySchema,
   UpdatePamCeAccessPolicySchema
 } from "@app/services/pam-ce-approval/pam-ce-approval-schemas";
@@ -72,7 +76,8 @@ type TCreatePolicySchema =
   | typeof CreateCodeSigningPolicySchema
   | typeof CreateSecretAccessPolicySchema
   | typeof CreateSecretChangeCePolicySchema
-  | typeof CreatePamCeAccessPolicySchema;
+  | typeof CreatePamCeAccessPolicySchema
+  | typeof CreateAvCeApprovalPolicySchema;
 type TUpdatePolicySchema =
   | typeof UpdatePamAccessPolicySchema
   | typeof UpdateCertRequestPolicySchema
@@ -81,7 +86,8 @@ type TUpdatePolicySchema =
   | typeof UpdateCodeSigningPolicySchema
   | typeof UpdateSecretAccessPolicySchema
   | typeof UpdateSecretChangeCePolicySchema
-  | typeof UpdatePamCeAccessPolicySchema;
+  | typeof UpdatePamCeAccessPolicySchema
+  | typeof UpdateAvCeApprovalPolicySchema;
 
 const PKI_APPROVAL_POLICY_TYPES = new Set<ApprovalPolicyType>([
   ApprovalPolicyType.CertRequest,

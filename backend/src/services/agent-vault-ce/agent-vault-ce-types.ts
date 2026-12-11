@@ -176,7 +176,7 @@ export type TAvSessionLogRow = {
   targetUrl: string;
   statusCode: number | null;
   latencyMs: number;
-  decision: "allowed" | "blocked" | "redacted" | "rate_limited";
+  decision: "allowed" | "blocked" | "redacted" | "rate_limited" | "pending_approval";
   hookNotes: string | null;
   createdAt: Date;
 };

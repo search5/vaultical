@@ -442,3 +442,11 @@ OQ-015: 처음에는 "현재 유지"를 "기존 S3 클라이언트 유지"로 �
 - `pamCe.issueSessionTicket`은 `requireApproval` 계정에서 `pamApproval.findActiveGrant`로 활성 그랜트를 확인하고 세션 `accessRequestId`에 공용 요청 ID를 기록한다. 세션 TTL은 그랜트 만료로 제한된다.
 - 마이그레이션 `20261211130000`: `ce_pam_access_requests`, `ce_pam_access_request_reviews`, `ce_pam_approval_policies` 삭제, `ce_pam_sessions.accessRequestId` FK를 `approval_requests`로 교체(기존 값 NULL). 브레이크 글래스는 정책의 `bypassers`로만 가능하다(PAM 화면의 체크박스 제거). `ce-pam-approval-expiry-sweep` 크론은 삭제했다(공용 모듈의 `expireOverdueRequests`가 담당).
 - 미구현: PAM 정책의 자동 승인·Slack DM, 승인자 선택 UI(현재는 사용자 ID 입력), 브레이크 글래스 UI.
+
+### 7.11 Agent Vault 승인 훅 구현 현황 (2026-12-11)
+
+- `ce-agent-vault-request` 유형을 `ApprovalPolicyType.CeAgentVaultRequest`로 추가하고 `services/agent-vault-ce-approval/`에 리소스·서비스를 두었다. 승인 권한은 조직 권한으로 판정한다(AV CE의 기존 권한 모델과 같음).
+- 브로커(`runBrokeredRequest`)는 `evaluateGuardrailHooks`가 돌려준 `approvalHook`을 보고 승인 요청을 만들고 202를 반환한다. 다른 훅의 차단(`regex_block` 등)이 승인 훅보다 우선한다. 세션 로그 `decision`에 `pending_approval`을 추가했다(컬럼은 문자열이라 마이그레이션 없음).
+- `X-Agent-Vault-Approval-Id` 재요청은 같은 지문의 활성 그랜트를 한 트랜잭션에서 소비(`revoked`)해야 통과한다. 기본 그랜트 유효 시간은 30분이다.
+- 미구현: 정책·훅 UI(v3/v4), 정책의 `grantTtlMinutes` 반영(현재 리소스는 기본 30분 고정), 자동 승인·Slack DM, 아웃박스·Alert.
+

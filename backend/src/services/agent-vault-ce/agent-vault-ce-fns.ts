@@ -126,13 +126,20 @@ export const evaluateGuardrailHooks = (
   stage: "pre" | "post",
   hooks: TAvHookRow[],
   text: string
-): { blocked: boolean; reason?: string; transformedText: string; notes: string[] } => {
+): {
+  blocked: boolean;
+  reason?: string;
+  transformedText: string;
+  notes: string[];
+  approvalHook?: TAvHookRow;
+} => {
   const activeHooks = hooks
     .filter((h) => h.isActive && h.stage === stage)
     .sort((a, b) => a.priority - b.priority);
 
   let current = text;
   const notes: string[] = [];
+  let approvalHook: TAvHookRow | undefined;
 
   for (const hook of activeHooks) {
     if (hook.hookType === "pii_redact") {
@@ -160,17 +167,13 @@ export const evaluateGuardrailHooks = (
           // ignore invalid regex
         }
       }
-    } else if (hook.hookType === "approval" && stage === "pre") {
-      return {
-        blocked: true,
-        reason: `Action requires human approval via hook '${hook.name}'.`,
-        transformedText: current,
-        notes: [...notes, `${hook.name}: approval required`]
-      };
+    } else if (hook.hookType === "approval" && stage === "pre" && !approvalHook) {
+      approvalHook = hook;
+      notes.push(`${hook.name}: approval required`);
     }
   }
 
-  return { blocked: false, transformedText: current, notes };
+  return { blocked: false, transformedText: current, notes, approvalHook };
 };
 
 export const parseLlmUsageFromResponse = (

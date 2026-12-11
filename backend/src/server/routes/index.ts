@@ -509,6 +509,8 @@ import { orgDALFactory } from "@app/services/org/org-dal";
 import { orgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
 import { orgInviteQuotaFactory } from "@app/services/org/org-invite-quota";
 import { orgServiceFactory } from "@app/services/org/org-service";
+import { avCeApprovalResourceFactory } from "@app/services/agent-vault-ce-approval/agent-vault-ce-approval-resource";
+import { avCeApprovalServiceFactory } from "@app/services/agent-vault-ce-approval/agent-vault-ce-approval-service";
 import { pamCeApprovalResourceFactory } from "@app/services/pam-ce-approval/pam-ce-approval-resource";
 import { pamCeApprovalServiceFactory } from "@app/services/pam-ce-approval/pam-ce-approval-service";
 import { pamCeDALFactory } from "@app/services/pam-ce/pam-ce-dal";
@@ -3127,11 +3129,49 @@ export const registerRoutes = async (
     }
   });
 
+  const avCeApprovalResource = avCeApprovalResourceFactory({
+    approvalPolicyDAL,
+    approvalRequestGrantsDAL,
+    orgPermissionService
+  });
+  const avCeApprovalService = avCeApprovalServiceFactory({
+    approvalPolicyService: {
+      create: (...args: Parameters<TApprovalPolicyServiceFactory["create"]>) =>
+        requireApprovalPolicyService().create(...args),
+      list: (...args: Parameters<TApprovalPolicyServiceFactory["list"]>) =>
+        requireApprovalPolicyService().list(...args),
+      getById: (...args: Parameters<TApprovalPolicyServiceFactory["getById"]>) =>
+        requireApprovalPolicyService().getById(...args),
+      updateById: (...args: Parameters<TApprovalPolicyServiceFactory["updateById"]>) =>
+        requireApprovalPolicyService().updateById(...args),
+      deleteById: (...args: Parameters<TApprovalPolicyServiceFactory["deleteById"]>) =>
+        requireApprovalPolicyService().deleteById(...args),
+      matchPolicy: (...args: Parameters<TApprovalPolicyServiceFactory["matchPolicy"]>) =>
+        requireApprovalPolicyService().matchPolicy(...args),
+      createRequestFromPolicy: (...args: Parameters<TApprovalPolicyServiceFactory["createRequestFromPolicy"]>) =>
+        requireApprovalPolicyService().createRequestFromPolicy(...args)
+    },
+    approvalRequestGrantsDAL,
+    approvalRequestDAL
+  });
+
   const agentVaultCeService = agentVaultCeServiceFactory({
     agentVaultCeDAL,
     kmsDataKeyService,
     orgPermissionService,
-    keyStore
+    keyStore,
+    avApproval: avCeApprovalService,
+    describeActor: async (actorType, actorId) => {
+      if (actorType === "user") {
+        const user = await userDAL.findById(actorId);
+        return {
+          name: [user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.username || "Unknown user",
+          email: user?.email ?? user?.username ?? ""
+        };
+      }
+      const identity = await identityDAL.findById(actorId);
+      return { name: identity?.name ?? "Machine identity", email: "" };
+    }
   });
 
   cronJob.register({
@@ -4491,6 +4531,7 @@ export const registerRoutes = async (
       approvalRequestGrantsDAL
     }) as TApprovalResourceRegistry[ApprovalPolicyType],
     [ApprovalPolicyType.CePamAccess]: pamCeApprovalResource as TApprovalResourceRegistry[ApprovalPolicyType],
+    [ApprovalPolicyType.CeAgentVaultRequest]: avCeApprovalResource as TApprovalResourceRegistry[ApprovalPolicyType],
     [ApprovalPolicyType.CeSecretChange]: secretChangeCeApprovalResourceFactory({
       projectPermissionService
     }) as TApprovalResourceRegistry[ApprovalPolicyType],
@@ -5667,6 +5708,7 @@ export const registerRoutes = async (
     secretChangeCe: secretChangeCeService,
     secretChangeCeMerge: secretChangeCeMergeService,
     pamCeApproval: pamCeApprovalService,
+    agentVaultCeApproval: avCeApprovalService,
     secretChangeCeDetail: secretChangeCeDetailService,
     secretChangeCePolicyAdmin: secretChangeCePolicyAdminService,
     oauth2SsoCe: oauth2SsoCeService,

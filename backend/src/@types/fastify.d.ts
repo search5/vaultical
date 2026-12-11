@@ -1,3 +1,4 @@
+import { TAvCeApprovalService } from "@app/services/agent-vault-ce-approval/agent-vault-ce-approval-service";
 import { TPamCeApprovalService } from "@app/services/pam-ce-approval/pam-ce-approval-service";
 import { TSecretChangeCeDetailService } from "@app/services/secret-change-ce/secret-change-ce-detail-service";
 import { TSecretChangeCeMergeService } from "@app/services/secret-change-ce/secret-change-ce-merge-service";
@@ -390,6 +391,7 @@ declare module "fastify" {
     secretChangeCe: TSecretChangeCeService;
     secretChangeCeMerge: TSecretChangeCeMergeService;
     pamCeApproval: TPamCeApprovalService;
+    agentVaultCeApproval: TAvCeApprovalService;
     secretChangeCeDetail: TSecretChangeCeDetailService;
     secretChangeCePolicyAdmin: TSecretChangeCePolicyAdminService;
     oauth2SsoCe: TOAuth2SsoCeServiceFactory;

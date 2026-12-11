@@ -75,6 +75,7 @@
    - 청크 단위(암호화 배치) 저장·조회와 `nextCursor` 페이지네이션. 청크 메타는 `chunkId`, `ciphertextSha256`, `recordCount`, `decisionCounts`, `llmUsage`를 가진다. 세션 resolve 정보에 `session.actor / onBehalfOf / metadata`를 포함한다. 공식은 프록시가 클라이언트 측에서 암호화(AES-256-GCM, AAD `SHA256("sessionID|chunkID|v1")`)하지만 CE는 서버 직접 브로커링이므로 **조직 KMS 암호화**를 유지한다.
    - **기본 보존 30일**(외부 스토리지에서만 더 길게). 읽기 실패 오류 코드는 `AgentVaultSessionLogStorageUnavailable`이며 메시지에 이유를 담는다.
 4. **승인 훅 (`hookType:"approval"`)**: 공용 승인 모듈의 `TApprovalResource` 유형 `ce-agent-vault-request`로 구현한다(R5). 매칭되면 브로커는 업스트림을 호출하지 않고 승인 요청을 생성한 뒤 `202 Accepted`(`{ status: "pending_approval", approvalRequestId, pollUrl }`)를 반환하고, 승인 후 에이전트가 `X-Agent-Vault-Approval-Id: <id>`로 재요청하면 **1회성**으로 실행을 허용한다. 만료는 `expireOverdueRequests`(전용 크론 없음). `postApprovalRoutine`은 던지지 않으며 실패는 감사 로그와 `notifyApprovedActionFailed`로 알린다.
+   - **구현 상태(2026-12-11)**: `services/agent-vault-ce-approval/`에 리소스·서비스 구현. 정책은 훅 ID에 묶이고(`conditions.hookId`) 정책이 없으면 fail-closed(403). 요청 지문(세션·자격 증명·메서드·URL·본문 SHA-256)에 묶인 그랜트를 승인 시 발급하며 재요청 시 한 번만 소비한다. 경로: 정책 `/api/v1|v4/ce/agent-vault-approval/projects/:projectId/policies`, 상태 조회 `/api/v4/ce/agent-vault/approvals/:requestId`, 승인·거절은 공용 `/api/v1/approval-policies/ce-agent-vault-request/...`. 미구현: 훅 편집기·정책 UI(v3/v4), 자동 승인·Slack DM.
 
 ### Phase 4 — LLM·브로커 사용량 계량, 쿼터 통제 및 이상 탐지
 1. **브로커 요청 및 LLM 토큰 사용량 계량 (`ce_av_usage_records`)**:
@@ -367,12 +368,12 @@
 
 **백엔드 코드 (확인: 모두 존재)**
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-fns.ts` — S1~S3, S5, S8, S9 순수 함수(연결 시점 IP 판정, 헤더 규칙, glob, 치환)
-- [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-service.ts` — S1~S10, 훅 fail-closed, 크기·타임아웃, 로그 쿼리 제거, `handleMcpJsonRpc`/`BUILTIN_AGENT_VAULT_MCP_TOOLS`/`skillsToMcpToolList` 삭제, Recorder·아웃박스·Alert·object-storage·승인 모듈 이전, 세션 API 필드(`ttl`, `label`, `metadata`, `onBehalfOf`, `accessBundle`, 인라인 `services`)
+- [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-service.ts` — S1~S10, 훅 fail-closed, 크기·타임아웃, 로그 쿼리 제거, `handleMcpJsonRpc`/`BUILTIN_AGENT_VAULT_MCP_TOOLS`/`skillsToMcpToolList` 삭제, Recorder·아웃박스·Alert·object-storage·승인 모듈 이전, 세션 API 필드(`ttl`, `label`, `metadata`, `onBehalfOf`, `accessBundle`, 인라인 `services`) — **부분 완료: 승인 훅(202 + `X-Agent-Vault-Approval-Id` 1회성 소비) 구현. 나머지 항목은 미완료**
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-dal.ts`, `agent-vault-ce-types.ts` — 컬럼 추가·삭제 반영
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-scheduler.ts` — 3종 크론으로 정리(틱 분산)
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-mcp-s3-fns.ts` — 이름에서 `mcp` 제거, 자체 S3 클라이언트 제거(object-storage 이전)
 - [ ] `backend/src/server/routes/ce/agent-vault-ce-router.ts` — 공식 경로 주 경로 + `/ce/` 별칭, `/proxy/mcp` 라우트 삭제(완료), 레거시 `createAuditLog` → Recorder
-- [ ] `backend/src/server/routes/index.ts` — 서비스 주입(`agentVaultCeServiceFactory`는 확인), 아웃박스 소비자·Alert Provider 등록, 승인 리소스 `ce-agent-vault-request` 등록
+- [ ] `backend/src/server/routes/index.ts` — 서비스 주입(`agentVaultCeServiceFactory`는 확인), 아웃박스 소비자·Alert Provider 등록, 승인 리소스 `ce-agent-vault-request` 등록 — **부분 완료(2026-12-11): 승인 리소스 `ce-agent-vault-request` 등록·서비스 주입 완료. 아웃박스 소비자·Alert Provider는 미완료**
 - [ ] `backend/src/services/alert/providers/agent-vault-quota-alert-provider.ts` — **신규**(디렉터리 확인; 파일은 신규)
 - [ ] `backend/src/services/object-storage/` — 확장 대상(`s3-compatible`, `azure-blob`; 디렉터리 확인, 확장 설계는 09 R6-확장)
 - [ ] `backend/src/lib/cron/cron-job.ts` — `CronJobName` 등록 확인(3종, `ce-av-s3-log-uploader`·`ce-av-quota-alert-dispatcher`·`ce-av-approval-expiry-sweep` 제거)

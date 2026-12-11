@@ -43,6 +43,14 @@ import {
   UpdatePamAccessPolicySchema
 } from "@app/services/approval-policy/pam-access/pam-access-policy-schemas";
 import {
+  AvCeApprovalGrantSchema,
+  AvCeApprovalPolicyInputsSchema,
+  AvCeApprovalPolicySchema,
+  AvCeApprovalRequestSchema,
+  CreateAvCeApprovalPolicySchema,
+  UpdateAvCeApprovalPolicySchema
+} from "@app/services/agent-vault-ce-approval/agent-vault-ce-approval-schemas";
+import {
   CreatePamCeAccessPolicySchema,
   PamCeAccessGrantSchema,
   PamCeAccessPolicyInputsSchema,
@@ -184,6 +192,21 @@ export const APPROVAL_POLICY_REGISTER_ROUTER_MAP: Partial<
       requestResponseSchema: SecretChangeCeRequestSchema,
       grantResponseSchema: SecretChangeCeGrantSchema,
       inputsSchema: SecretAccessPolicyInputsSchema,
+      checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema,
+      allowRequestCreation: false,
+      allowPolicyManagement: false
+    });
+  },
+  [ApprovalPolicyType.CeAgentVaultRequest]: async (server: FastifyZodProvider) => {
+    registerApprovalPolicyEndpoints({
+      server,
+      policyType: ApprovalPolicyType.CeAgentVaultRequest,
+      createPolicySchema: CreateAvCeApprovalPolicySchema,
+      updatePolicySchema: UpdateAvCeApprovalPolicySchema,
+      policyResponseSchema: AvCeApprovalPolicySchema,
+      requestResponseSchema: AvCeApprovalRequestSchema,
+      grantResponseSchema: AvCeApprovalGrantSchema,
+      inputsSchema: AvCeApprovalPolicyInputsSchema,
       checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema,
       allowRequestCreation: false,
       allowPolicyManagement: false

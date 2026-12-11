@@ -29,7 +29,8 @@ export enum ApprovalPolicyType {
   SecretChange = "secret-change",
   SecretAccess = "secret-access",
   CeSecretChange = "ce-secret-change",
-  CePamAccess = "ce-pam-access"
+  CePamAccess = "ce-pam-access",
+  CeAgentVaultRequest = "ce-agent-vault-request"
 }
 
 export enum ApprovalPolicyScope {

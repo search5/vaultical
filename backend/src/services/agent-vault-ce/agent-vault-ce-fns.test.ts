@@ -89,6 +89,30 @@ describe("agent-vault-ce-fns", () => {
     expect(blocked.blocked).toBe(true);
   });
 
+  it("reports an approval hook without blocking, and a block still wins over it", () => {
+    const hook = (id: string, hookType: "approval" | "regex_block", config: Record<string, unknown>, priority: number) => ({
+      id,
+      projectId: "p1",
+      name: id,
+      stage: "pre" as const,
+      hookType,
+      config,
+      isActive: true,
+      priority,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+    const approval = hook("needs-approval", "approval", {}, 1);
+    const block = hook("block", "regex_block", { pattern: "FORBIDDEN" }, 2);
+
+    const pending = evaluateGuardrailHooks("pre", [approval, block], "ordinary body");
+    expect(pending.blocked).toBe(false);
+    expect(pending.approvalHook?.id).toBe("needs-approval");
+
+    expect(evaluateGuardrailHooks("pre", [approval, block], "FORBIDDEN body").blocked).toBe(true);
+    expect(evaluateGuardrailHooks("post", [approval], "x").approvalHook).toBeUndefined();
+  });
+
   it("parses OpenAI and Anthropic LLM usage payloads and estimates cost", () => {
     const openai = parseLlmUsageFromResponse(
       JSON.stringify({
