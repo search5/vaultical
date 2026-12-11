@@ -270,6 +270,8 @@ import { certManagerApplicationAlertProviderFactory } from "@app/services/alert/
 import { certManagerCertificateAlertDALFactory } from "@app/services/alert/providers/cert-manager-certificate-alert-dal";
 import { certManagerSignerAlertDALFactory } from "@app/services/alert/providers/cert-manager-signer-alert-dal";
 import { certManagerSignerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-signer-alert-provider";
+import { scimTokenAlertDALFactory } from "@app/services/alert/providers/scim-token-alert-dal";
+import { scimTokenAlertProviderFactory } from "@app/services/alert/providers/scim-token-alert-provider";
 import { gatewayAlertDALFactory } from "@app/services/alert/providers/gateway-alert-dal";
 import { gatewayAlertProviderFactory } from "@app/services/alert/providers/gateway-alert-provider";
 import { honeyTokenAlertDALFactory } from "@app/services/alert/providers/honey-token-alert-dal";
@@ -1095,6 +1097,12 @@ export const registerRoutes = async (
     samlCertificateAlertProviderFactory({
       orgPermissionService,
       samlCertificateAlertDAL: samlCertificateAlertDALFactory(db)
+    })
+  );
+  alertProviderRegistry.register(
+    scimTokenAlertProviderFactory({
+      orgPermissionService,
+      scimTokenAlertDAL: scimTokenAlertDALFactory(db)
     })
   );
   alertProviderRegistry.register(
