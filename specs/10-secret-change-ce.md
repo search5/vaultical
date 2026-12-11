@@ -133,7 +133,7 @@
 
 각 단계는 테스트 우선으로 진행하고 단계마다 커밋한다. 자체 호스팅에 영향이 있으면(P4의 승인 경로 교체, P7의 데이터 삭제) `upgrade-impact/changes/*.yaml` 조각을 추가한다.
 
-8. **의도적으로 유지**: `webhook-fns.ts`의 `RequestState`, 승인 모듈 유니온의 `TSecretChangeRequestData`, `routes/index.ts`의 `ee` 팩토리 임포트는 레거시 `secret-change` 타입(자동 승인 카탈로그 라우트)이 아직 등록되어 있어 남긴다. `ee/` 내용을 열지 않는 규칙 때문에 값 확인 없이 대체하지 않는다.
+## 8. 미확인과 위험
 
 - `ee/`의 현재 요청 응답 형식을 클라이언트(공식 CLI, 프런트엔드)가 어디까지 의존하는지는 확인하지 않았다. 공개 API 문서와 프런트엔드 훅(`frontend/src/hooks/api/secretApprovalRequest`)을 기준으로 필드를 정하고, 어긋나면 그 필드만 보완한다.
 - `TApprovalRequestData` 유니온과 `ee` 비밀 변경 구현이 공존하는 동안, 같은 폴더에 두 타입 정책이 있으면 CE 배선은 `ce-secret-change`만 본다. 기존 `ee` 타입 정책 데이터를 `ce-secret-change`로 옮길지는 미결정(OQ 신규 항목으로 등록).
@@ -158,6 +158,6 @@
 5. ~~하드 정책 직접 쓰기 거절 이전~~ **완료**: `secret-v2-bridge-service`가 CE 정책 조회로 거절하고 레거시 `accessApprovalCe` 의존을 제거했다. 판단은 `isBlockedByHardPolicy`로 분리해 단위 테스트했다.
 6. ~~요청 생성 시 검증~~ **부분 완료**: 비밀 검증 규칙(`secretValidationRuleService`)은 요청 생성 시 적용한다. 비밀 스캔(`scanSecretPolicyViolations`)은 `ee` 모듈이라 CE 구현에서 제외하고, 참조 검증(`$validateSecretReferences`)은 병합 시점 적용 여부를 **남김**.
 7. ~~마이그레이션 실DB 검증~~ **완료**: 임시 Postgres 16에서 필요한 컬럼만 가진 테이블로 `up`/`down`을 실행해 확인했다(열린 요청 `pending`, 병합된 닫힌 요청 `approved`, 병합 안 된 닫힌 요청 `cancelled`, 다른 타입은 그대로, `down`은 타입만 복구). 전체 마이그레이션 체인 실행은 하지 않았다.
-8. `external-migration` 등 `ee` 타입 `RequestState`(webhook)와 유니온의 `ee` import 잔존 결합 정리.
+8. **의도적으로 유지**: `webhook-fns.ts`의 `RequestState`, 승인 모듈 유니온의 `TSecretChangeRequestData`, `routes/index.ts`의 `ee` 팩토리 임포트는 레거시 `secret-change` 타입(자동 승인 카탈로그 라우트)이 아직 등록되어 있어 남긴다. `ee/` 내용을 열지 않는 규칙 때문에 값 확인 없이 대체하지 않는다.
 9. **부분 완료**: 승인 화면(`CeApprovalWorkflowsSection`)을 새 엔드포인트(`/ce/secret-access`, `/ce/secret-change`, 공용 `/approval-policies/<type>/requests`)로 옮겼다. v3와 v4 `SecretApprovalsPage`가 같은 컴포넌트를 쓰므로 둘 다 반영된다. `hooks/api/accessApprovalCe`는 조직 추가 권한(`OrgCeGroupsSection`)이 아직 쓴다. 레거시 `accessApprovalCe` 서비스, 라우트, 만료 크론을 제거하고 `ce_approval_*`와 `ce_access_grants`를 삭제하는 마이그레이션(`20261211110000`)을 추가했다. 조직 추가 권한만 `orgAdditionalPrivilegeCe`로 남겼다. **남음**: 요청 상세의 커밋 diff 표시, v4 `useV4Adapter` 도메인 계약.
 
