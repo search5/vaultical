@@ -11,6 +11,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { unpackPermissions } from "@app/lib/casl/permission-schemas";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
@@ -25,6 +26,7 @@ import {
 
 type TAccessControlCeServiceDeps = {
   accessControlCeDAL: TAccessControlCeDALFactory;
+  roleService: Pick<TRoleService, "createRole" | "updateRole" | "deleteRole" | "findRoleById">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
 };
@@ -92,6 +94,7 @@ const formatPrivilege = (row: {
 
 export const accessControlCeServiceFactory = ({
   accessControlCeDAL,
+  roleService,
   projectPermissionService,
   orgPermissionService
 }: TAccessControlCeServiceDeps) => {
@@ -188,22 +191,15 @@ export const accessControlCeServiceFactory = ({
     const validated = validateCustomRoleInput({ name, slug, description, permissions });
     assertRulesWithinBounds(permission, validated.permissions);
 
-    const existing = await accessControlCeDAL.findProjectRoleBySlug(projectId, validated.slug);
-    if (existing) {
-      throw new BadRequestError({
-        message: `A custom role with slug '${validated.slug}' already exists in this project.`
-      });
-    }
-
-    const row = await accessControlCeDAL.createProjectRole({
-      projectId,
+    const role = await roleService.createRole({
+      owner: { projectId },
       name: validated.name,
       slug: validated.slug,
       description: validated.description,
-      permissions: packPermissionRules(validated.permissions)
+      rules: validated.permissions
     });
 
-    return formatRole(row);
+    return formatRole(role.toJSON());
   };
 
   const updateProjectRole = async ({
@@ -224,7 +220,7 @@ export const accessControlCeServiceFactory = ({
     permissions?: TCePermissionRule[];
   }) => {
     const permission = await assertProjectRolePerm(actor, projectId, ProjectPermissionActions.Edit);
-    const existing = await accessControlCeDAL.findProjectRoleById(projectId, roleId);
+    const existing = (await roleService.findRoleById({ projectId }, roleId))?.toJSON();
     if (!existing) {
       throw new NotFoundError({ message: `Custom role '${roleId}' not found in project '${projectId}'` });
     }
@@ -240,23 +236,18 @@ export const accessControlCeServiceFactory = ({
     });
     assertRulesWithinBounds(permission, validated.permissions);
 
-    if (validated.slug !== existing.slug) {
-      const conflict = await accessControlCeDAL.findProjectRoleBySlug(projectId, validated.slug);
-      if (conflict && conflict.id !== roleId) {
-        throw new BadRequestError({
-          message: `A custom role with slug '${validated.slug}' already exists in this project.`
-        });
+    const role = await roleService.updateRole({
+      owner: { projectId },
+      roleId,
+      changes: {
+        name: validated.name,
+        slug: validated.slug,
+        description: validated.description,
+        rules: validated.permissions
       }
-    }
-
-    const row = await accessControlCeDAL.updateProjectRole(roleId, {
-      name: validated.name,
-      slug: validated.slug,
-      description: validated.description,
-      permissions: packPermissionRules(validated.permissions)
     });
 
-    return formatRole(row);
+    return formatRole(role.toJSON());
   };
 
   const deleteProjectRole = async ({
@@ -269,20 +260,8 @@ export const accessControlCeServiceFactory = ({
     roleId: string;
   }) => {
     await assertProjectRolePerm(actor, projectId, ProjectPermissionActions.Delete);
-    const existing = await accessControlCeDAL.findProjectRoleById(projectId, roleId);
-    if (!existing) {
-      throw new NotFoundError({ message: `Custom role '${roleId}' not found in project '${projectId}'` });
-    }
-
-    const usageCount = await accessControlCeDAL.countRoleAssignments(roleId);
-    if (usageCount > 0) {
-      throw new BadRequestError({
-        message: `Cannot delete role '${existing.slug}' because it is assigned to ${usageCount} membership(s).`
-      });
-    }
-
-    await accessControlCeDAL.deleteProjectRole(roleId);
-    return formatRole(existing);
+    const role = await roleService.deleteRole({ owner: { projectId }, roleId });
+    return formatRole(role.toJSON());
   };
 
   const assertProjectAssignmentPerm = async (
@@ -466,22 +445,15 @@ export const accessControlCeServiceFactory = ({
     const validated = validateCustomRoleInput({ name, slug, description, permissions });
     assertRulesWithinBounds(permission, validated.permissions);
 
-    const existing = await accessControlCeDAL.findOrgRoleBySlug(actor.org.id, validated.slug);
-    if (existing) {
-      throw new BadRequestError({
-        message: `An organization role with slug '${validated.slug}' already exists.`
-      });
-    }
-
-    const row = await accessControlCeDAL.createOrgRole({
-      orgId: actor.org.id,
+    const role = await roleService.createRole({
+      owner: { orgId: actor.org.id },
       name: validated.name,
       slug: validated.slug,
       description: validated.description,
-      permissions: packPermissionRules(validated.permissions)
+      rules: validated.permissions
     });
 
-    return formatRole(row);
+    return formatRole(role.toJSON());
   };
 
   const updateOrgRole = async ({
@@ -500,7 +472,7 @@ export const accessControlCeServiceFactory = ({
     permissions?: TCePermissionRule[];
   }) => {
     const permission = await assertOrgRolePerm(actor, OrgPermissionActions.Edit);
-    const existing = await accessControlCeDAL.findOrgRoleById(actor.org.id, roleId);
+    const existing = (await roleService.findRoleById({ orgId: actor.org.id }, roleId))?.toJSON();
     if (!existing) {
       throw new NotFoundError({ message: `Organization role '${roleId}' not found` });
     }
@@ -513,41 +485,24 @@ export const accessControlCeServiceFactory = ({
     });
     assertRulesWithinBounds(permission, validated.permissions);
 
-    if (validated.slug !== existing.slug) {
-      const conflict = await accessControlCeDAL.findOrgRoleBySlug(actor.org.id, validated.slug);
-      if (conflict && conflict.id !== roleId) {
-        throw new BadRequestError({
-          message: `An organization role with slug '${validated.slug}' already exists.`
-        });
+    const role = await roleService.updateRole({
+      owner: { orgId: actor.org.id },
+      roleId,
+      changes: {
+        name: validated.name,
+        slug: validated.slug,
+        description: validated.description,
+        rules: validated.permissions
       }
-    }
-
-    const row = await accessControlCeDAL.updateOrgRole(roleId, {
-      name: validated.name,
-      slug: validated.slug,
-      description: validated.description,
-      permissions: packPermissionRules(validated.permissions)
     });
 
-    return formatRole(row);
+    return formatRole(role.toJSON());
   };
 
   const deleteOrgRole = async ({ actor, roleId }: { actor: TActorContext; roleId: string }) => {
     await assertOrgRolePerm(actor, OrgPermissionActions.Delete);
-    const existing = await accessControlCeDAL.findOrgRoleById(actor.org.id, roleId);
-    if (!existing) {
-      throw new NotFoundError({ message: `Organization role '${roleId}' not found` });
-    }
-
-    const usageCount = await accessControlCeDAL.countRoleAssignments(roleId);
-    if (usageCount > 0) {
-      throw new BadRequestError({
-        message: `Cannot delete organization role '${existing.slug}' because it is assigned to ${usageCount} membership(s).`
-      });
-    }
-
-    await accessControlCeDAL.deleteOrgRole(roleId);
-    return formatRole(existing);
+    const role = await roleService.deleteRole({ owner: { orgId: actor.org.id }, roleId });
+    return formatRole(role.toJSON());
   };
 
   const assertOrgAssignmentPerm = async (

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { AccessScope } from "@app/db/schemas";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import {
   actorContext,
   actorOrg,
@@ -214,8 +217,10 @@ const makeDeps = ({
     deleteProjectPrivilege: vi.fn().mockResolvedValue(true)
   };
 
+  const accessControl = buildAccessControl();
   const deps = {
     accessControlCeDAL: dal,
+    roleService: accessControl.roleService,
     projectPermissionService: {
       getProjectPermission: vi.fn().mockResolvedValue(projectPermission)
     },
@@ -231,14 +236,15 @@ const makeDeps = ({
     deleteRole,
     createGroup,
     addGroupMember,
-    createPrivilege
+    createPrivilege,
+    accessControl
   };
 };
 
 describe("accessControlCeService", () => {
   describe("project custom roles", () => {
     it("creates a custom role with packed CASL rules when authorized", async () => {
-      const { service, createRole } = makeDeps();
+      const { service, accessControl } = makeDeps();
 
       const role = await service.createProjectRole({
         actor: makeActor(),
@@ -249,7 +255,7 @@ describe("accessControlCeService", () => {
         permissions: [{ action: ProjectPermissionSecretActions.ReadValue, subject: "secrets", conditions: { environment: "dev" } }]
       });
 
-      expect(createRole).toHaveBeenCalledTimes(1);
+      expect(await accessControl.roleService.findRoleBySlug({ projectId: "proj-1" }, "dev-reader")).not.toBeNull();
       expect(role.slug).toBe("dev-reader");
       expect(role.permissions).toEqual([
         {
@@ -276,7 +282,8 @@ describe("accessControlCeService", () => {
     });
 
     it("rejects duplicate slug on custom role creation", async () => {
-      const { service } = makeDeps({ existingRoleBySlug: { id: "existing-role", slug: "dev-reader" } });
+      const { service, accessControl } = makeDeps();
+      await accessControl.seed.role({ owner: { projectId: "proj-1" }, slug: "dev-reader" });
 
       await expect(
         service.createProjectRole({
@@ -286,20 +293,28 @@ describe("accessControlCeService", () => {
           slug: "dev-reader",
           permissions: [{ action: ProjectPermissionSecretActions.ReadValue, subject: "secrets", conditions: { environment: "dev" } }]
         })
-      ).rejects.toThrow(BadRequestError);
+      ).rejects.toThrow(RuleViolationError);
     });
 
     it("refuses deleting a custom role that is currently assigned to memberships", async () => {
-      const { service, deleteRole } = makeDeps({ roleUsageCount: 2 });
+      const { service, accessControl } = makeDeps();
+      const role = await accessControl.seed.role({ owner: { projectId: "proj-1" }, slug: "dev-reader" });
+      await accessControl.seed.membership({
+        scope: AccessScope.Project,
+        orgId: "org-1",
+        projectId: "proj-1",
+        actor: { userId: "user-2" },
+        roles: [{ role: "custom", customRoleId: role.id }]
+      });
 
       await expect(
         service.deleteProjectRole({
           actor: makeActor(),
           projectId: "proj-1",
-          roleId: "role-1"
+          roleId: role.id
         })
-      ).rejects.toThrow(BadRequestError);
-      expect(deleteRole).not.toHaveBeenCalled();
+      ).rejects.toThrow(RuleViolationError);
+      expect(await accessControl.roleService.findRoleById({ projectId: "proj-1" }, role.id)).not.toBeNull();
     });
 
     it("throws ForbiddenRequestError when actor lacks Role:Create permission", async () => {
@@ -359,7 +374,7 @@ describe("accessControlCeService", () => {
 
   describe("organization custom roles", () => {
     it("creates and deletes an org custom role when authorized", async () => {
-      const { service, createRole, deleteRole } = makeDeps();
+      const { service, accessControl } = makeDeps();
 
       const role = await service.createOrgRole({
         actor: makeActor(),
@@ -368,11 +383,10 @@ describe("accessControlCeService", () => {
         permissions: [{ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Groups }]
       });
 
-      expect(createRole).toHaveBeenCalledTimes(1);
       expect(role.slug).toBe("org-group-viewer");
 
-      await service.deleteOrgRole({ actor: makeActor(), roleId: "org-role-1" });
-      expect(deleteRole).toHaveBeenCalledWith("org-role-1");
+      await service.deleteOrgRole({ actor: makeActor(), roleId: role.id });
+      expect(await accessControl.roleService.findRoleById({ orgId: "org-1" }, role.id)).toBeNull();
     });
 
     it("blocks org role privilege escalation", async () => {
