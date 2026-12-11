@@ -106,6 +106,8 @@ const makeDeps = ({
     secretComment: "initial",
     skipMultilineEncoding: false
   });
+  const tx = { isTx: true };
+  const emitPolicyChanged = vi.fn().mockResolvedValue(undefined);
   const deleteVersions = vi.fn().mockResolvedValue([]);
   const upsertRetention = vi
     .fn()
@@ -133,7 +135,10 @@ const makeDeps = ({
       find: vi.fn().mockResolvedValue(versions),
       delete: deleteVersions
     },
+    tx,
+    emitPolicyChanged,
     secretVersionRetentionDAL: {
+      transaction: vi.fn().mockImplementation(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)),
       findByProjectId: vi.fn().mockResolvedValue(retentionPolicy),
       upsert: upsertRetention,
       findAllActivePolicies: vi.fn().mockResolvedValue(retentionPolicy ? [retentionPolicy] : []),
@@ -324,8 +329,8 @@ describe("secretVersionCeService", () => {
       });
     });
 
-    it("upserts retention policy when actor has Settings:Edit and prunes existing excess versions", async () => {
-      const { service, upsertRetention, deleteVersions } = makeDeps({
+    it("saves the policy and announces the change in one transaction without pruning inline", async () => {
+      const { service, upsertRetention, deleteVersions, deps } = makeDeps({
         retentionPolicy: {
           projectId: "proj-1",
           maxVersions: 1,
@@ -341,14 +346,14 @@ describe("secretVersionCeService", () => {
         retentionDays: 90
       });
 
-      expect(upsertRetention).toHaveBeenCalledWith({
-        projectId: "proj-1",
-        maxVersions: 1,
-        retentionDays: 90
-      });
+      expect(upsertRetention).toHaveBeenCalledWith(
+        { projectId: "proj-1", maxVersions: 1, retentionDays: 90 },
+        deps.tx
+      );
+      expect(deps.emitPolicyChanged).toHaveBeenCalledWith("proj-1", deps.tx);
       expect(policy.maxVersions).toBe(1);
       expect(policy.retentionDays).toBe(90);
-      expect(deleteVersions).toHaveBeenCalledWith({ $in: { id: ["ver-1"] } });
+      expect(deleteVersions).not.toHaveBeenCalled();
     });
 
     it("prunes all projects with active retention policies for scheduled cleanup", async () => {

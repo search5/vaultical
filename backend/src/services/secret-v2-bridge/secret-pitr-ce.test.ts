@@ -39,6 +39,7 @@ const build = (opts: { canMutate?: boolean } = {}) => {
       getSecretsPermission: vi.fn().mockResolvedValue({ permission: { assert, can: vi.fn() } })
     } as never,
     projectPermissionService: {} as never,
+    emitPolicyChanged: vi.fn(),
     secretService: {} as never,
     folderCommitService: folderCommitService as never
   });

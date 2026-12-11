@@ -339,7 +339,7 @@ CE 라우터는 권한 검사 후 `folderCommitService`의 조회·비교·복�
 - [ ] i18n `ko`/`en` 키 추가 (`ce.secretVersioning.pitr.*`, 위치 미확인)
 
 **신규**
-- [ ] `policy-changed` 이벤트 정의와 소비자 (`ce.secret-version-retention.policy-changed.v1`, 소비자 이름 `ce-` 접두, 파일 위치 미확인)
+- [x] `policy-changed` 이벤트 정의와 소비자 (`ce.secret-version-retention.policy-changed.v1`, 소비자 `ce-secret-version-retention-policy`) — **완료(2026-12-11)**: `secret-version-ce-events.ts`, `secret-version-ce-retention-consumer.ts`(이벤트별 Delivered/Retry/Failed, 프로젝트 키별 동시 처리). `upsertRetentionPolicy`는 정책 저장과 이벤트 발행을 한 트랜잭션에서 하고 응답 안에서 정리하지 않는다. 소비자 단위 테스트 4건. 프로젝트별 크론 분산과 실제 아웃박스 왕복 테스트는 미완
 - [ ] 이중 기록 금지·위임 검증 테스트 `backend/src/services/secret-v2-bridge/secret-pitr-ce.test.ts` 개편, 소비자 테스트, 인메모리 Recorder 테스트 구성(`testing/build-audit-log.ts` 계열, 미확인) — **부분 완료(2026-12-11): `secret-pitr-ce.test.ts`를 위임 검증 7건으로 개편. 미완료: 소비자 테스트, 인메모리 Recorder 테스트**
 
 **테스트·E2E**

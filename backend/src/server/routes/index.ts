@@ -604,6 +604,8 @@ import { secretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { secretTagServiceFactory } from "@app/services/secret-tag/secret-tag-service";
 import { secretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { secretV2BridgeServiceFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-service";
+import { SecretVersionRetentionPolicyChangedEventV1 } from "@app/services/secret-v2-bridge/secret-version-ce-events";
+import { secretVersionRetentionConsumerFactory } from "@app/services/secret-v2-bridge/secret-version-ce-retention-consumer";
 import { secretVersionCeServiceFactory } from "@app/services/secret-v2-bridge/secret-version-ce-service";
 import { secretVersionV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { secretVersionRetentionDALFactory } from "@app/services/secret-v2-bridge/secret-version-retention-dal";
@@ -2961,8 +2963,15 @@ export const registerRoutes = async (
     kmsDataKeyService,
     secretsPermissionService,
     projectPermissionService,
+    emitPolicyChanged: (projectId, tx) =>
+      eventEmitter.emit([SecretVersionRetentionPolicyChangedEventV1.build({ projectId })], tx),
     secretService: secretV2BridgeService
   });
+  domains.events.registerConsumer(
+    secretVersionRetentionConsumerFactory({
+      pruneProjectVersions: ({ projectId }) => secretVersionCeService.pruneProjectVersions({ projectId })
+    })
+  );
 
   const accessControlCeService = accessControlCeServiceFactory({
     accessControlCeDAL,

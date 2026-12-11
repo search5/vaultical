@@ -89,7 +89,10 @@ export const secretVersionRetentionDALFactory = (db: TDbClient) => {
     }
   };
 
+  const transaction = <T>(fn: (tx: Knex) => Promise<T>): Promise<T> => db.transaction(fn);
+
   return {
+    transaction,
     findByProjectId,
     upsert,
     findAllActivePolicies,

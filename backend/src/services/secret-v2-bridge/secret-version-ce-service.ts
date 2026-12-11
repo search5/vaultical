@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { SecretType } from "@app/db/schemas";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -34,7 +36,7 @@ type TSecretVersionCeServiceDeps = {
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "findVersionsBySecretIdWithActors" | "find" | "delete">;
   secretVersionRetentionDAL: Pick<
     TSecretVersionRetentionDALFactory,
-    "findByProjectId" | "upsert" | "findAllActivePolicies" | "findSecretIdsByProjectId"
+    "transaction" | "findByProjectId" | "upsert" | "findAllActivePolicies" | "findSecretIdsByProjectId"
   >;
   folderCommitService: Pick<
     TFolderCommitServiceFactory,
@@ -50,6 +52,7 @@ type TSecretVersionCeServiceDeps = {
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   secretsPermissionService: Pick<TSecretsPermissionService, "getSecretsPermission">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
+  emitPolicyChanged: (projectId: string, tx: Knex) => Promise<void>;
   secretService: Pick<TSecretV2BridgeServiceFactory, "updateSecret"> &
     Partial<Pick<TSecretV2BridgeServiceFactory, "createSecret" | "deleteSecret">>;
 };
@@ -65,6 +68,7 @@ export const secretVersionCeServiceFactory = ({
   kmsDataKeyService,
   secretsPermissionService,
   projectPermissionService,
+  emitPolicyChanged,
   secretService
 }: TSecretVersionCeServiceDeps) => {
   const resolveSecretContext = async ({ actor, secretId }: { actor: TActorContext; secretId: string }) => {
@@ -383,15 +387,12 @@ export const secretVersionCeServiceFactory = ({
       });
     }
 
-    const row = await secretVersionRetentionDAL.upsert({
-      projectId,
-      maxVersions,
-      retentionDays
+    const row = await secretVersionRetentionDAL.transaction(async (tx) => {
+      const saved = await secretVersionRetentionDAL.upsert({ projectId, maxVersions, retentionDays }, tx);
+      await emitPolicyChanged(projectId, tx);
+      return saved;
     });
 
-    if (maxVersions !== null || retentionDays !== null) {
-      await pruneProjectVersions({ projectId });
-    }
     return {
       projectId: row.projectId,
       maxVersions: row.maxVersions,
