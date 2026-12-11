@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { RateLimitOptions, RateLimitPluginOptions } from "@fastify/rate-limit";
 
 import { getConfig } from "@app/lib/config/env";
@@ -62,6 +64,23 @@ export const writeLimit: RateLimitOptions = {
   hook: "preValidation",
   max: (req) => req.rateLimits.writeLimit,
   keyGenerator: (req) => req.realIp
+};
+
+export const CE_SCIM_RATE_LIMIT_PER_MINUTE = 600;
+
+export const scimRateLimitKey = (req: { headers: Record<string, string | string[] | undefined>; realIp: string }) => {
+  const header = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+  const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
+  if (!token) return req.realIp;
+  return `scim:${createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
+};
+
+// SCIM provisioning from an identity provider is bursty, so it gets its own, higher ceiling per token.
+export const scimLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: CE_SCIM_RATE_LIMIT_PER_MINUTE,
+  keyGenerator: scimRateLimitKey
 };
 
 // Machine identity logins carry no token, so this per-IP ceiling is the only limit before the route's

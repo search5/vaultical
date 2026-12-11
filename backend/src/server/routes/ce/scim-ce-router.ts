@@ -3,7 +3,8 @@ import { z } from "zod";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { RateLimitError } from "@app/lib/errors";
+import { readLimit, scimLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { formatScimError } from "@app/services/scim-ce/scim-ce-fns";
 import { SCIM_SCHEMAS, ScimHttpError } from "@app/services/scim-ce/scim-ce-types";
@@ -215,6 +216,9 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
 
   if (typeof server.setErrorHandler === "function") {
     server.setErrorHandler((err, _req, res) => {
+      if (err instanceof RateLimitError) {
+        return sendScim(res, 429, formatScimError(429, err.message));
+      }
       if (err instanceof ScimHttpError) {
         return sendScim(res, err.statusCode, formatScimError(err.statusCode, err.message, err.scimType));
       }
@@ -240,7 +244,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/v2/ServiceProviderConfig",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: scimLimit },
     schema: { hide: true, operationId: "ceScimServiceProviderConfigV2" },
     handler: async (req, res) => {
       await requireScimAuth(req);
@@ -272,7 +276,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/v2/ResourceTypes",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: scimLimit },
     schema: { hide: true, operationId: "ceScimResourceTypesV2" },
     handler: async (req, res) => {
       await requireScimAuth(req);
@@ -307,7 +311,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/v2/Schemas",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: scimLimit },
     schema: { hide: true, operationId: "ceScimSchemasV2" },
     handler: async (req, res) => {
       await requireScimAuth(req);
@@ -339,7 +343,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/v2/Users",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimListUsersV2",
@@ -365,7 +369,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/v2/Users/:id",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimGetUserV2",
@@ -385,7 +389,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "POST",
     url: "/v2/Users",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimCreateUserV2",
@@ -406,7 +410,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "PUT",
     url: "/v2/Users/:id",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimReplaceUserV2",
@@ -429,7 +433,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "PATCH",
     url: "/v2/Users/:id",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimPatchUserV2",
@@ -452,7 +456,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "DELETE",
     url: "/v2/Users/:id",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimDeleteUserV2",
@@ -473,7 +477,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/v2/Groups",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimListGroupsV2",
@@ -499,7 +503,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/v2/Groups/:id",
-    config: { rateLimit: readLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimGetGroupV2",
@@ -519,7 +523,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "POST",
     url: "/v2/Groups",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimCreateGroupV2",
@@ -540,7 +544,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "PUT",
     url: "/v2/Groups/:id",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimReplaceGroupV2",
@@ -563,7 +567,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "PATCH",
     url: "/v2/Groups/:id",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimPatchGroupV2",
@@ -586,7 +590,7 @@ const registerScimProtocolV2Routes = async (server: FastifyZodProvider) => {
   server.route({
     method: "DELETE",
     url: "/v2/Groups/:id",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: scimLimit },
     schema: {
       hide: true,
       operationId: "ceScimDeleteGroupV2",
