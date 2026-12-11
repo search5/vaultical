@@ -609,6 +609,7 @@ export const oauth2SsoCeServiceFactory = ({
       groups,
       manageGroupMemberships: config.manageGroupMemberships,
       authMethod: AuthMethod.OIDC,
+      externalId: typeof claims.sub === "string" && claims.sub.trim() ? claims.sub.trim() : undefined,
       ip,
       userAgent
     });

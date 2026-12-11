@@ -240,7 +240,7 @@
 경로는 `backend/src/` 기준이며 모두 `ee/` 밖입니다. 존재 확인은 `ls`로 했고, 항목 내용은 코드 열람 전 계획입니다.
 
 **코드**
-- [ ] `services/sso-ce/sso-ce-session-service.ts` (존재 확인): 사용자 해석을 이메일 → alias 순서로 변경, OIDC placeholder 채택, 프로필 동기화(무중단), `enforceSso` 중복 판정 삭제, 레거시 감사 호출 → Recorder, 그룹 변경을 `within(tx)`/중복 제거 이벤트 규칙에 맞춤
+- [ ] `services/sso-ce/sso-ce-session-service.ts` (존재 확인): 사용자 해석을 이메일 → alias 순서로 변경, OIDC placeholder 채택, 프로필 동기화(무중단), `enforceSso` 중복 판정 삭제, 레거시 감사 호출 → Recorder, 그룹 변경을 `within(tx)`/중복 제거 이벤트 규칙에 맞춤 — **부분 완료(2026-12-11): 이메일 → alias 순서 해석(`resolveUsersBySsoExternalId`, 모호하면 `ForbiddenRequestError`), OIDC 전용 placeholder 채택(`adoptProvisionedShadowUser`), 첫 로그인 alias 저장(OIDC `sub`, SAML NameID), 로그인 후 무중단 프로필 동기화(`syncSsoUserProfile`, SSO 강제+도메인 소유일 때만). 미완료: LDAP alias 키(OQ), `enforceSso` 중복 판정 삭제 확인, Recorder 전환, 그룹 변경 `within(tx)` 정렬**
 - [ ] `services/sso-ce/sso-ce-policy-fns.ts` (존재 확인): 로그인 시점 정책만 남기고 강제 판정 로직 제거 여부 점검
 - [ ] `services/oauth2-sso-ce/oauth2-sso-ce-service.ts` (존재 확인): `UPDATE_ORG name:"ce-oauth2-sso:..."` 제거 → 전용 이벤트 + 커밋 후 Recorder, 권한 거부를 `permission.assert`로, JWKS 캐시 무효화 유지
 - [ ] `server/routes/ce/oauth2-sso-ce-router.ts` (존재 확인): 공개 라우트에 로그인 전용 요청 한도 적용

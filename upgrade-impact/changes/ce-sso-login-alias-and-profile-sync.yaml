@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: low
+title: Community Edition SSO logins now store aliases and sync profiles
+description: An OIDC or SAML login now stores the identity provider's subject or NameID as a user alias. When the organization enforces SSO and owns the email domain, it also updates the user's name and email from the login. A user whose email changed at the identity provider is found by that alias instead of being created again.
+action: No action is needed. Enforce SSO and verify the email domain only where the identity provider should be the source of truth for names and emails.

@@ -6,6 +6,14 @@ import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 
 import { splitFullName, ssoCeSessionServiceFactory } from "./sso-ce-session-service";
 
+const unusedIdentityDeps = {
+  userDAL: {} as never,
+  userAliasDAL: {} as never,
+  orgDAL: {} as never,
+  emailDomainDAL: {} as never,
+  auditLogService: {} as never
+};
+
 describe("ssoCeSessionService", () => {
   it("splits full names cleanly", () => {
     expect(splitFullName("Jane Doe")).toEqual({ firstName: "Jane", lastName: "Doe" });
@@ -21,7 +29,7 @@ describe("ssoCeSessionService", () => {
     const transaction = vi.fn();
     const db = { transaction } as unknown as TDbClient;
     const generateUserTokens = vi.fn();
-    const service = ssoCeSessionServiceFactory({ db, generateUserTokens });
+    const service = ssoCeSessionServiceFactory({ db, generateUserTokens, ...unusedIdentityDeps });
 
     await expect(
       service.provisionAndIssueTokens({
@@ -62,7 +70,7 @@ describe("ssoCeSessionService", () => {
     } as unknown as TDbClient;
     const generateUserTokens = vi.fn().mockResolvedValue({ access: "jwt-acc", refresh: "jwt-ref" });
 
-    const service = ssoCeSessionServiceFactory({ db, generateUserTokens });
+    const service = ssoCeSessionServiceFactory({ db, generateUserTokens, ...unusedIdentityDeps });
     const result = await service.provisionAndIssueTokens({
       orgId: "org-1",
       email: "Alice@Example.com",
@@ -97,7 +105,7 @@ describe("ssoCeSessionService", () => {
     } as unknown as TDbClient;
     const generateUserTokens = vi.fn();
 
-    const service = ssoCeSessionServiceFactory({ db, generateUserTokens });
+    const service = ssoCeSessionServiceFactory({ db, generateUserTokens, ...unusedIdentityDeps });
     await expect(
       service.provisionAndIssueTokens({
         orgId: "org-1",

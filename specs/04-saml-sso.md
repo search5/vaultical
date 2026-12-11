@@ -205,7 +205,7 @@
 **코드**
 - [ ] `services/saml-sso-ce/saml-sso-ce-service.ts` (존재 확인): `UPDATE_ORG name:"ce-saml-sso:..."` 제거 → 전용 이벤트 + 커밋 후 Recorder, 권한 거부 `permission.assert`, 설정 삭제 시 `alertService.deleteAlertsForDeletedResource`, 인증서 만료 Dedup 키 무효화 코드 삭제
 - [ ] `services/saml-sso-ce/saml-sso-ce-fns.ts`, `saml-sso-ce-dal.ts` (존재 확인): 변경 필요 여부 점검(스키마 변경 없음)
-- [ ] `services/sso-ce/sso-ce-session-service.ts` (존재 확인): 03 문서 체크리스트와 공통(alias 해석, 프로필 동기화, 강제 판정 중복 삭제)
+- [ ] `services/sso-ce/sso-ce-session-service.ts` (존재 확인): 03 문서 체크리스트와 공통(alias 해석, 프로필 동기화, 강제 판정 중복 삭제) — **부분 완료(2026-12-11): 이메일 → alias 순서 해석(`resolveUsersBySsoExternalId`, 모호하면 `ForbiddenRequestError`), OIDC 전용 placeholder 채택(`adoptProvisionedShadowUser`), 첫 로그인 alias 저장(OIDC `sub`, SAML NameID), 로그인 후 무중단 프로필 동기화(`syncSsoUserProfile`, SSO 강제+도메인 소유일 때만). 미완료: LDAP alias 키(OQ), `enforceSso` 중복 판정 삭제 확인, Recorder 전환, 그룹 변경 `within(tx)` 정렬**
 - [x] `services/alert/providers/saml-certificate-alert-provider.ts` 신규(파일명은 기존 Provider 명명 규칙 `<name>-alert-provider.ts` 기준 예정, 디렉터리 존재 확인) + `server/routes/index.ts`에 `alertProviderRegistry.register` 추가 (구현: 조직 단위 알림만 지원하므로 설정 삭제 시 정리할 리소스 바인딩 알림이 없다. 알림 규칙 생성 UI(v3/v4)는 미구현)
 - [ ] `lib/cron/cron-job.ts` (존재 확인, `CeSamlCertExpiryMonitor`): 크론 등록과 핸들러 삭제
 - [ ] `server/routes/ce/saml-sso-ce-router.ts` (존재 확인): 공개 라우트 로그인 전용 요청 한도

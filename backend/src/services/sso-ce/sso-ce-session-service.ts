@@ -1,9 +1,22 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { TableName, TUsers } from "@app/db/schemas";
+import { TableName, TUserAliases, TUsers } from "@app/db/schemas";
+import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
+import { verifyEmailDomainOwnership } from "@app/ee/services/email-domain/email-domain-fns";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
+import { sanitizeEmail } from "@app/lib/validator/validate-email";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
+import { TUserDALFactory } from "@app/services/user/user-dal";
+import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
+import {
+  adoptProvisionedShadowUser,
+  resolveUsersBySsoExternalId,
+  syncSsoUserProfile
+} from "@app/services/user-alias/user-alias-fns";
+import { UserAliasType } from "@app/services/user-alias/user-alias-types";
 
 export type TSsoCeProvisionInput = {
   orgId: string;
@@ -17,6 +30,8 @@ export type TSsoCeProvisionInput = {
   ip: string;
   userAgent: string;
   defaultOrgRole?: string;
+  // The IdP's stable identifier for the person (OIDC `sub`, SAML NameID, LDAP uid). Stored verbatim as an alias.
+  externalId?: string;
 };
 
 type TGenerateUserTokensFn = (
@@ -34,6 +49,17 @@ type TGenerateUserTokensFn = (
 type TSsoCeSessionServiceDeps = {
   db: TDbClient;
   generateUserTokens: TGenerateUserTokensFn;
+  userDAL: Pick<TUserDALFactory, "findOne" | "updateById" | "transaction">;
+  userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "create" | "updateById" | "findBySsoExternalIds">;
+  orgDAL: Pick<TOrgDALFactory, "findMembership" | "find">;
+  emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
+  auditLogService: Parameters<typeof syncSsoUserProfile>[0]["auditLogService"];
+};
+
+const aliasTypeFor = (authMethod: AuthMethod): UserAliasType => {
+  if (authMethod === AuthMethod.OIDC) return UserAliasType.OIDC;
+  if (authMethod === AuthMethod.LDAP) return UserAliasType.LDAP;
+  return UserAliasType.SAML;
 };
 
 export type TSsoCeSessionServiceFactory = ReturnType<typeof ssoCeSessionServiceFactory>;
@@ -49,7 +75,12 @@ export const splitFullName = (fullName?: string | null): { firstName: string; la
 
 export const ssoCeSessionServiceFactory = ({
   db,
-  generateUserTokens
+  generateUserTokens,
+  userDAL,
+  userAliasDAL,
+  orgDAL,
+  emailDomainDAL,
+  auditLogService
 }: TSsoCeSessionServiceDeps) => {
   const provisionAndIssueTokens = async ({
     orgId,
@@ -62,17 +93,66 @@ export const ssoCeSessionServiceFactory = ({
     authMethod,
     ip,
     userAgent,
-    defaultOrgRole = "member"
+    defaultOrgRole = "member",
+    externalId
   }: TSsoCeProvisionInput) => {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail || !normalizedEmail.includes("@")) {
       throw new BadRequestError({ message: "Identity provider did not return a valid email address." });
     }
 
+    const aliasType = aliasTypeFor(authMethod);
+    const identifier = externalId?.trim() || undefined;
+    let sessionAlias: TUserAliases | null = null;
+    let isIdpAuthoritative = false;
+
     const user = await db.transaction(async (tx) => {
       let existingUser = await tx<TUsers>(TableName.Users)
         .whereRaw("LOWER(email) = ?", [normalizedEmail])
         .first();
+
+      const orgPolicyRow = await tx(TableName.Organization)
+        .where({ id: orgId })
+        .first<{ authEnforced?: boolean | null; rootOrgId?: string | null }>("authEnforced", "rootOrgId");
+
+      if (!existingUser && identifier) {
+        const { resolved, ambiguousIdentifiers } = await resolveUsersBySsoExternalId({
+          identifiers: [identifier],
+          orgId,
+          rootOrgId: orgPolicyRow?.rootOrgId,
+          userAliasDAL,
+          userDAL: userDAL as never,
+          tx
+        });
+        if (ambiguousIdentifiers.length > 0) {
+          throw new ForbiddenRequestError({
+            message: "More than one account matches this identity provider identifier. Contact your administrator."
+          });
+        }
+        existingUser = resolved.get(identifier);
+      }
+
+      if (!existingUser && identifier && authMethod === AuthMethod.OIDC) {
+        const adopted = await adoptProvisionedShadowUser({
+          externalId: identifier,
+          assertedEmail: sanitizeEmail(normalizedEmail),
+          orgId,
+          rootOrgId: orgPolicyRow?.rootOrgId,
+          userDAL,
+          userAliasDAL,
+          orgDAL,
+          tx
+        });
+        if (adopted) {
+          existingUser = adopted.user;
+          if (adopted.adoptedFromUsername) {
+            logger.info(
+              { userId: adopted.user.id, orgId },
+              `Adopted provisioned placeholder [userId=${adopted.user.id}] [orgId=${orgId}]`
+            );
+          }
+        }
+      }
 
       if (!existingUser) {
         if (!autoProvisionUsers) {
@@ -110,6 +190,23 @@ export const ssoCeSessionServiceFactory = ({
           existingUser = updated;
         }
       }
+
+      if (identifier) {
+        sessionAlias =
+          (await userAliasDAL.findOne({ userId: existingUser.id, orgId, aliasType, externalId: identifier }, tx)) ??
+          (await userAliasDAL.create(
+            {
+              userId: existingUser.id,
+              orgId,
+              aliasType,
+              externalId: identifier,
+              emails: [normalizedEmail],
+              isEmailVerified: true
+            },
+            tx
+          ));
+      }
+      isIdpAuthoritative = Boolean(orgPolicyRow?.authEnforced);
 
       const existingMembership = await tx(TableName.Membership)
         .where({
@@ -192,6 +289,33 @@ export const ssoCeSessionServiceFactory = ({
       return existingUser;
     });
 
+    let sessionUser = user;
+    if (sessionAlias) {
+      try {
+        const assertedEmail = sanitizeEmail(normalizedEmail);
+        const ownsDomain =
+          isIdpAuthoritative &&
+          (await verifyEmailDomainOwnership({ email: assertedEmail, orgId, emailDomainDAL })
+            .then(() => true)
+            .catch(() => false));
+        sessionUser = await syncSsoUserProfile({
+          user,
+          userAlias: sessionAlias,
+          assertedEmail,
+          assertedFirstName: firstName,
+          assertedLastName: lastName,
+          orgId,
+          isIdpAuthoritative: ownsDomain,
+          userDAL,
+          userAliasDAL,
+          emailDomainDAL,
+          auditLogService
+        });
+      } catch (error) {
+        logger.error(error, `SSO profile sync failed [userId=${user.id}] [orgId=${orgId}]`);
+      }
+    }
+
     const tokens = await generateUserTokens({
       userId: user.id,
       ip,
@@ -203,10 +327,10 @@ export const ssoCeSessionServiceFactory = ({
 
     return {
       user: {
-        id: user.id,
-        email: user.email ?? normalizedEmail,
-        firstName: user.firstName ?? "",
-        lastName: user.lastName ?? ""
+        id: sessionUser.id,
+        email: sessionUser.email ?? normalizedEmail,
+        firstName: sessionUser.firstName ?? "",
+        lastName: sessionUser.lastName ?? ""
       },
       tokens
     };

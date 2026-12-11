@@ -388,6 +388,7 @@ export const samlSsoCeServiceFactory = ({
       groups: extracted.groups,
       manageGroupMemberships: config.manageGroupMemberships,
       authMethod: AuthMethod.OKTA_SAML,
+      externalId: extracted.nameId ?? undefined,
       ip,
       userAgent
     });

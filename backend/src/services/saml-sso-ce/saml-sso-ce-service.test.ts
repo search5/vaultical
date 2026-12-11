@@ -250,6 +250,7 @@ describe("samlSsoCeService", () => {
     expect(provisionAndIssueTokens).toHaveBeenCalledWith(
       expect.objectContaining({
         email: "alice@corp.example.com",
+        externalId: "alice@corp.example.com",
         groups: ["platform-eng"],
         manageGroupMemberships: true
       })

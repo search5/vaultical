@@ -90,6 +90,7 @@ export const extractSamlProfileClaims = (
   firstName: string;
   lastName: string;
   groups: string[];
+  nameId: string | null;
   assertionId: string | null;
   inResponseTo: string | null;
 } => {
@@ -128,5 +129,5 @@ export const extractSamlProfileClaims = (
       ? profile.inResponseTo.trim()
       : null;
 
-  return { email, firstName, lastName, groups, assertionId, inResponseTo };
+  return { email, firstName, lastName, groups, nameId: nameId || null, assertionId, inResponseTo };
 };

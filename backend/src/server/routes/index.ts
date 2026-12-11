@@ -2965,7 +2965,12 @@ export const registerRoutes = async (
   });
   const ssoCeSessionService = ssoCeSessionServiceFactory({
     db,
-    generateUserTokens: loginService.generateUserTokens
+    generateUserTokens: loginService.generateUserTokens,
+    userDAL,
+    userAliasDAL,
+    orgDAL,
+    emailDomainDAL,
+    auditLogService
   });
   const oauth2SsoCeService = oauth2SsoCeServiceFactory({
     oauth2SsoCeDAL,

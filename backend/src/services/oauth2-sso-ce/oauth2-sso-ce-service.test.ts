@@ -219,6 +219,7 @@ describe("oauth2SsoCeService", () => {
     expect(provisionAndIssueTokens).toHaveBeenCalledWith(
       expect.objectContaining({
         email: "alice@example.com",
+        externalId: "sub-alice",
         groups: ["platform-eng"],
         manageGroupMemberships: true
       })
