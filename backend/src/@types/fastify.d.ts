@@ -1,3 +1,4 @@
+import { TSecretAccessCeServiceFactory } from "@app/services/approval-policy/secret-access/secret-access-ce-service";
 import "fastify";
 
 import { Cluster, Redis } from "ioredis";
@@ -380,6 +381,7 @@ declare module "fastify" {
     secretVersionCe: TSecretVersionCeServiceFactory;
     accessControlCe: TAccessControlCeServiceFactory;
     accessApprovalCe: TAccessApprovalCeServiceFactory;
+    secretAccessCe: TSecretAccessCeServiceFactory;
     oauth2SsoCe: TOAuth2SsoCeServiceFactory;
     samlSsoCe: TSamlSsoCeServiceFactory;
     ldapSsoCe: TLdapSsoCeServiceFactory;

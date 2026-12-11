@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-import { BaseApprovalPolicySchema, BaseApprovalRequestSchema } from "../approval-policy-schemas";
+import {
+  BaseApprovalPolicySchema,
+  BaseApprovalRequestGrantSchema,
+  BaseApprovalRequestSchema,
+  BaseCreateApprovalPolicySchema,
+  BaseUpdateApprovalPolicySchema
+} from "../approval-policy-schemas";
 
 export const SecretAccessPolicyConditionsSchema = z.object({});
 
@@ -40,4 +46,18 @@ export const SecretAccessRequestSchema = BaseApprovalRequestSchema.extend({
     version: z.literal(1),
     requestData: SecretAccessPolicyRequestDataSchema
   })
+});
+
+export const CreateSecretAccessPolicySchema = BaseCreateApprovalPolicySchema.extend({
+  conditions: SecretAccessPolicyConditionsSchema,
+  constraints: SecretAccessPolicyConstraintsSchema
+});
+
+export const UpdateSecretAccessPolicySchema = BaseUpdateApprovalPolicySchema.extend({
+  conditions: SecretAccessPolicyConditionsSchema.optional(),
+  constraints: SecretAccessPolicyConstraintsSchema.optional()
+});
+
+export const SecretAccessRequestGrantSchema = BaseApprovalRequestGrantSchema.extend({
+  attributes: SecretAccessPolicyRequestDataSchema
 });

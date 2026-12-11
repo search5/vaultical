@@ -24,6 +24,7 @@ import {
 } from "@app/server/routes/v1/secret-validation-rule-routers";
 
 import { registerAccessControlCeV1Router } from "../ce/access-control-ce-router";
+import { registerSecretAccessCeV1Router } from "../ce/secret-access-ce-router";
 import { registerLdapSsoCeV1Router } from "../ce/ldap-sso-ce-router";
 import { registerOAuth2SsoCeV1Router } from "../ce/oauth2-sso-ce-router";
 import { registerAgentVaultCeV1Router } from "../ce/agent-vault-ce-router";
@@ -449,6 +450,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   );
   await server.register(registerSecretVersionCeV1Router, { prefix: "/ce" });
   await server.register(registerAccessControlCeV1Router, { prefix: "/ce/access-control" });
+  await server.register(registerSecretAccessCeV1Router, { prefix: "/ce/secret-access" });
   await server.register(registerOAuth2SsoCeV1Router, { prefix: "/ce/sso/oauth2" });
   await server.register(registerSamlSsoCeV1Router, { prefix: "/ce/sso/saml" });
   await server.register(registerLdapSsoCeV1Router, { prefix: "/ce/sso/ldap" });

@@ -331,7 +331,7 @@ Cron Manager가 파드 간 정확히 한 번 실행을 보장하므로 핸들러
 - [ ] `backend/src/services/access-control-ce/access-control-ce-service.ts`, `access-control-ce-fns.ts`: 쓰기를 `roleService`/`membershipService`/`privilegeService` 경유로, 그룹 멤버 제거 이벤트 중복 방지, 감사 로그를 Recorder로
 - [ ] `backend/src/server/routes/ce/access-control-ce-router.ts`: 레거시 `createAuditLog` → Recorder, 승인 경로를 얇은 파사드로 축소(`review` 엔드포인트 제거, `access-grants`는 공용 그랜트 읽기 모델)
 - [ ] `backend/src/services/approval-policy/approval-policy-enums.ts`: 변경 없음(기존 `SecretChange = "secret-change"` 재사용)
-- [ ] `backend/src/server/routes/index.ts`: `approvalResources`에 `SecretAccess`, `SecretChange` 등록, 소비자/서비스 배선
+- [~] `backend/src/server/routes/index.ts`: `approvalResources`에 `SecretAccess`, `SecretChange` 등록, 소비자/서비스 배선 (SecretAccess 등록 완료, SecretChange 남음)
 - [ ] `backend/src/lib/cron/cron-job.ts`: `CeAccessTempExpirySweep`, `CeApprovalRequestExpirySweep` 핸들러 축소
 - [ ] `backend/src/domains/platform/audit-log/ce/models/catalog/approvals.ts` 및 신규 CE 전용 이벤트 스냅샷(역할/그룹/조직 추가 권한 만료 등)
 - [ ] 프론트엔드: `frontend/src/hooks/api/accessApprovalCe/index.ts`, `frontend/src/hooks/api/accessControlCe/index.ts`, `frontend/src/pages/secret-manager/SecretApprovalsPage/components/CeApprovalWorkflowsSection.tsx`, `frontend/src/pages/project/AccessControlPage/components/CeAccessControlsSection/CeAccessControlsSection.tsx`, `frontend/src/pages/organization/AccessManagementPage/components/OrgCeGroupsSection/OrgCeGroupsSection.tsx`
@@ -339,7 +339,7 @@ Cron Manager가 파드 간 정확히 한 번 실행을 보장하므로 핸들러
 - [ ] i18n `ko`/`en` 키(`ce.accessControls.*`, `ce.approvals.*`, 위치 미확인): 정책 필드명 변경 반영
 
 **신규**
-- [ ] `secret-access` 리소스 등록 및 정책/요청 생성 서비스, `secret-change` `TApprovalResource` (위치 `backend/src/services/approval-policy/` 하위 또는 CE 서비스 디렉터리, 미결)
+- [x] `secret-access` 리소스 등록 및 정책/요청 생성 서비스, `secret-change` `TApprovalResource` (위치 `backend/src/services/approval-policy/` 하위 또는 CE 서비스 디렉터리, 미결) (구현: `services/approval-policy/secret-access/secret-access-ce-{resource,service}.ts`, 라우트 `/api/v1|v4/ce/secret-access/...`, 승인/거부/그랜트는 공용 `/api/v1/approval-policies/secret-access/...`; 정책의 환경·경로 바인딩은 `approval_policy_secret_environments`. 요청자는 사용자만 지원)
 - [ ] 시크릿 쓰기 라우트의 변경 요청 인터셉트(환경 다중·경로 최구체 매칭, `bypassers`, 머신 아이덴티티 우회)
 
 **테스트·E2E**

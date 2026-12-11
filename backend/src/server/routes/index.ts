@@ -307,6 +307,8 @@ import { certDeletionApprovalResourceFactory } from "@app/services/approval-poli
 import { certRequestApprovalResourceFactory } from "@app/services/approval-policy/cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-factory";
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
+import { secretAccessCeServiceFactory } from "@app/services/approval-policy/secret-access/secret-access-ce-service";
+import { secretAccessCeApprovalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-ce-resource";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { approvalRequestSlackMessageDALFactory } from "@app/services/approval-policy/slack-direct-message/approval-request-slack-message-dal";
 import { approvalSlackDmResolutionConsumerFactory } from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-resolution-consumer";
@@ -4358,6 +4360,10 @@ export const registerRoutes = async (
     [ApprovalPolicyType.CertCodeSigning]: codeSigningApprovalResourceFactory({
       approvalPolicyDAL,
       approvalRequestGrantsDAL
+    }) as TApprovalResourceRegistry[ApprovalPolicyType],
+    [ApprovalPolicyType.SecretAccess]: secretAccessCeApprovalResourceFactory({
+      baseResource: secretAccessApprovalGlobalResource,
+      projectPermissionService
     }) as TApprovalResourceRegistry[ApprovalPolicyType]
   };
 
@@ -4389,6 +4395,13 @@ export const registerRoutes = async (
     eventEmitter,
     autoApprovalService,
     resources: approvalResources
+  });
+  const secretAccessCeService = secretAccessCeServiceFactory({
+    approvalPolicyService,
+    approvalPolicySecretEnvironmentDAL,
+    projectEnvDAL,
+    projectPermissionService,
+    userDAL
   });
   const approvalSlackInteractionService = approvalSlackInteractionServiceFactory({
     instanceConfigService,
@@ -5516,6 +5529,7 @@ export const registerRoutes = async (
     secretVersionCe: secretVersionCeService,
     accessControlCe: accessControlCeService,
     accessApprovalCe: accessApprovalCeService,
+    secretAccessCe: secretAccessCeService,
     oauth2SsoCe: oauth2SsoCeService,
     samlSsoCe: samlSsoCeService,
     ldapSsoCe: ldapSsoCeService,

@@ -43,6 +43,14 @@ import {
   UpdatePamAccessPolicySchema
 } from "@app/services/approval-policy/pam-access/pam-access-policy-schemas";
 import {
+  CreateSecretAccessPolicySchema,
+  SecretAccessPolicyInputsSchema,
+  SecretAccessPolicySchema,
+  SecretAccessRequestGrantSchema,
+  SecretAccessRequestSchema,
+  UpdateSecretAccessPolicySchema
+} from "@app/services/approval-policy/secret-access/secret-access-policy-schemas";
+import {
   CertificateActionPolicyInputsSchema,
   CertificateActionPolicySchema
 } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-schemas";
@@ -132,6 +140,23 @@ export const APPROVAL_POLICY_REGISTER_ROUTER_MAP: Partial<
       grantResponseSchema: CodeSigningRequestGrantSchema,
       inputsSchema: CodeSigningPolicyInputsSchema,
       checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema
+    });
+  },
+  // Secret access policies bind environments and a path that the shared policy model does not store, so their
+  // policies and requests are opened through the project-scoped CE routes.
+  [ApprovalPolicyType.SecretAccess]: async (server: FastifyZodProvider) => {
+    registerApprovalPolicyEndpoints({
+      server,
+      policyType: ApprovalPolicyType.SecretAccess,
+      createPolicySchema: CreateSecretAccessPolicySchema,
+      updatePolicySchema: UpdateSecretAccessPolicySchema,
+      policyResponseSchema: SecretAccessPolicySchema,
+      requestResponseSchema: SecretAccessRequestSchema,
+      grantResponseSchema: SecretAccessRequestGrantSchema,
+      inputsSchema: SecretAccessPolicyInputsSchema,
+      checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema,
+      allowRequestCreation: false,
+      allowPolicyManagement: false
     });
   },
   // Secret change policies keep their own CRUD under /v2/secret-approvals; only the rule builder's lookups live here

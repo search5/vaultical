@@ -47,6 +47,10 @@ import {
   UpdateCodeSigningPolicySchema
 } from "@app/services/approval-policy/code-signing/code-signing-policy-schemas";
 import {
+  CreateSecretAccessPolicySchema,
+  UpdateSecretAccessPolicySchema
+} from "@app/services/approval-policy/secret-access/secret-access-policy-schemas";
+import {
   CreatePamAccessPolicySchema,
   UpdatePamAccessPolicySchema
 } from "@app/services/approval-policy/pam-access/pam-access-policy-schemas";
@@ -57,13 +61,15 @@ type TCreatePolicySchema =
   | typeof CreateCertRequestPolicySchema
   | typeof CreateCertRevocationPolicySchema
   | typeof CreateCertDeletionPolicySchema
-  | typeof CreateCodeSigningPolicySchema;
+  | typeof CreateCodeSigningPolicySchema
+  | typeof CreateSecretAccessPolicySchema;
 type TUpdatePolicySchema =
   | typeof UpdatePamAccessPolicySchema
   | typeof UpdateCertRequestPolicySchema
   | typeof UpdateCertRevocationPolicySchema
   | typeof UpdateCertDeletionPolicySchema
-  | typeof UpdateCodeSigningPolicySchema;
+  | typeof UpdateCodeSigningPolicySchema
+  | typeof UpdateSecretAccessPolicySchema;
 
 const PKI_APPROVAL_POLICY_TYPES = new Set<ApprovalPolicyType>([
   ApprovalPolicyType.CertRequest,
@@ -194,6 +200,7 @@ export const registerApprovalPolicyEndpoints = ({
   inputsSchema,
   checkPolicyMatchResponseSchema,
   allowRequestCreation = true,
+  allowPolicyManagement = true,
   requestAuthModes = [AuthMode.JWT]
 }: {
   server: FastifyZodProvider;
@@ -209,6 +216,9 @@ export const registerApprovalPolicyEndpoints = ({
   // Whether callers may open an approval request directly. Policy types whose requests are
   // only ever created server-side, as part of the flow being gated, must leave this off.
   allowRequestCreation?: boolean;
+  // Off for a type whose policies carry more than the shared model stores (secret access binds environments and a
+  // path), so its own routes write them and these would create a policy that governs nothing.
+  allowPolicyManagement?: boolean;
   // Auth modes the request actions accept. Policy administration stays JWT-only regardless; a type
   // whose requests are raised and reviewed by delegated tokens widens this.
   requestAuthModes?: AuthMode[];
@@ -221,8 +231,12 @@ export const registerApprovalPolicyEndpoints = ({
     }
   };
 
+  const registerPolicyRoute: typeof server.route = allowPolicyManagement
+    ? (options) => server.route(options)
+    : (() => server) as never;
+
   // Policies
-  server.route({
+  registerPolicyRoute({
     method: "POST",
     url: "/",
     config: {
@@ -276,7 +290,7 @@ export const registerApprovalPolicyEndpoints = ({
     }
   });
 
-  server.route({
+  registerPolicyRoute({
     method: "GET",
     url: "/",
     config: {
@@ -321,7 +335,7 @@ export const registerApprovalPolicyEndpoints = ({
     }
   });
 
-  server.route({
+  registerPolicyRoute({
     method: "GET",
     url: "/:policyId",
     config: {
@@ -361,7 +375,7 @@ export const registerApprovalPolicyEndpoints = ({
     }
   });
 
-  server.route({
+  registerPolicyRoute({
     method: "PATCH",
     url: "/:policyId",
     config: {
@@ -420,7 +434,7 @@ export const registerApprovalPolicyEndpoints = ({
     }
   });
 
-  server.route({
+  registerPolicyRoute({
     method: "DELETE",
     url: "/:policyId",
     config: {
