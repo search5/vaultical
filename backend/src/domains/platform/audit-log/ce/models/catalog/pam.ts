@@ -379,7 +379,7 @@ export interface PamAccessRequestCreateEvent {
     requestId: string;
     accountId: string;
     accountName?: string;
-    folderId: string;
+    folderId?: string;
     folderName?: string;
     requesterName?: string;
     requesterEmail?: string;

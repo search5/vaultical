@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -102,7 +103,25 @@ const registerPamApprovalCeRoutes = (
     config: { rateLimit: writeLimit },
     schema: { hide, operationId: `cePamCreateAccessRequest${versionTag}`, body: CreateRequestBodySchema },
     onRequest: auth,
-    handler: async (req) => server.services.pamCeApproval.createRequest({ actor: req.actor, ...req.body })
+    handler: async (req) => {
+      const { request, audit } = await server.services.pamCeApproval.createRequest({ actor: req.actor, ...req.body });
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_ACCESS_REQUEST_CREATE,
+          metadata: {
+            requestId: request.id,
+            accountId: audit.accountId,
+            accountName: audit.accountName,
+            requesterName: audit.requesterName,
+            requesterEmail: audit.requesterEmail,
+            duration: `${audit.ttlMinutes}m`,
+            accessType: "session",
+            reason: req.body.justification ?? undefined
+          }
+        }
+      });
+      return { request };
+    }
   });
 };
 

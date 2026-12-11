@@ -14,7 +14,7 @@ import {
 
 import { TPamCeAccessConditions, TPamCeAccessPolicyConstraints } from "./pam-ce-approval-types";
 
-type TAccount = { id: string; resourceId: string; maxSessionTtlMinutes: number };
+type TAccount = { id: string; name: string; resourceId: string; maxSessionTtlMinutes: number };
 
 type TDep = {
   approvalPolicyService: Pick<
@@ -163,7 +163,16 @@ export const pamCeApprovalServiceFactory = ({
       requesterEmail: user.email ?? user.username
     } as never);
     await notifyApprovers();
-    return { request };
+    return {
+      request,
+      audit: {
+        accountId: account.id,
+        accountName: account.name,
+        ttlMinutes: requestData.ttlMinutes,
+        requesterName: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username,
+        requesterEmail: user.email ?? user.username
+      }
+    };
   };
 
   const findActiveGrant = async ({

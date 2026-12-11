@@ -35,7 +35,7 @@ const build = (options: { policy?: unknown; account?: unknown; grant?: unknown }
     } as never,
     resolveProjectId: vi.fn(async () => "proj-1"),
     findAccount: vi.fn(async () =>
-      "account" in options ? options.account : { id: ACCOUNT, resourceId: RESOURCE, maxSessionTtlMinutes: 120 }
+      "account" in options ? options.account : { id: ACCOUNT, name: "root", resourceId: RESOURCE, maxSessionTtlMinutes: 120 }
     ) as never,
     findUser: vi.fn(async () => ({
       firstName: "Ada",
@@ -74,6 +74,7 @@ describe("pamCeApprovalService", () => {
     const { service, createRequestFromPolicy } = build();
     const result = await service.createRequest({ actor, accountId: ACCOUNT, ttlMinutes: 30, justification: "deploy" });
     expect(result.request.id).toBe("req-1");
+    expect(result.audit).toEqual(expect.objectContaining({ accountId: ACCOUNT, accountName: "root", ttlMinutes: 30 }));
     expect(createRequestFromPolicy).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: "proj-1",
