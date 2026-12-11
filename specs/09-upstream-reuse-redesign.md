@@ -427,3 +427,9 @@ OQ-015: 처음에는 "현재 유지"를 "기존 S3 클라이언트 유지"로 �
 | SCIM-2 | SCIM이 만든 계정은 SCIM alias로 매칭하고, placeholder 채택은 초대만 된 placeholder에만 적용 | 06, 03 |
 | SCIM-3 | SCIM 라우트는 로그인 전용 한도와 분리한 더 높은 별도 요청 한도 | 06 |
 
+#### R5-secret-change 범위 확인 (2026-12-11)
+
+- secret-change 승인은 `ee/`의 정책·요청 서비스를 `secret`, `secret-v2-bridge`, `secret-folder`, `secret-import`, `external-migration`, `webhook` 등 약 10개 비-ee 파일이 직접 import한다(`shouldApplyPolicy`, `InternalMetadataType`, `RequestState`, 두 서비스의 타입). 공용 승인 모듈의 `TApprovalRequestData`도 `ee` 타입을 쓴다.
+- 따라서 CE secret-change는 "리소스 하나 등록"이 아니라 **CE 소유 대체 구현**이다: (1) CE 정책 서비스(`getSecretApprovalPolicy`, `...ByPaths`, `...OfFolder`와 `shouldApplyPolicy` 대응 함수), (2) CE 요청 서비스(`createSecretApprovalRequestV2Bridge` 대응, 커밋 저장, 병합 시 비밀 적용), (3) 위 소비자 파일의 import 교체와 `routes/index.ts`·`fastify.d.ts` 배선, (4) `ApprovalPolicyType.CeSecretChange` 추가와 `TApprovalRequestData` 유니온에 CE 타입 추가, (5) 프런트엔드 v3/v4. 소비자 호출부에서 요구되는 시그니처만 보고 `ee/`는 열지 않고 만든다.
+- 사용자 결정: 방안 2(CE 전용 정책 타입 추가) 수용. 위 (1)~(5)를 단계별로 진행한다.
+
