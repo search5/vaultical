@@ -28,6 +28,11 @@ const authorLabel = (commit: TCePitrCommit) =>
 const changeTotal = (commit: TCePitrCommit) =>
   commit.changeCounts.reduce((sum, count) => sum + count.totalCount, 0);
 
+const categoryTotals = (commit: TCePitrCommit) => ({
+  secrets: commit.changeCounts.reduce((sum, count) => sum + count.secretCount, 0),
+  folders: commit.changeCounts.reduce((sum, count) => sum + count.folderCount, 0)
+});
+
 const CePitrTimelineInner = ({ project }: { project: Project }) => {
   const { t } = useTranslation();
   const projectId = project.id;
@@ -162,6 +167,22 @@ const CePitrTimelineInner = ({ project }: { project: Project }) => {
                 <Badge variant="neutral">#{c.commitId}</Badge>
                 <span className="font-medium">{c.message || "Secret snapshot commit"}</span>
                 <Badge variant="info">{changeTotal(c)} change(s)</Badge>
+                {categoryTotals(c).secrets > 0 && (
+                  <Badge variant="neutral">
+                    {t("ce.secretVersioning.pitr.secretChanges", {
+                      defaultValue: "{{count}} secret",
+                      count: categoryTotals(c).secrets
+                    })}
+                  </Badge>
+                )}
+                {categoryTotals(c).folders > 0 && (
+                  <Badge variant="neutral">
+                    {t("ce.secretVersioning.pitr.folderChanges", {
+                      defaultValue: "{{count}} folder",
+                      count: categoryTotals(c).folders
+                    })}
+                  </Badge>
+                )}
                 <span className="text-muted">{authorLabel(c)}</span>
                 <span className="text-muted">{new Date(c.createdAt).toLocaleString()}</span>
               </div>
@@ -230,6 +251,9 @@ const CePitrTimelineInner = ({ project }: { project: Project }) => {
             {detailData.changes.map((ch) => (
               <div key={ch.id} className="flex items-center gap-2 py-0.5 font-mono">
                 <Badge variant="neutral">{ch.changeType}</Badge>
+                <span className="text-muted">
+                  {ch.folderVersionId && !ch.secretVersionId ? "folder" : "secret"}
+                </span>
                 {ch.isUpdate && <Badge variant="info">update</Badge>}
               </div>
             ))}

@@ -336,7 +336,7 @@ CE 라우터는 권한 검사 후 `folderCommitService`의 조회·비교·복�
 - [x] `backend/src/domains/platform/audit-log/ce/models/catalog/`에 보관 정책 변경, `CE_PITR_ROLLBACK` 스냅샷 타입 추가(파일 위치 `secrets.ts` 또는 `project.ts` 등은 구현 시 선택) — **완료(2026-12-11): `CE_SECRET_VERSION_RETENTION_UPDATE`(maxVersions·retentionDays) 추가, `CE_PITR_ROLLBACK`은 기존 확인**
 - [ ] `frontend/src/hooks/api/secretPitrCe/index.ts`, `frontend/src/pages/secret-manager/SettingsPage/components/SecretVersionRetentionSection/CePitrTimelineSection.tsx`: 커밋 해시, 검색, 작성자 필터, Revert/Roll back 분리 — **부분 완료(2026-12-11): 훅을 업스트림 커밋 응답 형태로 교체(검색·정렬·작성자 필터·작성자 목록), 롤백은 Revert / Roll back 분리, 정책 폼에서 PITR 보관 입력 제거(v3·v4·데모). 미완료: 커밋 해시(현재 커밋 번호 표시), 폴더 변경 카테고리, 전체 상태 펼치기, 값 마스킹 미리보기, i18n ko/en 키, Playwright**
 - [ ] v4: `frontend/src/pages/v4/data/secrets/{contract,live,demo}-commits.ts` 및 `contract-flows.ts`/`live-flows.ts`/`demo-flows.ts`, `frontend/src/pages/v4/secret-manager/OverviewPage/secrets/plan-gates.tsx` — **미착수 확인(2026-12-11): v4에는 PITR 타임라인이 없고 plan-gates 스텁뿐. v4 정책 폼의 PITR 필드는 제거 완료**
-- [ ] i18n `ko`/`en` 키 추가 (`ce.secretVersioning.pitr.*`, 위치 미확인)
+- [ ] i18n `ko`/`en` 키 추가 (`ce.secretVersioning.pitr.*`, 위치 미확인) — **확인(2026-12-11): 이 키들은 별도 리소스 파일 없이 `t(..., { defaultValue })`로만 쓰이고 있어 번역 파일 신설은 프로젝트 i18n 방식 결정 후 진행**
 
 **신규**
 - [x] `policy-changed` 이벤트 정의와 소비자 (`ce.secret-version-retention.policy-changed.v1`, 소비자 `ce-secret-version-retention-policy`) — **완료(2026-12-11)**: `secret-version-ce-events.ts`, `secret-version-ce-retention-consumer.ts`(이벤트별 Delivered/Retry/Failed, 프로젝트 키별 동시 처리). `upsertRetentionPolicy`는 정책 저장과 이벤트 발행을 한 트랜잭션에서 하고 응답 안에서 정리하지 않는다. 소비자 단위 테스트 4건. 프로젝트별 크론 분산과 실제 아웃박스 왕복 테스트는 미완
@@ -350,3 +350,5 @@ CE 라우터는 권한 검사 후 `folderCommitService`의 조회·비교·복�
 - [x] PITR 커밋 보관(`maxPitrCommits`/`pitrRetentionDays`)을 유지할지, 업스트림 커밋 정리 규칙(`folder-commit-queue.ts`, 미확인)과의 관계 — **결정(2026-12-11): 유지하지 않는다. 업스트림 커밋 정리 규칙을 그대로 따른다.**
 - [ ] 보관 정리 Cron 실행 시각(기존 문서의 00:30 UTC와 02:00 UTC 불일치) 확정
 - [x] `scope: "environment_recursive"`와 `deepRollbackFolder` 매핑 — **결정(2026-12-11): `environment_recursive`는 `deepRollbackFolder`, `folder`는 `compareFolderStates`+`applyFolderStateDifferences`, `revert_commit`은 `revertCommitChanges`로 매핑**
+
+- v3 PITR 타임라인(2026-12-11): 커밋 행에 비밀/폴더 변경 수 배지, 상세에 변경 종류(secret/folder) 표시. 커밋 해시·expand-all은 폴더 커밋 응답에 해시 필드가 없어 보류. v4 PITR 타임라인(contract/live/demo 어댑터)은 미착수.
