@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Community Edition role assignment follows the shared membership rules
+description: Assigning a temporary custom role to someone with no membership in the scope, or unassigning a custom role from an organization member who holds no other role, is now refused with a 400 because a membership must keep one permanent role. Removing the last role of a project member now removes that member from the project.
+action: Give the member a permanent role first when scripts assign only a temporary custom role, and keep a base role on organization members before unassigning their custom role.

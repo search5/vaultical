@@ -2824,6 +2824,7 @@ export const registerRoutes = async (
   const accessControlCeService = accessControlCeServiceFactory({
     accessControlCeDAL,
     roleService: domains.accessControl.roleService,
+    membershipService: domains.accessControl.membershipService,
     projectPermissionService,
     orgPermissionService
   });

@@ -1,6 +1,5 @@
 import { packRules } from "@casl/ability/extra";
 
-import { TActorContext } from "@app/domains/lib/actor-context";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -11,7 +10,9 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
-import { TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { AccessScope } from "@app/db/schemas";
+import { Actor, TActorContext } from "@app/domains/lib/actor-context";
+import { TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { unpackPermissions } from "@app/lib/casl/permission-schemas";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
@@ -27,9 +28,12 @@ import {
 type TAccessControlCeServiceDeps = {
   accessControlCeDAL: TAccessControlCeDALFactory;
   roleService: Pick<TRoleService, "createRole" | "updateRole" | "deleteRole" | "findRoleById">;
+  membershipService: Pick<TMembershipService, "getMember" | "addMembers" | "changeMembership" | "removeMembers">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
 };
+
+type TMembershipScope = Parameters<TMembershipService["getMember"]>[0];
 
 export type TAccessControlCeServiceFactory = ReturnType<typeof accessControlCeServiceFactory>;
 
@@ -95,9 +99,107 @@ const formatPrivilege = (row: {
 export const accessControlCeServiceFactory = ({
   accessControlCeDAL,
   roleService,
+  membershipService,
   projectPermissionService,
   orgPermissionService
 }: TAccessControlCeServiceDeps) => {
+  const BUILT_IN_ROLES = ["admin", "member", "viewer", "no-access"];
+  const FULL_PLAN = { customRoles: true, temporaryAccess: true };
+
+  const toActor = (actorType: "user" | "identity" | "group", actorId: string) => {
+    if (actorType === "user") return Actor.user(actorId);
+    if (actorType === "identity") return Actor.identity(actorId);
+    return Actor.group(actorId);
+  };
+
+  const heldRoleInputs = (membership: { roles: Array<{ effectiveSlug: string; isTemporary: boolean; temporaryRange: string | null; temporaryAccessStartTime: Date | null }> }) =>
+    membership.roles.map((held) => ({
+      role: held.effectiveSlug,
+      isTemporary: held.isTemporary,
+      temporaryRange: held.temporaryRange,
+      temporaryAccessStartTime: held.temporaryAccessStartTime
+    }));
+
+  const assignCustomRole = async ({
+    scope,
+    actorType,
+    actorId,
+    role,
+    temp
+  }: {
+    scope: TMembershipScope;
+    actorType: "user" | "identity" | "group";
+    actorId: string;
+    role: { id: string; slug: string };
+    temp: { isTemporary: boolean; temporaryRange: string | null; temporaryAccessStartTime: Date | null };
+  }) => {
+    const target = toActor(actorType, actorId);
+    const newRole = {
+      role: role.slug,
+      isTemporary: temp.isTemporary,
+      temporaryRange: temp.temporaryRange,
+      temporaryAccessStartTime: temp.temporaryAccessStartTime
+    };
+    const existing = await membershipService.getMember(scope, target);
+    if (existing?.roles.some((held) => held.customRoleId === role.id)) {
+      throw new BadRequestError({ message: `Role '${role.slug}' is already assigned to this ${actorType}.` });
+    }
+    if (existing) {
+      await membershipService.changeMembership({
+        membershipId: existing.id,
+        roles: [...heldRoleInputs(existing), newRole],
+        builtInRoles: BUILT_IN_ROLES,
+        plan: FULL_PLAN
+      });
+    } else {
+      await membershipService.addMembers({
+        scope,
+        actors: [target],
+        roles: [newRole],
+        builtInRoles: BUILT_IN_ROLES,
+        plan: FULL_PLAN,
+        ifAlreadyMember: "refuse",
+        ...(scope.scope === AccessScope.Organization ? {} : { parentAccess: { rootOrgId: scope.orgId } })
+      });
+    }
+    const member = await membershipService.getMember(scope, target);
+    const created = member?.roles.find((held) => held.customRoleId === role.id);
+    if (!member || !created) {
+      throw new BadRequestError({ message: `Role '${role.slug}' could not be assigned to this ${actorType}.` });
+    }
+    return { membershipId: member.id, assignmentId: created.id, createdAt: created.toJSON().createdAt };
+  };
+
+  const unassignCustomRole = async ({
+    scope,
+    actorType,
+    actorId,
+    role,
+    notHeldMessage
+  }: {
+    scope: TMembershipScope;
+    actorType: "user" | "identity" | "group";
+    actorId: string;
+    role: { id: string };
+    notHeldMessage: string;
+  }) => {
+    const member = await membershipService.getMember(scope, toActor(actorType, actorId));
+    const held = member?.roles.filter((assignment) => assignment.customRoleId !== role.id);
+    if (!member || !held || held.length === member.roles.length) {
+      throw new NotFoundError({ message: notHeldMessage });
+    }
+    if (!held.length && scope.scope !== AccessScope.Organization) {
+      await membershipService.removeMembers({ scope, actors: [toActor(actorType, actorId)] });
+      return;
+    }
+    await membershipService.changeMembership({
+      membershipId: member.id,
+      roles: heldRoleInputs({ roles: held }),
+      builtInRoles: BUILT_IN_ROLES,
+      plan: FULL_PLAN
+    });
+  };
+
   const assertRulesWithinBounds = (
     permission: { can: (input: { action: never; subject: never; fields?: never }) => boolean },
     rules: TCePermissionRule[]
@@ -294,7 +396,7 @@ export const accessControlCeServiceFactory = ({
     roleId: string;
   }) => {
     await assertProjectRolePerm(actor, projectId, ProjectPermissionActions.Read);
-    const role = await accessControlCeDAL.findProjectRoleById(projectId, roleId);
+    const role = (await roleService.findRoleById({ projectId }, roleId))?.toJSON();
     if (!role) {
       throw new NotFoundError({ message: `Custom role '${roleId}' not found in project '${projectId}'` });
     }
@@ -321,7 +423,7 @@ export const accessControlCeServiceFactory = ({
     temporaryAccessStartTime?: Date | null;
   }) => {
     const permission = await assertProjectAssignmentPerm(actor, projectId, actorType);
-    const role = await accessControlCeDAL.findProjectRoleById(projectId, roleId);
+    const role = (await roleService.findRoleById({ projectId }, roleId))?.toJSON();
     if (!role) {
       throw new NotFoundError({ message: `Custom role '${roleId}' not found in project '${projectId}'` });
     }
@@ -349,35 +451,17 @@ export const accessControlCeServiceFactory = ({
       temporaryAccessStartTime
     });
 
-    const membership =
-      (await accessControlCeDAL.findProjectMembership(projectId, actorType, actorId)) ??
-      (await accessControlCeDAL.createProjectMembership({
-        orgId: actor.org.id,
-        projectId,
-        actorType,
-        actorId
-      }));
-
-    const existingAssignment = await accessControlCeDAL.findMembershipCustomRole(membership.id, roleId);
-    if (existingAssignment) {
-      throw new BadRequestError({
-        message: `Role '${role.slug}' is already assigned to this ${actorType}.`
-      });
-    }
-
-    const created = await accessControlCeDAL.assignCustomRoleToMembership({
-      membershipId: membership.id,
-      roleId,
-      isTemporary: temp.isTemporary,
-      temporaryMode: temp.temporaryMode,
-      temporaryRange: temp.temporaryRange,
-      temporaryAccessStartTime: temp.temporaryAccessStartTime,
-      temporaryAccessEndTime: temp.temporaryAccessEndTime
+    const assigned = await assignCustomRole({
+      scope: { scope: AccessScope.Project, orgId: actor.org.id, projectId },
+      actorType,
+      actorId,
+      role,
+      temp
     });
 
     return {
-      id: created.id,
-      membershipId: membership.id,
+      id: assigned.assignmentId,
+      membershipId: assigned.membershipId,
       roleSlug: role.slug,
       actorType,
       actorId,
@@ -385,7 +469,7 @@ export const accessControlCeServiceFactory = ({
       temporaryRange: temp.temporaryRange,
       temporaryAccessStartTime: temp.temporaryAccessStartTime,
       temporaryAccessEndTime: temp.temporaryAccessEndTime,
-      createdAt: created.createdAt
+      createdAt: assigned.createdAt
     };
   };
 
@@ -403,22 +487,17 @@ export const accessControlCeServiceFactory = ({
     actorId: string;
   }) => {
     await assertProjectAssignmentPerm(actor, projectId, actorType);
-    const role = await accessControlCeDAL.findProjectRoleById(projectId, roleId);
+    const role = (await roleService.findRoleById({ projectId }, roleId))?.toJSON();
     if (!role) {
       throw new NotFoundError({ message: `Custom role '${roleId}' not found in project '${projectId}'` });
     }
-    const membership = await accessControlCeDAL.findProjectMembership(projectId, actorType, actorId);
-    if (!membership) {
-      throw new NotFoundError({
-        message: `${actorType} '${actorId}' does not hold role '${role.slug}' in this project.`
-      });
-    }
-    const removed = await accessControlCeDAL.unassignCustomRoleFromMembership(membership.id, roleId);
-    if (!removed) {
-      throw new NotFoundError({
-        message: `${actorType} '${actorId}' does not hold role '${role.slug}' in this project.`
-      });
-    }
+    await unassignCustomRole({
+      scope: { scope: AccessScope.Project, orgId: actor.org.id, projectId },
+      actorType,
+      actorId,
+      role,
+      notHeldMessage: `${actorType} '${actorId}' does not hold role '${role.slug}' in this project.`
+    });
     return { removed: true, roleSlug: role.slug };
   };
 
@@ -526,7 +605,7 @@ export const accessControlCeServiceFactory = ({
 
   const listOrgRoleAssignments = async ({ actor, roleId }: { actor: TActorContext; roleId: string }) => {
     await assertOrgRolePerm(actor, OrgPermissionActions.Read);
-    const role = await accessControlCeDAL.findOrgRoleById(actor.org.id, roleId);
+    const role = (await roleService.findRoleById({ orgId: actor.org.id }, roleId))?.toJSON();
     if (!role) {
       throw new NotFoundError({ message: `Organization role '${roleId}' not found` });
     }
@@ -551,7 +630,7 @@ export const accessControlCeServiceFactory = ({
     temporaryAccessStartTime?: Date | null;
   }) => {
     const permission = await assertOrgAssignmentPerm(actor, actorType);
-    const role = await accessControlCeDAL.findOrgRoleById(actor.org.id, roleId);
+    const role = (await roleService.findRoleById({ orgId: actor.org.id }, roleId))?.toJSON();
     if (!role) {
       throw new NotFoundError({ message: `Organization role '${roleId}' not found` });
     }
@@ -579,34 +658,17 @@ export const accessControlCeServiceFactory = ({
       temporaryAccessStartTime
     });
 
-    const membership =
-      (await accessControlCeDAL.findOrgMembership(actor.org.id, actorType, actorId)) ??
-      (await accessControlCeDAL.createOrgMembership({
-        orgId: actor.org.id,
-        actorType,
-        actorId
-      }));
-
-    const existingAssignment = await accessControlCeDAL.findMembershipCustomRole(membership.id, roleId);
-    if (existingAssignment) {
-      throw new BadRequestError({
-        message: `Organization role '${role.slug}' is already assigned to this ${actorType}.`
-      });
-    }
-
-    const created = await accessControlCeDAL.assignCustomRoleToMembership({
-      membershipId: membership.id,
-      roleId,
-      isTemporary: temp.isTemporary,
-      temporaryMode: temp.temporaryMode,
-      temporaryRange: temp.temporaryRange,
-      temporaryAccessStartTime: temp.temporaryAccessStartTime,
-      temporaryAccessEndTime: temp.temporaryAccessEndTime
+    const assigned = await assignCustomRole({
+      scope: { scope: AccessScope.Organization, orgId: actor.org.id },
+      actorType,
+      actorId,
+      role,
+      temp
     });
 
     return {
-      id: created.id,
-      membershipId: membership.id,
+      id: assigned.assignmentId,
+      membershipId: assigned.membershipId,
       roleSlug: role.slug,
       actorType,
       actorId,
@@ -614,7 +676,7 @@ export const accessControlCeServiceFactory = ({
       temporaryRange: temp.temporaryRange,
       temporaryAccessStartTime: temp.temporaryAccessStartTime,
       temporaryAccessEndTime: temp.temporaryAccessEndTime,
-      createdAt: created.createdAt
+      createdAt: assigned.createdAt
     };
   };
 
@@ -630,22 +692,17 @@ export const accessControlCeServiceFactory = ({
     actorId: string;
   }) => {
     await assertOrgAssignmentPerm(actor, actorType);
-    const role = await accessControlCeDAL.findOrgRoleById(actor.org.id, roleId);
+    const role = (await roleService.findRoleById({ orgId: actor.org.id }, roleId))?.toJSON();
     if (!role) {
       throw new NotFoundError({ message: `Organization role '${roleId}' not found` });
     }
-    const membership = await accessControlCeDAL.findOrgMembership(actor.org.id, actorType, actorId);
-    if (!membership) {
-      throw new NotFoundError({
-        message: `${actorType} '${actorId}' does not hold organization role '${role.slug}'.`
-      });
-    }
-    const removed = await accessControlCeDAL.unassignCustomRoleFromMembership(membership.id, roleId);
-    if (!removed) {
-      throw new NotFoundError({
-        message: `${actorType} '${actorId}' does not hold organization role '${role.slug}'.`
-      });
-    }
+    await unassignCustomRole({
+      scope: { scope: AccessScope.Organization, orgId: actor.org.id },
+      actorType,
+      actorId,
+      role,
+      notHeldMessage: `${actorType} '${actorId}' does not hold organization role '${role.slug}'.`
+    });
     return { removed: true, roleSlug: role.slug };
   };
 

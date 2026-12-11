@@ -221,6 +221,7 @@ const makeDeps = ({
   const deps = {
     accessControlCeDAL: dal,
     roleService: accessControl.roleService,
+    membershipService: accessControl.membershipService,
     projectPermissionService: {
       getProjectPermission: vi.fn().mockResolvedValue(projectPermission)
     },
@@ -332,12 +333,18 @@ describe("accessControlCeService", () => {
     });
 
     it("assigns and unassigns a custom role to a project user", async () => {
-      const { service } = makeDeps();
+      const { service, accessControl } = makeDeps();
+      const role = await accessControl.seed.role({ owner: { projectId: "proj-1" }, slug: "dev-reader" });
+      await accessControl.seed.membership({
+        scope: AccessScope.Organization,
+        orgId: "org-1",
+        actor: { userId: "user-2" }
+      });
 
       const assignment = await service.assignProjectRole({
         actor: makeActor(),
         projectId: "proj-1",
-        roleId: "role-1",
+        roleId: role.id,
         actorType: "user",
         actorId: "user-2",
         isTemporary: false
@@ -346,10 +353,21 @@ describe("accessControlCeService", () => {
       expect(assignment.roleSlug).toBe("dev-reader");
       expect(assignment.actorId).toBe("user-2");
 
+      await expect(
+        service.assignProjectRole({
+          actor: makeActor(),
+          projectId: "proj-1",
+          roleId: role.id,
+          actorType: "user",
+          actorId: "user-2",
+          isTemporary: false
+        })
+      ).rejects.toThrow(BadRequestError);
+
       const removed = await service.unassignProjectRole({
         actor: makeActor(),
         projectId: "proj-1",
-        roleId: "role-1",
+        roleId: role.id,
         actorType: "user",
         actorId: "user-2"
       });
@@ -357,13 +375,14 @@ describe("accessControlCeService", () => {
     });
 
     it("rejects assigning a custom role to a user outside the organization", async () => {
-      const { service } = makeDeps({ memberExistsInOrg: false });
+      const { service, accessControl } = makeDeps({ memberExistsInOrg: false });
+      const role = await accessControl.seed.role({ owner: { projectId: "proj-1" }, slug: "dev-reader" });
 
       await expect(
         service.assignProjectRole({
           actor: makeActor(),
           projectId: "proj-1",
-          roleId: "role-1",
+          roleId: role.id,
           actorType: "user",
           actorId: "outsider",
           isTemporary: false
@@ -403,11 +422,17 @@ describe("accessControlCeService", () => {
     });
 
     it("assigns and unassigns an org custom role to a group", async () => {
-      const { service } = makeDeps();
+      const { service, accessControl } = makeDeps();
+      const role = await accessControl.seed.role({ owner: { orgId: "org-1" }, slug: "org-group-viewer" });
+      await accessControl.seed.membership({
+        scope: AccessScope.Organization,
+        orgId: "org-1",
+        actor: { groupId: "group-1" }
+      });
 
       const assigned = await service.assignOrgRole({
         actor: makeActor(),
-        roleId: "org-role-1",
+        roleId: role.id,
         actorType: "group",
         actorId: "group-1",
         isTemporary: false
@@ -416,7 +441,7 @@ describe("accessControlCeService", () => {
 
       const removed = await service.unassignOrgRole({
         actor: makeActor(),
-        roleId: "org-role-1",
+        roleId: role.id,
         actorType: "group",
         actorId: "group-1"
       });
