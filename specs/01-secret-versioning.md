@@ -351,4 +351,4 @@ CE 라우터는 권한 검사 후 `folderCommitService`의 조회·비교·복�
 - [ ] 보관 정리 Cron 실행 시각(기존 문서의 00:30 UTC와 02:00 UTC 불일치) 확정
 - [x] `scope: "environment_recursive"`와 `deepRollbackFolder` 매핑 — **결정(2026-12-11): `environment_recursive`는 `deepRollbackFolder`, `folder`는 `compareFolderStates`+`applyFolderStateDifferences`, `revert_commit`은 `revertCommitChanges`로 매핑**
 
-- v3 PITR 타임라인(2026-12-11): 커밋 행에 비밀/폴더 변경 수 배지, 상세에 변경 종류(secret/folder) 표시. 커밋 해시·expand-all은 폴더 커밋 응답에 해시 필드가 없어 보류. v4 PITR 타임라인(contract/live/demo 어댑터)은 미착수.
+- v3 PITR 타임라인(2026-12-11): 커밋 행에 비밀/폴더 변경 수 배지, 상세에 변경 종류(secret/folder) 표시. 커밋 해시·expand-all은 폴더 커밋 응답에 해시 필드가 없어 보류. v4 PITR 타임라인: v4 설정 정책 화면(`pages/v4/secret-manager/SettingsPage/policies/index.tsx`)이 v3 `CePitrTimelineSection`을 `projectOverride`로 이미 재사용하므로 별도 어댑터 없이 같은 UI·배지가 적용된다(확인 2026-12-11). 데이터는 v3 훅(`hooks/api/secretPitrCe`)을 직접 쓰며 v4 데모 모드 fixture는 없다.
