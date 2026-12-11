@@ -226,6 +226,29 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findPoliciesByEnvIdAndType = async (
+    { projectId, envId, type }: { projectId: string; envId: string; type: ApprovalPolicyType },
+    tx?: Knex
+  ) => {
+    try {
+      return (await (tx || db.replicaNode())(TableName.ApprovalPolicies)
+        .join(
+          TableName.ApprovalPolicySecretEnvironment,
+          `${TableName.ApprovalPolicySecretEnvironment}.policyId`,
+          `${TableName.ApprovalPolicies}.id`
+        )
+        .where(`${TableName.ApprovalPolicies}.type`, type)
+        .where(`${TableName.ApprovalPolicies}.projectId`, projectId)
+        .where(`${TableName.ApprovalPolicySecretEnvironment}.envId`, envId)
+        .select(selectAllTableCols(TableName.ApprovalPolicies))
+        .select(db.ref("secretPath").withSchema(TableName.ApprovalPolicySecretEnvironment))) as (TApprovalPolicies & {
+        secretPath: string;
+      })[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find approval policies by environment and type" });
+    }
+  };
+
   const findSecretAccessPoliciesByEnvId = async ({ projectId, envId }: { projectId: string; envId: string }) => {
     try {
       return (await db
@@ -631,6 +654,7 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     findBypassersByPolicyIds,
     findByProjectId,
     findSecretAccessPoliciesByEnvId,
+    findPoliciesByEnvIdAndType,
     findPoliciesWhereSubjectIsApprover,
     isProjectApprover,
     findRequestableScopes,

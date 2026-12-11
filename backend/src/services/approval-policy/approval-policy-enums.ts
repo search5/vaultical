@@ -27,7 +27,8 @@ export enum ApprovalPolicyType {
   CertDeletion = "cert-deletion",
   CertCodeSigning = "cert-code-signing",
   SecretChange = "secret-change",
-  SecretAccess = "secret-access"
+  SecretAccess = "secret-access",
+  CeSecretChange = "ce-secret-change"
 }
 
 export enum ApprovalPolicyScope {
