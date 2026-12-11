@@ -371,7 +371,7 @@
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-dal.ts`, `agent-vault-ce-types.ts` — 컬럼 추가·삭제 반영
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-scheduler.ts` — 3종 크론으로 정리(틱 분산)
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-mcp-s3-fns.ts` — 이름에서 `mcp` 제거, 자체 S3 클라이언트 제거(object-storage 이전)
-- [ ] `backend/src/server/routes/ce/agent-vault-ce-router.ts` — 공식 경로 주 경로 + `/ce/` 별칭, `/proxy/mcp` 라우트 삭제, 레거시 `createAuditLog` → Recorder
+- [ ] `backend/src/server/routes/ce/agent-vault-ce-router.ts` — 공식 경로 주 경로 + `/ce/` 별칭, `/proxy/mcp` 라우트 삭제(완료), 레거시 `createAuditLog` → Recorder
 - [ ] `backend/src/server/routes/index.ts` — 서비스 주입(`agentVaultCeServiceFactory`는 확인), 아웃박스 소비자·Alert Provider 등록, 승인 리소스 `ce-agent-vault-request` 등록
 - [ ] `backend/src/services/alert/providers/agent-vault-quota-alert-provider.ts` — **신규**(디렉터리 확인; 파일은 신규)
 - [ ] `backend/src/services/object-storage/` — 확장 대상(`s3-compatible`, `azure-blob`; 디렉터리 확인, 확장 설계는 09 R6-확장)
@@ -387,7 +387,7 @@
 - 기존 `20261210010000`~`20261210040000`, `20261210090000` 마이그레이션은 수정하지 않는다(확인: 존재).
 
 **삭제 대상**
-- [ ] `POST /api/v4/ce/agent-vault/proxy/mcp` 및 관련 MCP 코드, `BullMQ` 큐 3종(`ce-av-s3-log-uploader`, `ce-av-quota-alert-dispatcher`) 및 Redis Dedup, `ce-av-approval-expiry-sweep`, `ce_av_session_log_storage`의 S3 자격 증명·`alertWebhookUrl`, `targetUrl`, 프로젝트 CA 구조(변경 범위 미결정)
+- [x] `POST /api/v4/ce/agent-vault/proxy/mcp` 및 관련 MCP 코드, `BullMQ` 큐 3종(`ce-av-s3-log-uploader`, `ce-av-quota-alert-dispatcher`) 및 Redis Dedup, `ce-av-approval-expiry-sweep`, `ce_av_session_log_storage`의 S3 자격 증명·`alertWebhookUrl`, `targetUrl`, 프로젝트 CA 구조(변경 범위 미결정)
 
 **CLI**
 - [ ] `tools/agent-vault-ce-cli/agent-vault-ce-cli.mjs`, `agent-vault-ce-cli.test.mjs` (확인) — `serve --mode forward`(포트 17323, `--ca-fingerprint`, `--data-dir`), `connect`, `session create|list|revoke`(`--ttl` 문자열), 오류 출력 규약

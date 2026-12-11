@@ -906,31 +906,6 @@ const registerAgentVaultRoutes = async (
   });
 
   server.route({
-    method: "POST",
-    url: "/proxy/mcp",
-    config: { rateLimit: writeLimit },
-    schema: {
-      hide,
-      operationId: `ceAvProxyMcp${versionTag}`,
-      body: z.object({
-        jsonrpc: z.literal("2.0").default("2.0"),
-        id: z.union([z.string(), z.number(), z.null()]).optional(),
-        method: z.string().min(1).max(64),
-        params: z.record(z.unknown()).optional()
-      })
-    },
-    handler: async (req) => {
-      const sessionToken = extractBearerSessionToken(req.headers.authorization);
-      return server.services.agentVaultCe.handleMcpJsonRpc({
-        sessionToken,
-        id: req.body.id ?? null,
-        method: req.body.method,
-        params: req.body.params
-      });
-    }
-  });
-
-  server.route({
     method: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     url: "/proxy/:credentialSlug/*",
     config: { rateLimit: writeLimit },

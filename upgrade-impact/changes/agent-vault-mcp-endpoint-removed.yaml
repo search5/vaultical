@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Community Edition Agent Vault MCP endpoint removed
+description: The POST /api/v4/ce/agent-vault/proxy/mcp JSON-RPC endpoint that exposed Agent Vault skills as MCP tools no longer exists.
+action: Remove any MCP client entry that points at /proxy/mcp and connect the official @infisical/mcp stdio server instead.

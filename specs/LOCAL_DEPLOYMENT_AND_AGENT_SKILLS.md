@@ -1,6 +1,6 @@
 # Vaultical CE 로컬 Standalone 컨테이너 실행 및 Agent Skills 연동 가이드
 
-> **v3 변경 예고**: 아래 "MCP JSON-RPC 엔드포인트"(`/api/v4/ce/agent-vault/proxy/mcp`)와 이를 쓰는 "방법 A"는 **현재 구현(v2)에서만 동작**하며 v3 구현 시 제거됩니다. 대체 구성은 문서 아래쪽 "MCP 연결 방식 (v3.1)"입니다. 포워드 프록시(`serve --mode forward`)는 v3에서 프록시 단위 CA, 기본 포트 17323, 세션 토큰을 프록시 URL 비밀번호로 쓰는 방식으로 바뀝니다(08 명세). 설계는 [09 문서](./09-upstream-reuse-redesign.md).
+> **구현 반영(2026-12-11)**: 백엔드 MCP 엔드포인트(`/api/v4/ce/agent-vault/proxy/mcp`)는 제거되었습니다. MCP는 문서 아래쪽 "MCP 연결 방식 (v3.1)"의 공식 `@infisical/mcp`(stdio)로만 씁니다. 포워드 프록시(`serve --mode forward`)는 v3에서 프록시 단위 CA, 기본 포트 17323, 세션 토큰을 프록시 URL 비밀번호로 쓰는 방식으로 바뀝니다(08 명세). 설계는 [09 문서](./09-upstream-reuse-redesign.md)를 따릅니다.
 
 ## 1. 로컬 Standalone 컨테이너 구성 및 실행
 
@@ -70,9 +70,6 @@ podman logs -f vaultical-local
   - PITR 커밋 보관 정책: 폴더당 최대 100개 커밋 / 90일 보관
 - **Agent Vault 프로젝트**: `Local Agent Vault`
   - 기본 예제 스킬: `vaultical_status_check` (`GET /api/status`)
-  - MCP JSON-RPC 2.0 엔드포인트(v2 한정, v3에서 제거): `POST http://localhost:8080/api/v4/ce/agent-vault/proxy/mcp`
-    - 지원 메서드: `initialize`, `tools/list`, `tools/call`
-    - 인증 헤더: `Authorization: Bearer <AGENT_VAULT_SESSION_TOKEN>`
 
 ### 새 Agent Vault 세션 토큰 발급 방법
 
@@ -90,33 +87,7 @@ node tools/agent-vault-ce-cli/agent-vault-ce-cli.mjs session create \
 
 ## 3. Claude Code에 Agent Vault 스킬 붙이기
 
-### 방법 A: MCP 서버로 직접 연결 (v2 한정, v3에서 제거 예정)
-
-Agent Vault에 등록된 스킬이 Claude Code의 네이티브 MCP 도구로 자동 노출됩니다.
-
-```bash
-claude mcp add --transport http vaultical-agent-vault \
-  http://localhost:8080/api/v4/ce/agent-vault/proxy/mcp \
-  --header "Authorization: Bearer <AGENT_VAULT_SESSION_TOKEN>"
-```
-
-또는 프로젝트 루트의 `.mcp.json`에 직접 추가합니다.
-
-```json
-{
-  "mcpServers": {
-    "vaultical-agent-vault": {
-      "type": "http",
-      "url": "http://localhost:8080/api/v4/ce/agent-vault/proxy/mcp",
-      "headers": {
-        "Authorization": "Bearer <AGENT_VAULT_SESSION_TOKEN>"
-      }
-    }
-  }
-}
-```
-
-### 방법 B: Claude Code Skill (`SKILL.md`)로 CLI 래퍼 연결 (v3에서도 유지)
+### Claude Code Skill (`SKILL.md`)로 CLI 래퍼 연결
 
 원문 비밀번호·API 키를 에이전트에 노출하지 않고 CLI 래퍼로 스킬을 실행하도록 `~/.claude/skills/vaultical-agent-vault/SKILL.md` (또는 프로젝트 `.claude/skills/vaultical-agent-vault/SKILL.md`)를 작성합니다.
 
@@ -135,42 +106,7 @@ Use the local Agent Vault CLI wrapper to invoke registered skills:
 
 ## 4. Antigravity CLI (`agy`)에 Agent Vault 스킬 붙이기
 
-### 방법 A: Streamable HTTP MCP 서버 등록 (v2 한정, v3에서 제거 예정)
-
-`~/.gemini/config/mcp_config.json`에 아래 항목을 추가하면 모든 Antigravity 세션에서 Vaultical Agent Vault 스킬이 자동으로 MCP 도구로 로드됩니다.
-
-```json
-{
-  "mcpServers": {
-    "vaultical-agent-vault": {
-      "url": "http://localhost:8080/api/v4/ce/agent-vault/proxy/mcp",
-      "headers": {
-        "Authorization": "Bearer <AGENT_VAULT_SESSION_TOKEN>"
-      }
-    }
-  }
-}
-```
-
-> 만약 구버전 클라이언트에서 HTTP `headers`를 직접 지원하지 않는 경우, `mcp-remote`를 Stdio 브리지로 등록할 수 있습니다.
-> ```json
-> {
->   "mcpServers": {
->     "vaultical-agent-vault": {
->       "command": "npx",
->       "args": [
->         "-y",
->         "mcp-remote",
->         "http://localhost:8080/api/v4/ce/agent-vault/proxy/mcp",
->         "--header",
->         "Authorization: Bearer <AGENT_VAULT_SESSION_TOKEN>"
->       ]
->     }
->   }
-> }
-> ```
-
-### 방법 B: Antigravity Skill (`SKILL.md`) 등록 (v3에서도 유지)
+### Antigravity Skill (`SKILL.md`) 등록
 
 전역 경로 `~/.gemini/config/skills/vaultical-agent-vault/SKILL.md` 또는 프로젝트 경로 `.agents/skills/vaultical-agent-vault/SKILL.md`에 아래 내용을 저장합니다.
 
