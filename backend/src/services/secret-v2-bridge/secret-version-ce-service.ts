@@ -408,6 +408,11 @@ export const secretVersionCeServiceFactory = ({
     return { envSlug: folderWithPath.environmentSlug, secretPath: folderWithPath.path };
   };
 
+  const $serializeCommitId = <T extends { commitId?: bigint | number | string }>(commit: T) => ({
+    ...commit,
+    ...(commit.commitId !== undefined ? { commitId: String(commit.commitId) } : {})
+  });
+
   const listPitrCommits = async ({
     actor,
     projectId,
@@ -428,8 +433,8 @@ export const secretVersionCeServiceFactory = ({
     search?: string;
     sort?: "asc" | "desc";
     authorFilter?: { actorId?: string; actorType?: string };
-  }) =>
-    folderCommitService.getCommitsForFolder({
+  }) => {
+    const result = await folderCommitService.getCommitsForFolder({
       actor,
       projectId,
       environment: envSlug,
@@ -440,6 +445,8 @@ export const secretVersionCeServiceFactory = ({
       sort,
       authorFilter
     });
+    return { ...result, commits: result.commits.map($serializeCommitId) };
+  };
 
   const listPitrAuthors = ({
     actor,
@@ -459,7 +466,7 @@ export const secretVersionCeServiceFactory = ({
       path: secretPath
     });
 
-  const getPitrCommitDetail = ({
+  const getPitrCommitDetail = async ({
     actor,
     projectId,
     commitId
@@ -467,7 +474,10 @@ export const secretVersionCeServiceFactory = ({
     actor: TActorContext;
     projectId: string;
     commitId: string;
-  }) => folderCommitService.getCommitChanges({ actor, projectId, commitId });
+  }) => {
+    const detail = await folderCommitService.getCommitChanges({ actor, projectId, commitId });
+    return $serializeCommitId(detail);
+  };
 
   const rollbackPitrCommit = async ({
     actor,

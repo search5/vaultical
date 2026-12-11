@@ -29,23 +29,11 @@ export const SecretVersionRetentionSection = () => {
 
   const [maxVersionsInput, setMaxVersionsInput] = useState("");
   const [retentionDaysInput, setRetentionDaysInput] = useState("");
-  const [maxPitrCommitsInput, setMaxPitrCommitsInput] = useState("");
-  const [pitrRetentionDaysInput, setPitrRetentionDaysInput] = useState("");
 
   useEffect(() => {
     if (!policy) return;
     setMaxVersionsInput(policy.maxVersions === null ? "" : String(policy.maxVersions));
     setRetentionDaysInput(policy.retentionDays === null ? "" : String(policy.retentionDays));
-    setMaxPitrCommitsInput(
-      policy.maxPitrCommits === null || policy.maxPitrCommits === undefined
-        ? ""
-        : String(policy.maxPitrCommits)
-    );
-    setPitrRetentionDaysInput(
-      policy.pitrRetentionDays === null || policy.pitrRetentionDays === undefined
-        ? ""
-        : String(policy.pitrRetentionDays)
-    );
   }, [policy]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -53,10 +41,6 @@ export const SecretVersionRetentionSection = () => {
     const maxVersions = maxVersionsInput.trim() === "" ? null : Number(maxVersionsInput.trim());
     const retentionDays =
       retentionDaysInput.trim() === "" ? null : Number(retentionDaysInput.trim());
-    const maxPitrCommits =
-      maxPitrCommitsInput.trim() === "" ? null : Number(maxPitrCommitsInput.trim());
-    const pitrRetentionDays =
-      pitrRetentionDaysInput.trim() === "" ? null : Number(pitrRetentionDaysInput.trim());
 
     if (
       maxVersions !== null &&
@@ -84,40 +68,10 @@ export const SecretVersionRetentionSection = () => {
       return;
     }
 
-    if (
-      maxPitrCommits !== null &&
-      (!Number.isInteger(maxPitrCommits) || maxPitrCommits < 1 || maxPitrCommits > 1000)
-    ) {
-      createNotification({
-        type: "error",
-        text: t("ce.secretVersionRetention.invalidMaxPitrCommits", {
-          defaultValue:
-            "Max PITR commits must be an integer between 1 and 1000, or blank for unlimited."
-        })
-      });
-      return;
-    }
-
-    if (
-      pitrRetentionDays !== null &&
-      (!Number.isInteger(pitrRetentionDays) || pitrRetentionDays < 1 || pitrRetentionDays > 3650)
-    ) {
-      createNotification({
-        type: "error",
-        text: t("ce.secretVersionRetention.invalidPitrRetentionDays", {
-          defaultValue:
-            "PITR retention days must be an integer between 1 and 3650, or blank for unlimited."
-        })
-      });
-      return;
-    }
-
     await upsertPolicy({
       projectId,
       maxVersions,
-      retentionDays,
-      maxPitrCommits,
-      pitrRetentionDays
+      retentionDays
     });
     createNotification({
       type: "success",
@@ -184,44 +138,6 @@ export const SecretVersionRetentionSection = () => {
                   })}
                   value={retentionDaysInput}
                   onChange={(e) => setRetentionDaysInput(e.target.value)}
-                  disabled={!isAllowed || isPending}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="ce-max-pitr-commits">
-                  {t("ce.secretVersionRetention.maxPitrCommitsLabel", {
-                    defaultValue: "Max PITR Commits per Folder (1-1000)"
-                  })}
-                </FieldLabel>
-                <Input
-                  id="ce-max-pitr-commits"
-                  type="number"
-                  min={1}
-                  max={1000}
-                  placeholder={t("ce.secretVersionRetention.unlimitedPlaceholder", {
-                    defaultValue: "Unlimited"
-                  })}
-                  value={maxPitrCommitsInput}
-                  onChange={(e) => setMaxPitrCommitsInput(e.target.value)}
-                  disabled={!isAllowed || isPending}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="ce-pitr-retention-days">
-                  {t("ce.secretVersionRetention.pitrRetentionDaysLabel", {
-                    defaultValue: "PITR Retention Days (1-3650)"
-                  })}
-                </FieldLabel>
-                <Input
-                  id="ce-pitr-retention-days"
-                  type="number"
-                  min={1}
-                  max={3650}
-                  placeholder={t("ce.secretVersionRetention.unlimitedPlaceholder", {
-                    defaultValue: "Unlimited"
-                  })}
-                  value={pitrRetentionDaysInput}
-                  onChange={(e) => setPitrRetentionDaysInput(e.target.value)}
                   disabled={!isAllowed || isPending}
                 />
               </Field>

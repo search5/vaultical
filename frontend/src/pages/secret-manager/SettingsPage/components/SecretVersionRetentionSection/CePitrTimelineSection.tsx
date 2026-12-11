@@ -15,10 +15,18 @@ import {
 import { useProject } from "@app/context";
 import type { Project } from "@app/hooks/api/projects/types";
 import {
+  TCePitrCommit,
+  useCePitrAuthors,
   useCePitrCommitDetail,
   useCePitrCommits,
   useRollbackCePitrCommit
 } from "@app/hooks/api/secretPitrCe";
+
+const authorLabel = (commit: TCePitrCommit) =>
+  commit.actorMetadata?.name || commit.actorMetadata?.email || commit.actorType;
+
+const changeTotal = (commit: TCePitrCommit) =>
+  commit.changeCounts.reduce((sum, count) => sum + count.totalCount, 0);
 
 const CePitrTimelineInner = ({ project }: { project: Project }) => {
   const { t } = useTranslation();
@@ -28,9 +36,19 @@ const CePitrTimelineInner = ({ project }: { project: Project }) => {
   const [secretPath, setSecretPath] = useState("/");
   const [selectedCommitId, setSelectedCommitId] = useState<string | null>(null);
   const [scope, setScope] = useState<"folder" | "environment_recursive">("folder");
+  const [search, setSearch] = useState("");
+  const [authorKey, setAuthorKey] = useState("");
+  const [sort, setSort] = useState<"asc" | "desc">("desc");
 
   const activeEnv = envSlug || environments[0]?.slug || "dev";
-  const { data: listData } = useCePitrCommits(projectId, activeEnv, secretPath);
+  const { data: authors } = useCePitrAuthors(projectId, activeEnv, secretPath);
+  const [authorType, authorId] = authorKey ? authorKey.split("|") : [undefined, undefined];
+  const { data: listData } = useCePitrCommits(projectId, activeEnv, secretPath, {
+    search: search.trim() || undefined,
+    sort,
+    authorId,
+    authorType
+  });
   const { data: detailData } = useCePitrCommitDetail(projectId, selectedCommitId);
   const rollback = useRollbackCePitrCommit(projectId, activeEnv, secretPath);
 
@@ -87,6 +105,45 @@ const CePitrTimelineInner = ({ project }: { project: Project }) => {
             <option value="environment_recursive">Environment (Recursive)</option>
           </select>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            placeholder={t("ce.secretVersioning.pitr.searchPlaceholder", {
+              defaultValue: "Search message, hash, author or secret key"
+            })}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-72"
+            data-testid="ce-pitr-search-input"
+          />
+          <select
+            aria-label="Author"
+            className="rounded-md border border-border bg-mineshaft-800 px-2 py-1.5 text-sm"
+            value={authorKey}
+            onChange={(e) => setAuthorKey(e.target.value)}
+            data-testid="ce-pitr-author-select"
+          >
+            <option value="">
+              {t("ce.secretVersioning.pitr.authorFilter", { defaultValue: "All authors" })}
+            </option>
+            {(authors ?? [])
+              .filter((author) => author.actorId)
+              .map((author) => (
+                <option key={`${author.actorType}|${author.actorId}`} value={`${author.actorType}|${author.actorId}`}>
+                  {author.name || author.actorId} ({author.actorType})
+                </option>
+              ))}
+          </select>
+          <select
+            aria-label="Sort"
+            className="rounded-md border border-border bg-mineshaft-800 px-2 py-1.5 text-sm"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as "asc" | "desc")}
+            data-testid="ce-pitr-sort-select"
+          >
+            <option value="desc">Newest first</option>
+            <option value="asc">Oldest first</option>
+          </select>
+        </div>
 
         <div className="flex flex-col gap-1.5" data-testid="ce-pitr-commits-list">
           {commits.length === 0 && (
@@ -102,9 +159,10 @@ const CePitrTimelineInner = ({ project }: { project: Project }) => {
               className="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-3 py-2 text-xs"
             >
               <div className="flex items-center gap-2">
-                <Badge variant="neutral">#{c.commitNumber}</Badge>
+                <Badge variant="neutral">#{c.commitId}</Badge>
                 <span className="font-medium">{c.message || "Secret snapshot commit"}</span>
-                <Badge variant="info">{c.changesCount} change(s)</Badge>
+                <Badge variant="info">{changeTotal(c)} change(s)</Badge>
+                <span className="text-muted">{authorLabel(c)}</span>
                 <span className="text-muted">{new Date(c.createdAt).toLocaleString()}</span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -119,25 +177,45 @@ const CePitrTimelineInner = ({ project }: { project: Project }) => {
                 <Button
                   type="button"
                   size="xs"
+                  variant="outline"
+                  isPending={rollback.isPending}
+                  onClick={async () => {
+                    const res = await rollback.mutateAsync({
+                      commitId: c.id,
+                      mode: "revert_commit"
+                    });
+                    createNotification({
+                      type: "success",
+                      text: t("ce.secretVersioning.pitr.revertSuccess", {
+                        count: res.restoredCount,
+                        defaultValue: `Reverted ${res.restoredCount} change(s) from commit #${c.commitId}.`
+                      })
+                    });
+                  }}
+                >
+                  {t("ce.secretVersioning.pitr.revertButton", { defaultValue: "Revert" })}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
                   variant="project"
                   isPending={rollback.isPending}
                   onClick={async () => {
                     const res = await rollback.mutateAsync({
                       commitId: c.id,
                       mode: "to_commit",
-                      scope,
-                      skipRedacted: true
+                      scope
                     });
                     createNotification({
                       type: "success",
                       text: t("ce.secretVersioning.pitr.restoreSuccess", {
                         count: res.restoredCount,
-                        defaultValue: `Rolled back ${res.restoredCount} secret(s) to commit #${c.commitNumber}.`
+                        defaultValue: `Rolled back ${res.restoredCount} change(s) to commit #${c.commitId}.`
                       })
                     });
                   }}
                 >
-                  {t("ce.secretVersioning.pitr.restoreButton", { defaultValue: "Restore" })}
+                  {t("ce.secretVersioning.pitr.restoreButton", { defaultValue: "Roll back" })}
                 </Button>
               </div>
             </div>
@@ -147,13 +225,12 @@ const CePitrTimelineInner = ({ project }: { project: Project }) => {
         {detailData && (
           <div className="rounded border border-border bg-mineshaft-900 p-3 text-xs">
             <div className="mb-1.5 font-medium">
-              Commit #{detailData.commit.commitNumber} Changes ({detailData.changes.length})
+              Commit #{detailData.commitId} Changes ({detailData.changes.length})
             </div>
             {detailData.changes.map((ch) => (
               <div key={ch.id} className="flex items-center gap-2 py-0.5 font-mono">
                 <Badge variant="neutral">{ch.changeType}</Badge>
-                <span>{ch.secretKey}</span>
-                {ch.isRedacted && <Badge variant="danger">redacted</Badge>}
+                {ch.isUpdate && <Badge variant="info">update</Badge>}
               </div>
             ))}
           </div>
