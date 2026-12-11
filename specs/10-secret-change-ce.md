@@ -157,7 +157,7 @@
 4. ~~트랜잭션 합류 경로의 알림 시점~~ **완료**: 호출자 트랜잭션이 커밋된 뒤에만 승인자에게 알린다(`notifyAfterCommit`, 롤백되면 알리지 않음).
 5. ~~하드 정책 직접 쓰기 거절 이전~~ **완료**: `secret-v2-bridge-service`가 CE 정책 조회로 거절하고 레거시 `accessApprovalCe` 의존을 제거했다. 판단은 `isBlockedByHardPolicy`로 분리해 단위 테스트했다.
 6. ~~요청 생성 시 검증~~ **부분 완료**: 비밀 검증 규칙(`secretValidationRuleService`)은 요청 생성 시 적용한다. 비밀 스캔(`scanSecretPolicyViolations`)은 `ee` 모듈이라 CE 구현에서 제외하고, 참조 검증(`$validateSecretReferences`)은 병합 시점 적용 여부를 **남김**.
-7. ~~마이그레이션 실DB 검증~~ **완료**: 임시 Postgres 16에서 필요한 컬럼만 가진 테이블로 `up`/`down`을 실행해 확인했다(열린 요청 `pending`, 병합된 닫힌 요청 `approved`, 병합 안 된 닫힌 요청 `cancelled`, 다른 타입은 그대로, `down`은 타입만 복구). 전체 마이그레이션 체인 실행은 하지 않았다.
+7. ~~마이그레이션 실DB 검증~~ **완료**: 임시 Postgres 16에서 필요한 컬럼만 가진 테이블로 `up`/`down`을 실행해 확인했다(열린 요청 `pending`, 병합된 닫힌 요청 `approved`, 병합 안 된 닫힌 요청 `cancelled`, 다른 타입은 그대로, `down`은 타입만 복구). 전체 체인(701개, 최신 두 개 포함)도 빈 Postgres 16에서 `migrate:latest`로 적용했고, 최신 두 개를 `migrate:down` 후 다시 적용해 확인했다.
 8. **의도적으로 유지**: `webhook-fns.ts`의 `RequestState`, 승인 모듈 유니온의 `TSecretChangeRequestData`, `routes/index.ts`의 `ee` 팩토리 임포트는 레거시 `secret-change` 타입(자동 승인 카탈로그 라우트)이 아직 등록되어 있어 남긴다. `ee/` 내용을 열지 않는 규칙 때문에 값 확인 없이 대체하지 않는다.
 9. **부분 완료**: 승인 화면(`CeApprovalWorkflowsSection`)을 새 엔드포인트(`/ce/secret-access`, `/ce/secret-change`, 공용 `/approval-policies/<type>/requests`)로 옮겼다. v3와 v4 `SecretApprovalsPage`가 같은 컴포넌트를 쓰므로 둘 다 반영된다. `hooks/api/accessApprovalCe`는 조직 추가 권한(`OrgCeGroupsSection`)이 아직 쓴다. 레거시 `accessApprovalCe` 서비스, 라우트, 만료 크론을 제거하고 `ce_approval_*`와 `ce_access_grants`를 삭제하는 마이그레이션(`20261211110000`)을 추가했다. 조직 추가 권한만 `orgAdditionalPrivilegeCe`로 남겼다. 요청 상세는 `GET /ce/secret-change/requests/:requestId`가 커밋(키, 작업, 태그, 값 존재 여부)만 돌려주고 값은 내보내지 않으며, 화면이 이를 표시한다. **남음**: v4 `useV4Adapter` 도메인 계약.
 
