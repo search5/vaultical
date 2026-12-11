@@ -125,7 +125,7 @@
 | --- | --- | --- | --- |
 | P1 | 정책 타입, 환경 바인딩 조회, `shouldApplyCePolicy` | 단위 테스트 4건 | **완료** (`fee4683e9b`) |
 | P2 | 저장 구조 확정, `TSecretChangeCeRequestData`, 유니온 추가, 요청 생성(`createRequest`: 커밋 검증, 요청자 해석, 공용 요청 생성, 커밋과 태그 저장)과 `findFolderIdsWithOpenRequests` | 요청 생성 4건 + 기존 승인 모듈 테스트 통과 | **부분 완료**: 생성과 폴더 조회 완료. 충돌 기록, 소비자 어댑터(`generate...Bridge`의 입력 변환), `createSecretApprovalSideEffects`는 P4와 함께 |
-| P3 | 병합(`secretChangeCeMergeService.merge`): 요청 행 잠금, 권한, 승인 상태와 중복 병합 검사, 버전 충돌 기록과 거절, 커밋 적용, `hasMerged` 전환. 우회는 공용 break-glass가 요청을 `approved`로 만든 뒤 같은 병합을 거친다 | 병합 5건 | **부분 완료**: 병합 흐름과 충돌 처리 완료(`applyCommits`는 주입식). 실제 비밀 적용기(`fnSecretBulk*` 연결), 만료/정리는 남음 |
+| P3 | 병합(`secretChangeCeMergeService.merge`): 요청 행 잠금, 권한, 승인 상태와 중복 병합 검사, 버전 충돌 기록과 거절, 커밋 적용, `hasMerged` 전환. 우회는 공용 break-glass가 요청을 `approved`로 만든 뒤 같은 병합을 거친다 | 병합 5건 | **부분 완료**: 병합 흐름과 충돌 처리 완료적용기 `secretChangeCeApplyCommitsFactory`(`fnSecretBulkInsert/Update/Delete` 연결, 폴더 크기 지연 검사, 3건 테스트)까지 완료. 만료/정리와 실제 배선은 P4에서 |
 | P4 | 소비자 약 10개 파일 import 교체, `routes/index.ts`와 `fastify.d.ts` 배선(`ee` 서비스 대신 CE 서비스), 기존 소비자 테스트 갱신 | 기존 `secret`, `secret-v2-bridge`, `secret-folder`, `secret-import` 단위 테스트 통과 | 미착수 |
 | P5 | CE 라우트(정책, 병합), `getSecretApprovalPolicyOfFolder`와 v3 deprecated 라우터 | 라우터 등록 테스트 | 미착수 |
 | P6 | v3/v4 프런트엔드: 정책 편집기, 요청 목록과 상세(커밋 diff, 승인/거부/병합), `useV4Adapter` 도메인 갱신(`contract`, `live`, `demo`) | `make reviewable-ui` | 미착수 |
