@@ -40,6 +40,21 @@ vi.mock("@app/services/app-connection/s3-compatible/s3-compatible-connection-fns
     credentials: { accessKeyId: "AK", secretAccessKey: "SK" }
   }))
 }));
+const azure = vi.hoisted(() => ({ lastCall: null as unknown, bucket: null as unknown }));
+vi.mock("./object-storage-azure-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./object-storage-azure-fns")>()),
+  createAzureBucket: vi.fn((args: unknown) => {
+    azure.lastCall = args;
+    return azure.bucket;
+  })
+}));
+vi.mock("@app/services/app-connection/azure-blob-storage/azure-blob-storage-connection-fns", () => ({
+  getAzureBlobStorageServiceClient: vi.fn(() => ({
+    accountName: "acct",
+    serviceClient: { url: "https://acct.blob.core.windows.net/" },
+    sharedKeyCredential: { key: "shared" }
+  }))
+}));
 vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
   getAwsConnectionConfig: vi.fn(async () => ({ credentials: { accessKeyId: "ASIA", secretAccessKey: "s" } }))
 }));
@@ -51,6 +66,7 @@ const bucketClient = {
   checkListAccess: vi.fn(async (): Promise<{ ok: true } | { ok: false; error: unknown }> => ({ ok: true })),
   writeTestObject: vi.fn(async (): Promise<{ ok: true } | { ok: false; error: unknown }> => ({ ok: true }))
 };
+azure.bucket = bucketClient;
 vi.mock("@app/lib/aws/s3", () => ({
   AWS_REQUEST_TIMEOUTS: { requestTimeout: 15_000 },
   createS3Bucket: vi.fn(() => bucketClient)
@@ -477,5 +493,42 @@ describe("s3-compatible storage", () => {
     const error = await service.at(config).forOrg(ORG_ID).catch((err: unknown) => err);
     expect(error).toMatchObject({ reason: ObjectStorageErrorReason.ConnectionInvalid });
     expect((error as ObjectStorageError).details.isConnectionMissing).toBe(true);
+  });
+});
+
+describe("azure-blob storage", () => {
+  const config = {
+    storageType: ObjectStorageType.AzureBlob as const,
+    appConnectionId: CONNECTION_ID,
+    container: "logs",
+    keyPrefix: "inf"
+  };
+  const connection = {
+    id: CONNECTION_ID,
+    orgId: ORG_ID,
+    app: AppConnection.AzureBlobStorage,
+    name: "azure",
+    method: "access-key",
+    credentials: { accountName: "acct" }
+  };
+
+  test("signs against the account's container without a retention tag", async () => {
+    const { service } = build({ connection });
+    const location = await service.at(config).forOrg(ORG_ID);
+    const { key } = await location.namespace(logs).folder({ sessionId: "sess-3" }).presignPut(put);
+
+    expect(key).toBe(`inf/orgs/${ORG_ID}/agent-vault/sessions/sess-3/logs/chunk.json.enc`);
+    expect(azure.lastCall).toMatchObject({
+      accountName: "acct",
+      container: "logs",
+      accountUrl: "https://acct.blob.core.windows.net"
+    });
+  });
+
+  test("refuses a connection of another app type", async () => {
+    const { service } = build({ connection: { ...connection, app: AppConnection.AWS } });
+    await expect(service.at(config).forOrg(ORG_ID)).rejects.toMatchObject({
+      reason: ObjectStorageErrorReason.ConnectionInvalid
+    });
   });
 });

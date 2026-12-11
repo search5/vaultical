@@ -4,12 +4,14 @@ import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 export enum ObjectStorageType {
   Default = "default",
   External = "external",
-  S3Compatible = "s3-compatible"
+  S3Compatible = "s3-compatible",
+  AzureBlob = "azure-blob"
 }
 
 export type TStorageConfig =
   | { storageType: ObjectStorageType.Default }
   | TS3CompatibleStorageConfig
+  | TAzureBlobStorageConfig
   | {
       storageType: ObjectStorageType.External;
       appConnectionId: string;
@@ -26,6 +28,34 @@ export type TS3CompatibleStorageConfig = {
   appConnectionId: string;
   bucket: string;
   keyPrefix?: string | null;
+};
+
+export type TAzureBlobStorageConfig = {
+  storageType: ObjectStorageType.AzureBlob;
+  appConnectionId: string;
+  container: string;
+  keyPrefix?: string | null;
+};
+
+export type TObjectBucketCheck = { ok: true } | { ok: false; error: unknown };
+
+// What the service needs from a bucket, so each provider only implements its own signing and listing.
+export type TObjectBucket = {
+  presignCreateOnlyPut: (args: {
+    key: string;
+    contentLength: number;
+    sha256Base64: string;
+    expiresInSeconds: number;
+    tagging?: string;
+  }) => Promise<string>;
+  presignGet: (key: string, expiresInSeconds: number) => Promise<string>;
+  listPage: (args: {
+    prefix: string;
+    startAfter?: string;
+    maxKeys: number;
+  }) => Promise<{ objects: { key: string; size: number }[]; isTruncated: boolean }>;
+  checkListAccess: (prefix: string) => Promise<TObjectBucketCheck>;
+  writeTestObject: (key: string, tagging?: string) => Promise<TObjectBucketCheck>;
 };
 
 export type TStorageNamespace = {

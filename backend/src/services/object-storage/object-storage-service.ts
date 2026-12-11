@@ -4,7 +4,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
-import { AWS_REQUEST_TIMEOUTS, createS3Bucket, TS3Bucket } from "@app/lib/aws/s3";
+import { AWS_REQUEST_TIMEOUTS, createS3Bucket } from "@app/lib/aws/s3";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, DailyQuotaExceededError } from "@app/lib/errors";
@@ -13,18 +13,23 @@ import { ObjectStorageUploadOutcome, recordObjectStorageUploadMetric } from "@ap
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { getS3CompatibleConnectionConfig } from "@app/services/app-connection/s3-compatible/s3-compatible-connection-fns";
-import { TS3CompatibleConnectionConfig } from "@app/services/app-connection/s3-compatible/s3-compatible-connection-types";
 import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
 import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
+import { AzureBlobStorageConnectionMethod } from "@app/services/app-connection/azure-blob-storage/azure-blob-storage-connection-enums";
+import { getAzureBlobStorageServiceClient } from "@app/services/app-connection/azure-blob-storage/azure-blob-storage-connection-fns";
+import { getS3CompatibleConnectionConfig } from "@app/services/app-connection/s3-compatible/s3-compatible-connection-fns";
+import { TS3CompatibleConnectionConfig } from "@app/services/app-connection/s3-compatible/s3-compatible-connection-types";
 import { getDefaultStorage } from "@app/services/object-storage/object-storage-default-fns";
 
+import { createAzureBucket, toAzureObjectStorageError } from "./object-storage-azure-fns";
 import { awsErrorLabel, isTemporaryAwsError, ObjectStorageError, toObjectStorageError } from "./object-storage-errors";
 import { assertNamespacesValid } from "./object-storage-namespace-fns";
 import { buildNamespaceFolder, buildObjectKey, buildOrgsFolder, buildProductFolder } from "./object-storage-path-fns";
 import {
   ObjectStorageErrorReason,
   ObjectStorageType,
+  TAzureBlobStorageConfig,
+  TObjectBucket,
   TS3CompatibleStorageConfig,
   TStorageConfig,
   TStorageNamespace
@@ -68,7 +73,7 @@ export const objectStorageServiceFactory = ({
 
   // One client for the instance bucket, so the SDK's default credential chain (a pod role, say) isn't resolved again
   // on every request. The instance's settings can't change while it runs.
-  let defaultClient: TS3Bucket | null = null;
+  let defaultClient: TObjectBucket | null = null;
 
   const $findDefault = () => {
     const defaultStorage = getDefaultStorage();
@@ -236,7 +241,7 @@ export const objectStorageServiceFactory = ({
 
   // Browsers download files straight from the bucket, which needs a CORS rule for the instance's address. A preflight
   // is what a browser sends before downloading, and S3 answers it without credentials, so the server can send one too.
-  const $checkBrowserAccess = async (s3: TS3Bucket, key: string, describeBucket: string) => {
+  const $checkBrowserAccess = async (s3: TObjectBucket, key: string, describeBucket: string) => {
     const { SITE_URL } = getConfig();
     if (!SITE_URL) {
       logger.info(`objectStorage: SITE_URL isn't set, so default storage's CORS rule isn't checked ${describeBucket}`);
@@ -263,7 +268,7 @@ export const objectStorageServiceFactory = ({
   };
 
   // Browsers download files through links Infisical signs, which need s3:GetObject. Nothing else would show it missing.
-  const $checkReadAccess = async (s3: TS3Bucket, key: string, describeBucket: string) => {
+  const $checkReadAccess = async (s3: TObjectBucket, key: string, describeBucket: string) => {
     try {
       const res = await request.get(await s3.presignGet(key, 60), {
         timeout: CORS_CHECK_TIMEOUT_MS,
@@ -310,18 +315,68 @@ export const objectStorageServiceFactory = ({
     if (isReadable && isBrowserReadable) logger.info(`objectStorage: default storage is ready ${describeBucket}`);
   };
 
+  const $openAzureBlob = async (config: TAzureBlobStorageConfig, orgId: string) => {
+    const { container } = config;
+    const fail = (reason: ObjectStorageErrorReason, details: ObjectStorageError["details"] = {}) =>
+      new ObjectStorageError({
+        reason,
+        storageType: ObjectStorageType.AzureBlob,
+        details: { bucket: container, ...details }
+      });
+
+    const raw = await appConnectionDAL.findById(config.appConnectionId);
+    if (!raw || raw.orgId !== orgId) {
+      throw fail(ObjectStorageErrorReason.ConnectionInvalid, { isConnectionMissing: true });
+    }
+    if (raw.app !== AppConnection.AzureBlobStorage) {
+      throw fail(ObjectStorageErrorReason.ConnectionInvalid, { connectionName: raw.name, connectionApp: raw.app });
+    }
+
+    try {
+      const connection = await decryptAppConnection(raw, kmsDataKeyService);
+      const { method, credentials } = connection as unknown as {
+        method: AzureBlobStorageConnectionMethod;
+        credentials: { accountName: string };
+      };
+      const client = getAzureBlobStorageServiceClient(method, credentials);
+      const accountUrl = client.serviceClient.url.replace(/\/$/, "");
+      const common = {
+        accountName: client.accountName,
+        container,
+        accountUrl,
+        serviceClient: client.serviceClient
+      };
+      const bucket = client.sharedKeyCredential
+        ? createAzureBucket({ ...common, sharedKeyCredential: client.sharedKeyCredential })
+        : createAzureBucket({ ...common, sharedKeyCredential: null });
+      return { s3: bucket, bucket: container, region: "azure", prefix: config.keyPrefix ?? null };
+    } catch (err) {
+      logger.warn(
+        { err },
+        `objectStorage: could not use the Azure Blob Storage connection [appConnectionId=${raw.id}]`
+      );
+      throw fail(ObjectStorageErrorReason.ConnectionInvalid, {
+        connectionName: raw.name,
+        cause: err instanceof BadRequestError ? err.message : "Infisical could not load the connection's credentials"
+      });
+    }
+  };
+
   const at = (config: TStorageConfig) => ({
     forOrg: async (orgId: string) => {
       const { storageType } = config;
       const { s3, bucket, region, prefix } = await (() => {
         if (config.storageType === ObjectStorageType.Default) return $openDefault();
         if (config.storageType === ObjectStorageType.S3Compatible) return $openS3Compatible(config, orgId);
+        if (config.storageType === ObjectStorageType.AzureBlob) return $openAzureBlob(config, orgId);
         return $openExternal(config, orgId);
       })();
       const isDefault = storageType === ObjectStorageType.Default;
 
       const wrap = (error: unknown, step?: "list" | "write") =>
-        toObjectStorageError(error, { storageType, bucket, region, step });
+        storageType === ObjectStorageType.AzureBlob
+          ? toAzureObjectStorageError(error, { bucket, step })
+          : toObjectStorageError(error, { storageType, bucket, region, step });
 
       const namespace = (ns: TStorageNamespace) => {
         if (registeredNamespaces.get(ns.id) !== ns) {
