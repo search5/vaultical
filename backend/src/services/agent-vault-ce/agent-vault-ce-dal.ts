@@ -1189,7 +1189,7 @@ export const agentVaultCeDALFactory = (db: TDbClient) => {
     return inserted;
   };
 
-  const pruneOldSessionLogs = async (retentionDays = 90): Promise<number> => {
+  const pruneOldSessionLogs = async (retentionDays = 30): Promise<number> => {
     const cutoff = new Date(Date.now() - retentionDays * 86_400_000);
     return db("ce_av_session_logs").where("createdAt", "<", cutoff).del().catch(() => 0);
   };

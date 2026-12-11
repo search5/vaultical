@@ -58,4 +58,16 @@ describe("agent-vault-ce-service", () => {
     expect(list).toHaveLength(1);
     expect(list[0].slug).toBe("openai-prod");
   });
+
+  it("prunes session logs after 30 days by default", async () => {
+    const pruneOldSessionLogs = vi.fn().mockResolvedValue(0);
+    const svc = agentVaultCeServiceFactory({
+      agentVaultCeDAL: { pruneOldSessionLogs } as never,
+      kmsDataKeyService: {} as never,
+      orgPermissionService: {} as never,
+      keyStore: {} as never
+    } as never);
+    await svc.runLogsRetentionSweep();
+    expect(pruneOldSessionLogs).toHaveBeenCalledWith(30);
+  });
 });

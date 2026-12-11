@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Community Edition Agent Vault session logs are kept for 30 days
+description: The daily cleanup now deletes Agent Vault session logs older than 30 days instead of 90 days, so older logs are removed at the next run after the upgrade.
+action: Export any session logs older than 30 days before upgrading if you need them.

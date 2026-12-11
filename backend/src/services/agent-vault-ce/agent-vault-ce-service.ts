@@ -53,6 +53,7 @@ const UPSTREAM_TIMEOUT_MS = 30_000;
 const MAX_UPSTREAM_RESPONSE_BYTES = 10 * 1024 * 1024;
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 const HOOK_TIMEOUT_MS = 3_000;
+const SESSION_LOG_RETENTION_DAYS = 30;
 const HOOK_MAX_REQUEST_BYTES = 1024 * 1024;
 const HOOK_MAX_RESPONSE_BYTES = 64 * 1024;
 const AUTH_FAILURE_MAX = 50;
@@ -1699,7 +1700,7 @@ export const agentVaultCeServiceFactory = ({
     }
   };
 
-  const runLogsRetentionSweep = async () => agentVaultCeDAL.pruneOldSessionLogs(90);
+  const runLogsRetentionSweep = async () => agentVaultCeDAL.pruneOldSessionLogs(SESSION_LOG_RETENTION_DAYS);
 
   return {
     scheduler,

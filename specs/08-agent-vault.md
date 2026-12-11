@@ -368,7 +368,7 @@
 
 **백엔드 코드 (확인: 모두 존재)**
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-fns.ts` — S1~S3, S5, S8, S9 순수 함수(연결 시점 IP 판정, 헤더 규칙, glob, 치환)
-- [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-service.ts` — S1~S10, 훅 fail-closed, 크기·타임아웃, 로그 쿼리 제거, `handleMcpJsonRpc`/`BUILTIN_AGENT_VAULT_MCP_TOOLS`/`skillsToMcpToolList` 삭제, Recorder·아웃박스·Alert·object-storage·승인 모듈 이전, 세션 API 필드(`ttl`, `label`, `metadata`, `onBehalfOf`, `accessBundle`, 인라인 `services`) — **부분 완료: 승인 훅(202 + `X-Agent-Vault-Approval-Id` 1회성 소비) 구현. 나머지 항목은 미완료**
+- [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-service.ts` (세션 로그 보존 30일 기본값 적용 2026-12-11; 훅 fail-closed·3초 타임아웃·URL 검증은 구현 확인) — S1~S10, 훅 fail-closed, 크기·타임아웃, 로그 쿼리 제거, `handleMcpJsonRpc`/`BUILTIN_AGENT_VAULT_MCP_TOOLS`/`skillsToMcpToolList` 삭제, Recorder·아웃박스·Alert·object-storage·승인 모듈 이전, 세션 API 필드(`ttl`, `label`, `metadata`, `onBehalfOf`, `accessBundle`, 인라인 `services`) — **부분 완료: 승인 훅(202 + `X-Agent-Vault-Approval-Id` 1회성 소비) 구현. 나머지 항목은 미완료**
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-dal.ts`, `agent-vault-ce-types.ts` — 컬럼 추가·삭제 반영
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-scheduler.ts` — 3종 크론으로 정리(틱 분산)
 - [ ] `backend/src/services/agent-vault-ce/agent-vault-ce-mcp-s3-fns.ts` — 이름에서 `mcp` 제거, 자체 S3 클라이언트 제거(object-storage 이전)
