@@ -290,7 +290,7 @@
 - **`ldap.connection-health` 알림 규칙 생성 방식**: 관리자가 직접 만드는지, 설정 저장 시 자동 생성하는지 09에 없다.
 - **헬스 체크 크론의 존속**: 09는 "자체 상태 필드 갱신은 유지"라고만 하며, 점검 실행 주체(`ce-ldap-health-check`)를 크론으로 둘지 이벤트로 흡수할지는 정하지 않았다(위 2.5는 크론 틱 + 조직별 이벤트로 기술).
 - **연결 상태 필드 저장 위치**: "자체 상태 필드 갱신 유지"(09)의 필드가 현재 스키마에 없다. `ce_ldap_configs` 컬럼 추가인지 다른 저장소인지 결정 필요(컬럼 추가 시 마이그레이션 필요).
-- **alias 유형·키**: 어떤 `UserAliasType.LDAP`(존재 확인) 식별자를 `externalId`로 저장하는지(`uniqueUserAttribute` 값 사용 여부).
+- **alias 유형·키**: 어떤 `UserAliasType.LDAP`(존재 확인) 식별자를 `externalId`로 저장하는지(`uniqueUserAttribute` 값 사용 여부). — **구현 결정(2026-12-11): `uniqueUserAttribute` 값을 `UserAliasType.LDAP` alias의 `externalId`로 저장한다**(설정 기본값 `uid`, 디렉터리가 불변 키를 제공하면 `entryUUID` 등으로 바꿀 수 있음).
 - **감사 이벤트 이름**: LDAP 설정/동기화 이벤트의 카탈로그 이름과 공개 로그인 라우트의 Recorder actor 형태.
 
 ---
@@ -309,7 +309,7 @@
 
 **코드**
 - [ ] `services/ldap-sso-ce/ldap-sso-ce-service.ts` (존재 확인): 레거시 감사 호출 → 커밋 후 Recorder(회수는 실행 단위 요약), 권한 거부 `permission.assert`, 조직별 동기화 이벤트 발행/소비 분리, `sync-now` 이벤트 발행, 설정 삭제·비활성화 시 알림 정리
-- [ ] `services/sso-ce/sso-ce-session-service.ts` (존재 확인): 03 문서 체크리스트와 공통
+- [ ] `services/sso-ce/sso-ce-session-service.ts` (존재 확인): 03 문서 체크리스트와 공통 — **부분 완료(2026-12-11): alias 해석·저장·프로필 동기화 공통 구현 완료, LDAP은 `uniqueUserAttribute` 값을 alias 키로 전달. LDAP placeholder 채택 없음. 미완료 항목은 03 문서 참고**
 - [ ] `server/routes/ce/ldap-sso-ce-router.ts` (존재 확인): 공개 라우트 로그인 전용 요청 한도, `sync-now` 라우트 확인 — **부분 완료(2026-12-11): 공개 `resolve`/`login`은 `authRateLimit` 적용, `sync-now` 라우트 확인은 미완료**
 - [ ] `lib/cron/cron-job.ts` (존재 확인, `CeLdapGroupSyncSweep`): 틱을 "대상 조직 선별 + 이벤트 발행"으로 축소, 핸들러 내부 락 삭제. `ce-ldap-health-check`는 현재 `CronJobName`에 항목이 **없음**(확인함, 신규 구현 필요)
 - [ ] 아웃박스 이벤트 정의와 소비자 신규(`domains/platform/events/` 규칙, 디렉터리 존재 확인), `server/routes/index.ts` 등록

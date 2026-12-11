@@ -219,7 +219,8 @@ describe("ldap-sso-ce-service", () => {
         groups: ["engineers", "platform"],
         manageGroupMemberships: true,
         autoProvisionUsers: true,
-        authMethod: AuthMethod.LDAP
+        authMethod: AuthMethod.LDAP,
+        externalId: "alice"
       })
     );
     expect(res.organizationId).toBe("org-1");

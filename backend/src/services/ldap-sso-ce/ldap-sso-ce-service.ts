@@ -356,6 +356,7 @@ export const ldapSsoCeServiceFactory = ({
         manageGroupMemberships: config.manageGroupMemberships,
         autoProvisionUsers: config.autoProvisionUsers,
         authMethod: AuthMethod.LDAP,
+        externalId: extractLdapAttribute(userEntry, config.uniqueUserAttribute) ?? undefined,
         ip,
         userAgent
       });
