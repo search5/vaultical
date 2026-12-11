@@ -1,10 +1,10 @@
 # CE 클린룸 엔터프라이즈 기능 구현 명세서
 
-본 디렉터리는 Infisical 커뮤니티 에디션(MIT 라이선스 영역)에 독립적인 클린룸(Clean-Room) 방식으로 다음 6개 기능을 설계·구현하기 위한 명세서 모음입니다.
+본 디렉터리는 Infisical 커뮤니티 에디션(MIT 라이선스 영역)에 독립적인 클린룸(Clean-Room) 방식으로 다음 8개 기능을 설계·구현하기 위한 명세서 모음입니다. 1~8단계는 v2 구현이 완료되어 있고, 현재는 **v3 재설계(업스트림 공용 모듈 재사용, 보안 수정, 공식 클라이언트 호환) 명세가 확정된 상태이며 구현은 시작하지 않았습니다.**
 
 ## 핵심 작업 원칙
 
-1. **`ee/` 절대 미접근 (Clean-Room)**: 저장소 내 어떠한 `ee/` 디렉터리도 열람, 검색, 참조하지 않습니다.
+1. **`ee/` 절대 미접근 (Clean-Room)**: 저장소 내 어떠한 `ee/` 디렉터리도 열람, 검색, 참조하지 않습니다(`ee/LICENSE` 포함). `ee/` 밖의 형제 모듈 소스, 공식 매뉴얼, 공개 저장소(MIT)는 열람할 수 있습니다(2026-12-11 결정). 서버 구현이 `ee/`에 있는 계약(예: terraform provider의 서버 쪽)은 읽지 않고 "미확인"으로 둡니다.
 2. **명세 우선 (Spec-First)**: 모든 기능은 명세서를 먼저 작성한 뒤 구현합니다. 명세에 없는 기능을 추가하거나 동작을 변경할 경우 반드시 명세서를 먼저 갱신합니다.
 3. **TDD 기반 개발**: 명세의 각 요구사항에 대해 실패하는 테스트(Red)를 먼저 작성하고, 최소 구현(Green) 후 리팩터링(Refactor)합니다.
 4. **단일 미확인 사항 문서 유지**: 작업 중 확인되지 않는 사항, 환경 제약, 의사결정 필요 항목은 모두 [OPEN_QUESTIONS.md](./OPEN_QUESTIONS.md) 한 곳에 누적 기록하여 누락을 방지합니다.
@@ -59,11 +59,31 @@
   - General Platform: **Audit Log Streaming**, **Gateway**
 
 
-## 전 단계 백그라운드 워커·스케줄러·비동기 큐 공통 운영 불변식
+## 전 단계 백그라운드 워커·스케줄러·비동기 처리 공통 운영 불변식 (v3)
 
-모든 CE 백그라운드 잡(1-8단계 Cron 스케줄러 및 BullMQ 비동기 큐)은 다음 공통 운영 규칙을 따른다.
+모든 CE 백그라운드 작업(1-8단계 Cron 정기 작업과 아웃박스 소비자)은 v3에서 다음 공통 운영 규칙을 따른다.
 
-1. **멀티 파드 중복 실행 방지**: 모든 Cron 잡은 기존 `backend/src/lib/cron/cron-job.ts` 및 Redis 분산 락을 통해 단일 파드에서만 실행된다.
+1. **멀티 파드 중복 실행 방지**: 모든 정기 작업은 업스트림 Cron Manager(`CronJobName` 등록, 플릿 전체에서 정확히 한 번 실행)에 등록한다. 핸들러 안에 자체 락을 두지 않는다. 파드마다 필요한 로컬 상태(예: 소켓 정리)는 `startLocalRefresh`를 쓴다(09 R3).
 2. **항목별 에러 격리**: 단일 조직·프로젝트·계정 처리 실패가 전체 배치 중단으로 이어지지 않도록 항목별 `try/catch`로 격리하고 구조화 로그(`logger.warn`/`logger.error`)를 남긴다.
-3. **비동기 큐 멱등성·재시도·안전 폴백**: BullMQ 큐 작업(S3 녹화/로그 업로드, 쿼터 Webhook 알림 등)은 멱등성 키(Idempotency Key)와 지수 백오프 재시도(최대 3회)를 적용하며, 외부 스토리지/웹훅 최종 실패 시에도 핵심 요청을 차단하지 않고 DB 폴백 및 경고 로그로 안전하게 degrade한다.
-4. **알림 중복 억제(Dedup)**: 만료 임박 알림(SAML 인증서, SCIM 토큰) 및 쿼터 임계치 알림(80%/100%)은 Redis Dedup 키로 동일 임계치의 반복 발송을 억제한다.
+3. **비동기 부수 효과는 트랜잭셔널 아웃박스**: 녹화·로그 업로드, 쿼터 알림, 계정 삭제 후처리 같은 부수 효과는 `eventEmitterService.within(tx).emit`으로 같은 트랜잭션에 기록하고 소비자가 `Delivered`/`Retry`/`Failed`를 반환한다. 전달은 최소 한 번이므로 소비자는 멱등이어야 하며, 마지막 시도(`isFinalAttempt`)에 안전 폴백을 둔다(09 R2). 기능별 BullMQ 큐를 새로 만들지 않는다.
+4. **알림은 공용 Alert 모듈의 Provider**: 만료 임박(SAML 인증서, SCIM 토큰), 쿼터 임계치, 연결 상태 알림은 `services/alert`의 `IResourceAlertProvider`로 등록한다. 자체 발송과 Redis 중복 억제 키를 만들지 않는다(09 R4).
+
+## v3 재설계 (2026-12-11 확정, 구현 미착수)
+
+**문서 지도**
+- [09-upstream-reuse-redesign.md](./09-upstream-reuse-redesign.md): v3 목표 설계의 단일 기준. R1~R11(공용 모듈 재사용), 마이그레이션·테스트·적용 순서, 검증 결과(6장), 공식 저장소 대조(7장: 라이선스 판정, Agent Vault 보안 결함 S1~S10, 공식 API 정렬, PAM 게이트웨이, 승인 필드 대조). 01~08 본문과 충돌하면 이 문서가 우선합니다.
+- 01~08: 각 기능 명세. 본문이 v3 설계로 갱신되어 있고 문서 끝에 '구현 변경 대상'과 'v3 변경 이력'이 있습니다.
+- [OPEN_QUESTIONS.md](./OPEN_QUESTIONS.md): 결정 추적(현황판 포함). 남은 항목은 OQ-023(게이트웨이 스파이크)과 보류 중인 OQ-021(terraform 호환)뿐입니다.
+- [LOCAL_DEPLOYMENT_AND_AGENT_SKILLS.md](./LOCAL_DEPLOYMENT_AND_AGENT_SKILLS.md): 로컬 배포와 에이전트 연결 가이드(v3 변경 예고 포함).
+
+**주요 결정 요약**
+| 영역 | 결정 |
+|---|---|
+| 공용 모듈 | 감사(Recorder), 아웃박스, Cron Manager, Alert Provider, `approval-policy`, 접근 제어 도메인, `user_aliases`, `folder-commit`을 재사용하고 독자 설계를 삭제 |
+| 승인 | `secret-access` 재사용(레지스트리 등록과 오케스트레이션은 CE가 구현), `secret-change`(CE 리소스 등록)·`ce-pam-access`·`ce-agent-vault-request` 신설, 기존 `ce_approval_*` 삭제, 정책 비활성화 없음 |
+| 스토리지 | 공유 `object-storage` 모듈을 확장(`s3-compatible`, `azure-blob`, GCS는 S3 상호운용) 후 PAM·AV가 이전 |
+| MCP | 공식 `@infisical/mcp`를 수정 없이 사용(stdio), 백엔드 MCP 엔드포인트 제거 |
+| Agent Vault | 보안 결함 S1~S10 선수정, 공식 `/api/v1/agent-vault/...` 경로 정렬(기존은 별칭), 프록시 단위 CA 포워드 프록시 구현, 기본 트래픽 정책 `service-hosts` |
+| PAM | 정책 규칙·접근 단계 계약 선적용, 사설망은 공식 MIT `cli` 게이트웨이를 데이터 플레인으로(스파이크 후 확정) |
+| SCIM | 활성화에 이메일 도메인 인증과 활성 SAML/OIDC 설정을 요구(LDAP 단독은 불충족) |
+| 호환 | PITR, SCIM, SSO 설정은 공식 클라이언트 호환 대상 아님. terraform 호환은 보류 |
