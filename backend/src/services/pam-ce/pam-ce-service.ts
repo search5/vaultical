@@ -9,7 +9,9 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { TObjectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 
+import { TPamRecordingStorageInput, validatePamRecordingStorageInput } from "./pam-ce-ad-fns";
 import {
   createPamSessionBrokerRuntime,
   executeBrokeredSqlQuery,
@@ -29,7 +31,12 @@ import {
   isSqlStatementBlocked,
   validateResourceHostAndPort
 } from "./pam-ce-fns";
-import { createDualPamRecordingStorage, TS3PamRecordingStorageConfig } from "./pam-ce-recording-storage";
+import {
+  createPamRecordingStorageResolver,
+  describeStorageError,
+  PamRecordingsNamespace,
+  toPamObjectStorageConfig
+} from "./pam-ce-recording-storage";
 import { createPamCeScheduler } from "./pam-ce-scheduler";
 import {
   TPamAccountCredentials,
@@ -53,7 +60,7 @@ type TPamCeServiceDeps = {
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItemPrimary" | "deleteItem">;
-  s3RecordingConfig?: TS3PamRecordingStorageConfig | null;
+  objectStorage: Pick<TObjectStorageServiceFactory, "at">;
 };
 
 export type TPamCeServiceFactory = ReturnType<typeof pamCeServiceFactory>;
@@ -82,15 +89,20 @@ export const pamCeServiceFactory = ({
   orgPermissionService,
   kmsDataKeyService,
   keyStore,
-  s3RecordingConfig
+  objectStorage
 }: TPamCeServiceDeps) => {
-  const recordingStorage = createDualPamRecordingStorage(s3RecordingConfig);
+  const recordingStorage = createPamRecordingStorageResolver({
+    objectStorage,
+    getSettings: (orgId) => pamCeDAL.getRecordingSettings(orgId)
+  });
   const brokerRuntime = createPamSessionBrokerRuntime();
 
   const assertOrgMember = async (actor: TActorContext) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
-    if (!permission.can({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings }) &&
-        !permission.can({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Member })) {
+    if (
+      !permission.can({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings }) &&
+      !permission.can({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Member })
+    ) {
       throw new ForbiddenRequestError({ message: "You do not have permission to access PAM." });
     }
   };
@@ -120,15 +132,10 @@ export const pamCeServiceFactory = ({
     return decryptor({ cipherTextBlob });
   };
 
-  const encryptCredentials = async (
-    orgId: string,
-    creds: TPamAccountCredentials
-  ): Promise<Buffer> => encryptBuffer(orgId, Buffer.from(JSON.stringify(creds), "utf8"));
+  const encryptCredentials = async (orgId: string, creds: TPamAccountCredentials): Promise<Buffer> =>
+    encryptBuffer(orgId, Buffer.from(JSON.stringify(creds), "utf8"));
 
-  const decryptCredentials = async (
-    orgId: string,
-    blob: Buffer
-  ): Promise<TPamAccountCredentials> => {
+  const decryptCredentials = async (orgId: string, blob: Buffer): Promise<TPamAccountCredentials> => {
     const plain = (await decryptBuffer(orgId, blob)).toString("utf8");
     return JSON.parse(plain) as TPamAccountCredentials;
   };
@@ -307,8 +314,7 @@ export const pamCeServiceFactory = ({
     }
     const encryptedCredentials = await encryptCredentials(actor.org.id, input.credentials);
     const interval = input.rotationIntervalDays ?? null;
-    const nextRotationAt =
-      input.rotationEnabled && interval ? new Date(Date.now() + interval * 86_400_000) : null;
+    const nextRotationAt = input.rotationEnabled && interval ? new Date(Date.now() + interval * 86_400_000) : null;
 
     const row = await pamCeDAL.createAccount({
       orgId: actor.org.id,
@@ -514,8 +520,7 @@ export const pamCeServiceFactory = ({
       approverUserId: reviewerId,
       reviewComment: comment?.trim() || null,
       reviewedAt: now,
-      expiresAt:
-        decision === "approved" ? new Date(now.getTime() + existing.ttlMinutes * 60_000) : null
+      expiresAt: decision === "approved" ? new Date(now.getTime() + existing.ttlMinutes * 60_000) : null
     });
     return updated!;
   };
@@ -566,10 +571,7 @@ export const pamCeServiceFactory = ({
       }
       accessRequestId = grant.id;
       if (grant.expiresAt) {
-        const remainingMin = Math.max(
-          1,
-          Math.ceil((new Date(grant.expiresAt).getTime() - Date.now()) / 60_000)
-        );
+        const remainingMin = Math.max(1, Math.ceil((new Date(grant.expiresAt).getTime() - Date.now()) / 60_000));
         ttlMinutes = Math.min(ttlMinutes, remainingMin);
       }
     }
@@ -659,12 +661,7 @@ export const pamCeServiceFactory = ({
     if (!existing) throw new NotFoundError({ message: `PAM session '${sessionId}' not found.` });
 
     brokerRuntime.terminateSessionRuntime(sessionId);
-    const updated = await pamCeDAL.updateSessionStatus(
-      actor.org.id,
-      sessionId,
-      "terminated",
-      adminUserId
-    );
+    const updated = await pamCeDAL.updateSessionStatus(actor.org.id, sessionId, "terminated", adminUserId);
     await pamCeDAL.createSessionActivity({
       sessionId,
       orgId: actor.org.id,
@@ -782,11 +779,7 @@ export const pamCeServiceFactory = ({
   };
 
   // Phase 3: Activities & Dual-Storage Recordings
-  const listSessionActivities = async (
-    actor: TActorContext,
-    sessionId: string,
-    search?: string
-  ) => {
+  const listSessionActivities = async (actor: TActorContext, sessionId: string, search?: string) => {
     await assertOrgMember(actor);
     return pamCeDAL.listSessionActivities(actor.org.id, sessionId, search);
   };
@@ -941,11 +934,7 @@ export const pamCeServiceFactory = ({
       port: asset.port,
       connectionConfig: opts?.database ? { database: opts.database } : {}
     });
-    const updatedAsset = await pamCeDAL.markDiscoveredAssetImported(
-      actor.org.id,
-      asset.id,
-      resource.id
-    );
+    const updatedAsset = await pamCeDAL.markDiscoveredAssetImported(actor.org.id, asset.id, resource.id);
     return { resource, asset: updatedAsset ?? asset };
   };
 
@@ -1065,108 +1054,57 @@ export const pamCeServiceFactory = ({
     });
   };
 
+  const toPublicRecordingSettings = (row: {
+    recordingStorageBackend: string;
+    recordingRetentionDays: number;
+    recordingStorageType?: string | null;
+    storageAppConnectionId?: string | null;
+    storageBucket?: string | null;
+    storageRegion?: string | null;
+    storageKeyPrefix?: string | null;
+  }) => ({
+    recordingStorageBackend: row.recordingStorageBackend,
+    recordingRetentionDays: row.recordingRetentionDays,
+    recordingStorageType: row.recordingStorageType ?? null,
+    storageAppConnectionId: row.storageAppConnectionId ?? null,
+    storageBucket: row.storageBucket ?? null,
+    storageRegion: row.storageRegion ?? null,
+    storageKeyPrefix: row.storageKeyPrefix ?? null
+  });
+
   const getRecordingStorageSettings = async (actor: TActorContext) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings });
     const row = await pamCeDAL.getRecordingSettings(actor.org.id);
-    if (!row) {
-      return {
-        recordingStorageBackend: recordingStorage.getActiveBackend(),
-        recordingRetentionDays: 90,
-        s3Bucket: null,
-        s3Region: null,
-        s3Endpoint: null,
-        s3ForcePathStyle: false,
-        hasS3Credentials: false
-      };
-    }
-    return {
-      recordingStorageBackend: row.recordingStorageBackend,
-      recordingRetentionDays: row.recordingRetentionDays,
-      s3Bucket: row.s3Bucket ?? null,
-      s3Region: row.s3Region ?? null,
-      s3Endpoint: row.s3Endpoint ?? null,
-      s3ForcePathStyle: Boolean(row.s3ForcePathStyle),
-      hasS3Credentials: Boolean(row.encryptedS3Credentials)
-    };
+    return toPublicRecordingSettings(row ?? { recordingStorageBackend: "db", recordingRetentionDays: 90 });
   };
 
-  const upsertRecordingStorageSettings = async (
-    actor: TActorContext,
-    input: {
-      recordingStorageBackend: "db" | "s3";
-      recordingRetentionDays?: number;
-      s3Bucket?: string | null;
-      s3Region?: string | null;
-      s3Endpoint?: string | null;
-      s3ForcePathStyle?: boolean;
-      s3AccessKeyId?: string;
-      s3SecretAccessKey?: string;
-    }
-  ) => {
+  const upsertRecordingStorageSettings = async (actor: TActorContext, input: TPamRecordingStorageInput) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
-    if (input.recordingStorageBackend === "s3" && !input.s3Bucket?.trim()) {
-      throw new BadRequestError({ message: "s3Bucket is required when recordingStorageBackend is 's3'." });
-    }
-    let encryptedS3Credentials: Buffer | undefined;
-    if (input.s3AccessKeyId && input.s3SecretAccessKey) {
-      const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
-        type: KmsDataKey.Organization,
-        orgId: actor.org.id
-      });
-      encryptedS3Credentials = encryptor({
-        plainText: Buffer.from(
-          JSON.stringify({
-            accessKeyId: input.s3AccessKeyId,
-            secretAccessKey: input.s3SecretAccessKey
-          }),
-          "utf8"
-        )
-      }).cipherTextBlob;
-    }
+    const validated = validatePamRecordingStorageInput(input);
     const saved = await pamCeDAL.upsertRecordingSettings(actor.org.id, {
-      recordingStorageBackend: input.recordingStorageBackend,
-      recordingRetentionDays: Math.max(1, Math.min(3650, input.recordingRetentionDays ?? 90)),
-      s3Bucket: input.s3Bucket?.trim() || null,
-      s3Region: input.s3Region?.trim() || null,
-      s3Endpoint: input.s3Endpoint?.trim() || null,
-      s3ForcePathStyle: Boolean(input.s3ForcePathStyle),
-      ...(encryptedS3Credentials ? { encryptedS3Credentials } : {})
+      ...validated,
+      recordingStorageBackend: validated.recordingStorageBackend
     });
-    return {
-      recordingStorageBackend: saved.recordingStorageBackend,
-      recordingRetentionDays: saved.recordingRetentionDays,
-      s3Bucket: saved.s3Bucket ?? null,
-      s3Region: saved.s3Region ?? null,
-      s3Endpoint: saved.s3Endpoint ?? null,
-      s3ForcePathStyle: Boolean(saved.s3ForcePathStyle),
-      hasS3Credentials: Boolean(saved.encryptedS3Credentials)
-    };
+    return toPublicRecordingSettings(saved);
   };
 
-  const testRecordingStorageSettings = async (
-    actor: TActorContext,
-    input: { s3Endpoint?: string | null; s3Bucket?: string | null; s3Region?: string | null }
-  ) => {
+  // Writes nothing: listing the folder is what the storage's own check does, and it needs the same permissions the
+  // recordings do except the write, which a real session will report if it is missing.
+  const testRecordingStorageSettings = async (actor: TActorContext, input: TPamRecordingStorageInput) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
-    if (!input.s3Bucket?.trim()) {
-      return { ok: false, message: "S3 bucket name is required." };
-    }
-    const endpoint = input.s3Endpoint?.trim() || `https://s3.${input.s3Region || "us-east-1"}.amazonaws.com`;
+    const validated = validatePamRecordingStorageInput(input);
+    const config = toPamObjectStorageConfig(validated);
+    if (!config) return { ok: true, message: "Recordings stay in the database." };
     try {
-      const resp = await fetch(endpoint, { method: "HEAD", signal: AbortSignal.timeout(4000) });
-      return {
-        ok: resp.status < 500,
-        status: resp.status,
-        message: `Endpoint reachable (HTTP ${resp.status}).`
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        message: err instanceof Error ? err.message : "Failed to reach S3 endpoint."
-      };
+      const location = await objectStorage.at(config).forOrg(actor.org.id);
+      await location.namespace(PamRecordingsNamespace).listAccess();
+      return { ok: true, message: "The storage is reachable and can be listed." };
+    } catch (error) {
+      const described = describeStorageError(error);
+      return { ok: false, message: described instanceof Error ? described.message : "The storage check failed." };
     }
   };
 
@@ -1206,11 +1144,7 @@ export const pamCeServiceFactory = ({
     });
   };
 
-  const updateApprovalPolicy = async (
-    actor: TActorContext,
-    policyId: string,
-    updates: Record<string, unknown>
-  ) => {
+  const updateApprovalPolicy = async (actor: TActorContext, policyId: string, updates: Record<string, unknown>) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
     const updated = await pamCeDAL.updateApprovalPolicy(actor.org.id, policyId, updates);
@@ -1240,7 +1174,8 @@ export const pamCeServiceFactory = ({
     scheduler,
     resolveSessionTargetForWs,
     persistWsRecording,
-    getActiveRecordingBackend: () => recordingStorage.getActiveBackend(),
+    getActiveRecordingBackend: async (actor: TActorContext) =>
+      (await pamCeDAL.getRecordingSettings(actor.org.id))?.recordingStorageBackend ?? "db",
     listFolders,
     createFolder,
     updateFolder,

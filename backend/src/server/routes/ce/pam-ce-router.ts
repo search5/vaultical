@@ -52,6 +52,16 @@ const DevicePostureSnapshotSchema = z.object({
   mtlsCertValid: z.boolean().optional()
 });
 
+const RecordingStorageBodySchema = z.object({
+  recordingStorageBackend: z.enum(["db", "object-storage"]),
+  recordingStorageType: z.enum(["default", "external", "s3-compatible", "azure-blob"]).nullable().optional(),
+  storageAppConnectionId: z.string().uuid().nullable().optional(),
+  storageBucket: z.string().trim().max(255).nullable().optional(),
+  storageRegion: z.string().trim().max(64).nullable().optional(),
+  storageKeyPrefix: z.string().trim().max(255).nullable().optional(),
+  recordingRetentionDays: z.number().int().min(1).max(3650).optional()
+});
+
 const registerPamRoutes = async (
   server: FastifyZodProvider,
   { authModes, versionTag, hide }: { authModes: AuthMode[]; versionTag: "V1" | "V4"; hide: boolean }
@@ -129,7 +139,7 @@ const registerPamRoutes = async (
     onRequest: auth,
     handler: async (req) => ({
       resources: await server.services.pamCe.listResources(req.actor),
-      activeRecordingBackend: server.services.pamCe.getActiveRecordingBackend()
+      activeRecordingBackend: await server.services.pamCe.getActiveRecordingBackend(req.actor)
     })
   });
 
@@ -615,7 +625,7 @@ const registerPamRoutes = async (
         format: z.enum(["asciicast-v2", "sql-log", "web-log", "rdp-frames"]).default("asciicast-v2"),
         content: z.string().min(1),
         durationMs: z.number().int().min(0).optional(),
-        preferredBackend: z.enum(["db", "s3"]).optional()
+        preferredBackend: z.enum(["db", "object-storage"]).optional()
       })
     },
     onRequest: auth,
@@ -844,16 +854,7 @@ const registerPamRoutes = async (
     schema: {
       hide,
       operationId: `cePamUpsertRecordingStorage${versionTag}`,
-      body: z.object({
-        recordingStorageBackend: z.enum(["db", "s3"]),
-        recordingRetentionDays: z.number().int().min(1).max(3650).optional(),
-        s3Bucket: z.string().max(255).nullable().optional(),
-        s3Region: z.string().max(64).nullable().optional(),
-        s3Endpoint: z.string().max(512).nullable().optional(),
-        s3ForcePathStyle: z.boolean().optional(),
-        s3AccessKeyId: z.string().max(255).optional(),
-        s3SecretAccessKey: z.string().max(512).optional()
-      })
+      body: RecordingStorageBodySchema
     },
     onRequest: auth,
     handler: async (req) => ({
@@ -868,11 +869,7 @@ const registerPamRoutes = async (
     schema: {
       hide,
       operationId: `cePamTestRecordingStorage${versionTag}`,
-      body: z.object({
-        s3Endpoint: z.string().max(512).nullable().optional(),
-        s3Bucket: z.string().max(255).nullable().optional(),
-        s3Region: z.string().max(64).nullable().optional()
-      })
+      body: RecordingStorageBodySchema
     },
     onRequest: auth,
     handler: async (req) => server.services.pamCe.testRecordingStorageSettings(req.actor, req.body)

@@ -487,7 +487,8 @@ import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-d
 import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { oauth2SsoCeDALFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-dal";
 import { oauth2SsoCeServiceFactory } from "@app/services/oauth2-sso-ce/oauth2-sso-ce-service";
-import { objectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
+import { PamRecordingsNamespace } from "@app/services/pam-ce/pam-ce-recording-storage";
+import { objectStorageServiceFactory, TObjectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { offlineUsageReportDALFactory } from "@app/services/offline-usage-report/offline-usage-report-dal";
 import { offlineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
 import { oidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -2455,6 +2456,7 @@ export const registerRoutes = async (
 
   // approvalPolicyService is created after the services that open secret change requests, so it is bound later.
   const approvalPolicyServiceRef: { current?: TApprovalPolicyServiceFactory } = {};
+  const objectStorageRef: { current?: TObjectStorageServiceFactory } = {};
   const secretValidationRuleServiceRef: { current?: TSecretValidationRuleServiceFactory } = {};
   const requireApprovalPolicyService = () => {
     if (!approvalPolicyServiceRef.current) throw new Error("The approval policy service is not ready yet");
@@ -2975,16 +2977,12 @@ export const registerRoutes = async (
     orgPermissionService,
     kmsDataKeyService,
     keyStore,
-    s3RecordingConfig: process.env.CE_PAM_RECORDING_S3_BUCKET
-      ? {
-          bucket: process.env.CE_PAM_RECORDING_S3_BUCKET,
-          region: process.env.CE_PAM_RECORDING_S3_REGION || "us-east-1",
-          endpoint: process.env.CE_PAM_RECORDING_S3_ENDPOINT || undefined,
-          forcePathStyle: process.env.CE_PAM_RECORDING_S3_FORCE_PATH_STYLE === "true",
-          accessKeyId: process.env.CE_PAM_RECORDING_S3_ACCESS_KEY_ID || undefined,
-          secretAccessKey: process.env.CE_PAM_RECORDING_S3_SECRET_ACCESS_KEY || undefined
-        }
-      : null
+    objectStorage: {
+      at: (...args: Parameters<TObjectStorageServiceFactory["at"]>) => {
+        if (!objectStorageRef.current) throw new Error("Object storage is not ready yet");
+        return objectStorageRef.current.at(...args);
+      }
+    }
   });
 
   cronJob.register({
@@ -3907,7 +3905,8 @@ export const registerRoutes = async (
     instanceConfigService,
     keyStore
   });
-  objectStorageService.registerNamespaces([AgentVaultSessionLogsNamespace]);
+  objectStorageService.registerNamespaces([AgentVaultSessionLogsNamespace, PamRecordingsNamespace]);
+  objectStorageRef.current = objectStorageService;
   // Not awaited: a misconfigured instance bucket is logged, and must not hold up boot. Only pods that serve the API use
   // default storage, so only they check it.
   if (envConfig.isApiRunModeEnabled) {

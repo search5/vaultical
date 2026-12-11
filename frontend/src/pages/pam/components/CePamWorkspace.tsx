@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import {
+  ObjectStorageFields,
+  type TObjectStorageValue,
+  toObjectStorageBody
+} from "@app/components/object-storage/ObjectStorageFields";
 import { createNotification } from "@app/components/notifications";
 import {
   Alert,
@@ -1106,10 +1111,20 @@ const CePamSettingsAndPoliciesPanel = () => {
   const createPolicy = useCreateCePamApprovalPolicy();
   const deletePolicy = useDeleteCePamApprovalPolicy();
 
-  const [backend, setBackend] = useState<"db" | "s3">(storage?.recordingStorageBackend ?? "db");
-  const [bucket, setBucket] = useState(storage?.s3Bucket ?? "");
-  const [endpoint, setEndpoint] = useState(storage?.s3Endpoint ?? "");
-  const [region, setRegion] = useState(storage?.s3Region ?? "us-east-1");
+  const [backend, setBackend] = useState<"db" | "object-storage">(
+    storage?.recordingStorageBackend ?? "db"
+  );
+  const [storageValue, setStorageValue] = useState<TObjectStorageValue>({
+    type: storage?.recordingStorageType ?? "default",
+    appConnectionId: storage?.storageAppConnectionId ?? "",
+    bucket: storage?.storageBucket ?? "",
+    region: storage?.storageRegion ?? "us-east-1",
+    keyPrefix: storage?.storageKeyPrefix ?? ""
+  });
+  const storageBody = {
+    recordingStorageBackend: backend,
+    ...(backend === "object-storage" ? toObjectStorageBody(storageValue) : {})
+  };
   const [policyName, setPolicyName] = useState("");
   const [targetId, setTargetId] = useState("");
 
@@ -1119,48 +1134,27 @@ const CePamSettingsAndPoliciesPanel = () => {
       data-testid="ce-pam-settings-and-policies"
     >
       <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-        <span className="text-sm font-medium">Recording Storage (DB / S3 / RustFS)</span>
+        <span className="text-sm font-medium">Recording Storage</span>
         <div className="flex flex-wrap gap-2">
           <select
             className="h-9 rounded-md border border-border bg-container px-2 text-xs text-foreground"
             value={backend}
-            onChange={(e) => setBackend(e.target.value as "db" | "s3")}
+            onChange={(e) => setBackend(e.target.value as "db" | "object-storage")}
           >
             <option value="db">Database (Default)</option>
-            <option value="s3">External S3 / RustFS</option>
+            <option value="object-storage">Object storage</option>
           </select>
-          <Input
-            placeholder="S3 Bucket (e.g. pam-recordings)"
-            value={bucket}
-            onChange={(e) => setBucket(e.target.value)}
-            className="w-48"
-          />
-          <Input
-            placeholder="Endpoint (e.g. http://rustfs:9000)"
-            value={endpoint}
-            onChange={(e) => setEndpoint(e.target.value)}
-            className="w-52"
-          />
-          <Input
-            placeholder="Region"
-            value={region}
-            onChange={(e) => setRegion(e.target.value)}
-            className="w-28"
-          />
         </div>
+        {backend === "object-storage" && (
+          <ObjectStorageFields value={storageValue} onChange={setStorageValue} />
+        )}
         <div className="flex gap-2">
           <Button
             type="button"
             size="xs"
             variant="project"
             onClick={async () => {
-              await upsertStorage.mutateAsync({
-                recordingStorageBackend: backend,
-                s3Bucket: bucket || null,
-                s3Endpoint: endpoint || null,
-                s3Region: region || null,
-                s3ForcePathStyle: Boolean(endpoint)
-              });
+              await upsertStorage.mutateAsync(storageBody);
               createNotification({ text: "PAM recording storage settings saved.", type: "success" });
             }}
           >
@@ -1171,11 +1165,7 @@ const CePamSettingsAndPoliciesPanel = () => {
             size="xs"
             variant="outline"
             onClick={async () => {
-              const res = await testStorage.mutateAsync({
-                s3Bucket: bucket,
-                s3Endpoint: endpoint,
-                s3Region: region
-              });
+              const res = await testStorage.mutateAsync(storageBody);
               createNotification({
                 text: res.message,
                 type: res.ok ? "success" : "error"

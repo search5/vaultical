@@ -1,23 +1,40 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-
+import { ProjectType } from "@app/db/schemas";
 import { BadRequestError } from "@app/lib/errors";
+import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
+import { ObjectStorageError } from "@app/services/object-storage/object-storage-errors";
+import { defineStorageNamespace } from "@app/services/object-storage/object-storage-namespace-fns";
+import { TObjectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
+import {
+  ObjectStorageErrorReason,
+  ObjectStorageType,
+  TStorageConfig
+} from "@app/services/object-storage/object-storage-types";
 
 import { PAM_MAX_DB_RECORDING_BYTES } from "./pam-ce-fns";
-import {
-  TPamRecordingStorage,
-  TPamRecordingStorageSaveInput,
-  TPamRecordingStorageSaveResult,
-  TPamSessionRecordingRow
-} from "./pam-ce-types";
+import { TPamRecordingStorageSaveInput, TPamRecordingStorageSaveResult, TPamSessionRecordingRow } from "./pam-ce-types";
 
-export const createDbPamRecordingStorage = (
-  maxBytes = PAM_MAX_DB_RECORDING_BYTES
-): TPamRecordingStorage => ({
-  backend: "db",
+export const PamRecordingsNamespace = defineStorageNamespace({
+  id: "pam.session-recordings",
+  product: ProjectType.PAM,
+  path: "sessions/{sessionId}/recordings/{file}"
+});
+
+export type TPamRecordingSettings = {
+  recordingStorageBackend: string;
+  recordingStorageType?: string | null;
+  storageAppConnectionId?: string | null;
+  storageBucket?: string | null;
+  storageRegion?: string | null;
+  storageKeyPrefix?: string | null;
+  recordingRetentionDays?: number | null;
+};
+
+export const createDbPamRecordingStorage = (maxBytes = PAM_MAX_DB_RECORDING_BYTES) => ({
+  backend: "db" as const,
   save: async (input: TPamRecordingStorageSaveInput): Promise<TPamRecordingStorageSaveResult> => {
     if (input.cipherTextBlob.byteLength > maxBytes) {
       throw new BadRequestError({
-        message: `Session recording exceeds DB storage limit of ${maxBytes} bytes. Configure S3 storage backend for larger recordings.`
+        message: `Session recording exceeds DB storage limit of ${maxBytes} bytes. Configure object storage for larger recordings.`
       });
     }
     return {
@@ -27,7 +44,7 @@ export const createDbPamRecordingStorage = (
       sizeBytes: input.cipherTextBlob.byteLength
     };
   },
-  load: async (record) => {
+  load: async (record: Pick<TPamSessionRecordingRow, "encryptedBlob">) => {
     if (!record.encryptedBlob) {
       throw new BadRequestError({ message: "DB recording blob is missing." });
     }
@@ -35,115 +52,110 @@ export const createDbPamRecordingStorage = (
   }
 });
 
-export type TS3PamRecordingStorageConfig = {
-  bucket: string;
-  region: string;
-  endpoint?: string;
-  forcePathStyle?: boolean;
-  accessKeyId?: string;
-  secretAccessKey?: string;
-  keyPrefix?: string;
-};
-
-export const createS3PamRecordingStorage = (
-  cfg: TS3PamRecordingStorageConfig,
-  injectedClient?: Pick<S3Client, "send">
-): TPamRecordingStorage => {
-  const client =
-    injectedClient ??
-    new S3Client({
-      region: cfg.region,
-      ...(cfg.endpoint ? { endpoint: cfg.endpoint } : {}),
-      ...(cfg.forcePathStyle !== undefined ? { forcePathStyle: cfg.forcePathStyle } : {}),
-      ...(cfg.accessKeyId && cfg.secretAccessKey
-        ? {
-            credentials: {
-              accessKeyId: cfg.accessKeyId,
-              secretAccessKey: cfg.secretAccessKey
-            }
-          }
-        : {})
-    });
-
-  const prefix = (cfg.keyPrefix ?? "pam-recordings").replace(/^\/+|\/+$/g, "");
-
-  return {
-    backend: "s3",
-    save: async (input: TPamRecordingStorageSaveInput): Promise<TPamRecordingStorageSaveResult> => {
-      const key = `${prefix}/${input.orgId}/${input.sessionId}/${input.recordingId}.enc`;
-      await client.send(
-        new PutObjectCommand({
-          Bucket: cfg.bucket,
-          Key: key,
-          Body: input.cipherTextBlob,
-          ContentType: "application/octet-stream"
-        })
-      );
+export const toPamObjectStorageConfig = (settings: TPamRecordingSettings | null | undefined): TStorageConfig | null => {
+  if (!settings || settings.recordingStorageBackend !== "object-storage") return null;
+  const appConnectionId = settings.storageAppConnectionId ?? "";
+  const bucket = settings.storageBucket ?? "";
+  const keyPrefix = settings.storageKeyPrefix ?? null;
+  switch (settings.recordingStorageType) {
+    case "default":
+      return { storageType: ObjectStorageType.Default };
+    case "external":
       return {
-        storageBackend: "s3",
-        encryptedBlob: null,
-        storageUri: `s3://${cfg.bucket}/${key}`,
-        sizeBytes: input.cipherTextBlob.byteLength
+        storageType: ObjectStorageType.External,
+        appConnectionId,
+        bucket,
+        region: (settings.storageRegion ?? "us-east-1") as AWSRegion,
+        keyPrefix,
+        projectType: ProjectType.PAM
       };
-    },
-    load: async (
-      record: Pick<TPamSessionRecordingRow, "storageBackend" | "encryptedBlob" | "storageUri">
-    ): Promise<Buffer> => {
-      if (!record.storageUri || !record.storageUri.startsWith("s3://")) {
-        throw new BadRequestError({ message: "Invalid S3 recording URI." });
-      }
-      const withoutScheme = record.storageUri.slice("s3://".length);
-      const slashIdx = withoutScheme.indexOf("/");
-      if (slashIdx === -1) {
-        throw new BadRequestError({ message: "Malformed S3 recording URI." });
-      }
-      const bucket = withoutScheme.slice(0, slashIdx);
-      const key = withoutScheme.slice(slashIdx + 1);
-      const resp = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-      if (!resp.Body) {
-        throw new BadRequestError({ message: "Empty S3 recording response body." });
-      }
-      const bytes = await resp.Body.transformToByteArray();
-      return Buffer.from(bytes);
-    }
-  };
+    case "s3-compatible":
+      return { storageType: ObjectStorageType.S3Compatible, appConnectionId, bucket, keyPrefix };
+    case "azure-blob":
+      return { storageType: ObjectStorageType.AzureBlob, appConnectionId, container: bucket, keyPrefix };
+    default:
+      return null;
+  }
 };
 
-export const createDualPamRecordingStorage = (
-  s3Config?: TS3PamRecordingStorageConfig | null,
-  s3Client?: Pick<S3Client, "send">
-) => {
-  const dbStorage = createDbPamRecordingStorage();
-  const s3Storage = s3Config?.bucket ? createS3PamRecordingStorage(s3Config, s3Client) : null;
+const REASON_MESSAGE: Record<ObjectStorageErrorReason, string> = {
+  [ObjectStorageErrorReason.Temporary]: "The recording storage did not answer. Try again in a moment.",
+  [ObjectStorageErrorReason.CredentialsInvalid]: "The recording storage rejected its credentials.",
+  [ObjectStorageErrorReason.AccessDenied]:
+    "The recording storage denied access. Check the permissions of its credentials.",
+  [ObjectStorageErrorReason.BucketNotFound]: "The recording storage bucket or container was not found.",
+  [ObjectStorageErrorReason.Rejected]: "The recording storage rejected the request.",
+  [ObjectStorageErrorReason.ConnectionInvalid]: "The app connection used for recording storage is missing or invalid.",
+  [ObjectStorageErrorReason.Unconfigured]: "This instance has no default object storage configured."
+};
 
-  return {
-    getActiveBackend: (): "db" | "s3" => (s3Storage ? "s3" : "db"),
-    save: async (
-      input: TPamRecordingStorageSaveInput,
-      preferredBackend?: "db" | "s3"
-    ): Promise<TPamRecordingStorageSaveResult> => {
-      if (preferredBackend === "s3" || (!preferredBackend && s3Storage)) {
-        if (!s3Storage) {
-          throw new BadRequestError({
-            message: "S3 recording storage backend is requested but not configured."
-          });
-        }
-        return s3Storage.save(input);
+export const describeStorageError = (error: unknown) =>
+  error instanceof ObjectStorageError ? new BadRequestError({ message: REASON_MESSAGE[error.reason] }) : error;
+
+export const createPamRecordingStorageResolver = ({
+  objectStorage,
+  getSettings
+}: {
+  objectStorage: Pick<TObjectStorageServiceFactory, "at">;
+  getSettings: (orgId: string) => Promise<TPamRecordingSettings | null>;
+}) => {
+  const dbStorage = createDbPamRecordingStorage();
+
+  const folderFor = async (config: TStorageConfig, orgId: string, sessionId: string) => {
+    const location = await objectStorage.at(config).forOrg(orgId);
+    return location.namespace(PamRecordingsNamespace).folder({ sessionId });
+  };
+
+  const save = async (
+    input: TPamRecordingStorageSaveInput,
+    preferredBackend?: "db" | "object-storage"
+  ): Promise<TPamRecordingStorageSaveResult> => {
+    const settings = await getSettings(input.orgId);
+    const config = preferredBackend === "db" ? null : toPamObjectStorageConfig(settings);
+    if (!config) {
+      if (preferredBackend === "object-storage") {
+        throw new BadRequestError({ message: "Object storage is requested for recordings but is not configured." });
       }
       return dbStorage.save(input);
-    },
-    load: async (
-      record: Pick<TPamSessionRecordingRow, "storageBackend" | "encryptedBlob" | "storageUri">
-    ): Promise<Buffer> => {
-      if (record.storageBackend === "s3") {
-        if (!s3Storage) {
-          throw new BadRequestError({
-            message: "Recording is stored in S3, but S3 storage backend is not configured."
-          });
-        }
-        return s3Storage.load(record);
-      }
-      return dbStorage.load(record);
+    }
+    try {
+      const folder = await folderFor(config, input.orgId, input.sessionId);
+      const { key } = await folder.put({
+        name: `${input.recordingId}.enc`,
+        body: input.cipherTextBlob,
+        retentionDays: settings?.recordingRetentionDays
+      });
+      return {
+        storageBackend: "object-storage",
+        encryptedBlob: null,
+        storageUri: key,
+        sizeBytes: input.cipherTextBlob.byteLength
+      };
+    } catch (error) {
+      throw describeStorageError(error);
     }
   };
+
+  const load = async (
+    record: Pick<TPamSessionRecordingRow, "orgId" | "sessionId" | "storageBackend" | "encryptedBlob" | "storageUri">
+  ): Promise<Buffer> => {
+    if (record.storageBackend === "db") return dbStorage.load(record);
+    if (record.storageBackend !== "object-storage") {
+      throw new BadRequestError({
+        message: "This recording was stored with the old S3 settings, which are no longer supported."
+      });
+    }
+    const config = toPamObjectStorageConfig(await getSettings(record.orgId));
+    if (!config || !record.storageUri) {
+      throw new BadRequestError({ message: "Recording object storage is not configured for this organization." });
+    }
+    try {
+      const folder = await folderFor(config, record.orgId, record.sessionId);
+      return await folder.get(record.storageUri);
+    } catch (error) {
+      throw describeStorageError(error);
+    }
+  };
+
+  return { save, load };
 };

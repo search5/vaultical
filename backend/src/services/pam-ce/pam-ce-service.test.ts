@@ -93,7 +93,8 @@ describe("pam-ce-service", () => {
       pamCeDAL: dal,
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
-      keyStore: makeKeyStore()
+      keyStore: makeKeyStore(),
+      objectStorage: { at: vi.fn() } as never
     });
 
     const created = await svc.createAccount(makeActor(), {
@@ -148,7 +149,8 @@ describe("pam-ce-service", () => {
       pamCeDAL: dal,
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
-      keyStore: makeKeyStore()
+      keyStore: makeKeyStore(),
+      objectStorage: { at: vi.fn() } as never
     });
 
     // Fails posture check
@@ -207,7 +209,8 @@ describe("pam-ce-service", () => {
       pamCeDAL: dal,
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
-      keyStore: makeKeyStore()
+      keyStore: makeKeyStore(),
+      objectStorage: { at: vi.fn() } as never
     });
 
     await expect(svc.executeSessionSql(makeActor(), "sess-1", "DROP DATABASE prod;")).rejects.toThrow(
@@ -218,7 +221,7 @@ describe("pam-ce-service", () => {
     );
   });
 
-  it("saves and decrypts encrypted session recordings via dual storage", async () => {
+  it("saves and decrypts encrypted session recordings in the database when the org has no object storage", async () => {
     let savedRow: Record<string, unknown> | null = null;
     const dal = {
       findSessionById: vi.fn().mockResolvedValue({ id: "sess-1", orgId: "org-1" }),
@@ -226,14 +229,16 @@ describe("pam-ce-service", () => {
         savedRow = { ...data, createdAt: now };
         return savedRow;
       }),
-      findLatestSessionRecording: vi.fn(async () => savedRow)
+      findLatestSessionRecording: vi.fn(async () => savedRow),
+      getRecordingSettings: vi.fn(async () => null)
     } as unknown as TPamCeDALFactory;
 
     const svc = pamCeServiceFactory({
       pamCeDAL: dal,
       orgPermissionService: makePerm(true),
       kmsDataKeyService: makeKms(),
-      keyStore: makeKeyStore()
+      keyStore: makeKeyStore(),
+      objectStorage: { at: vi.fn() } as never
     });
 
     const stored = await svc.saveSessionRecording(makeActor(), "sess-1", {
@@ -246,5 +251,50 @@ describe("pam-ce-service", () => {
     const loaded = await svc.getSessionRecording(makeActor(), "sess-1");
     expect(loaded.content).toContain('"version":2');
     expect(loaded.content).toContain("$ id");
+  });
+
+  it("stores a recording in the org's object storage and reads it back by key", async () => {
+    let savedRow: Record<string, unknown> | null = null;
+    const store = new Map<string, Buffer>();
+    const dal = {
+      findSessionById: vi.fn().mockResolvedValue({ id: "sess-1", orgId: "org-1" }),
+      createSessionRecording: vi.fn(async (data: Record<string, unknown>) => {
+        savedRow = { ...data, orgId: "org-1", createdAt: now };
+        return savedRow;
+      }),
+      findLatestSessionRecording: vi.fn(async () => savedRow),
+      getRecordingSettings: vi.fn(async () => ({
+        recordingStorageBackend: "object-storage",
+        recordingStorageType: "default",
+        recordingRetentionDays: 30
+      }))
+    } as unknown as TPamCeDALFactory;
+    const folder = {
+      put: vi.fn(async ({ name, body }: { name: string; body: Buffer }) => {
+        store.set(`f/${name}`, body);
+        return { key: `f/${name}` };
+      }),
+      get: vi.fn(async (key: string) => store.get(key) as Buffer)
+    };
+    const objectStorage = {
+      at: vi.fn(() => ({ forOrg: async () => ({ namespace: () => ({ folder: () => folder }) }) }))
+    };
+
+    const svc = pamCeServiceFactory({
+      pamCeDAL: dal,
+      orgPermissionService: makePerm(true),
+      kmsDataKeyService: makeKms(),
+      keyStore: makeKeyStore(),
+      objectStorage: objectStorage as never
+    });
+
+    const stored = await svc.saveSessionRecording(makeActor(), "sess-1", {
+      format: "asciicast-v2",
+      content: "recorded output",
+      durationMs: 10
+    });
+    expect(stored.storageBackend).toBe("object-storage");
+    expect(store.size).toBe(1);
+    expect((await svc.getSessionRecording(makeActor(), "sess-1")).content).toBe("recorded output");
   });
 });

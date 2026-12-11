@@ -1,0 +1,5 @@
+category: config
+impactLevel: medium
+title: PAM recording storage uses the shared object storage and the CE_PAM_RECORDING_S3_* variables are ignored
+description: The CE_PAM_RECORDING_S3_* environment variables no longer apply and the per-organization S3 settings in ce_pam_settings are dropped, so organizations that stored recordings in S3 are switched back to the database. Recordings already written to S3 can no longer be opened.
+action: Remove the CE_PAM_RECORDING_S3_* variables and choose object storage again under PAM recording storage, using an AWS, S3-compatible or Azure Blob Storage app connection. Export any S3 recordings you still need first.

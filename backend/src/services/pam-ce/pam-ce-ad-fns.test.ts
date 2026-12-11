@@ -9,22 +9,47 @@ describe("pam-ce-ad-fns (Stage 7 AD & Recording Storage TDD)", () => {
     expect(buf.length).toBe('"P@ss1234!"'.length * 2);
   });
 
-  it("validates S3 recording storage settings and requires bucket when backend is s3", () => {
+  it("requires a connection and a bucket for every object storage type but the default", () => {
     expect(() =>
       validatePamRecordingStorageInput({
-        recordingStorageBackend: "s3",
-        recordingRetentionDays: 90,
-        s3Bucket: ""
+        recordingStorageBackend: "object-storage",
+        recordingStorageType: "s3-compatible"
       })
-    ).toThrow(/bucket/i);
+    ).toThrow(/connection/i);
+    expect(() =>
+      validatePamRecordingStorageInput({
+        recordingStorageBackend: "object-storage",
+        recordingStorageType: "azure-blob",
+        storageAppConnectionId: "c1"
+      })
+    ).toThrow(/container/i);
+    expect(() => validatePamRecordingStorageInput({ recordingStorageBackend: "object-storage" })).toThrow(
+      /storage type/i
+    );
 
     const ok = validatePamRecordingStorageInput({
-      recordingStorageBackend: "s3",
-      recordingRetentionDays: 180,
-      s3Bucket: "pam-recordings",
-      s3Region: "us-east-1"
+      recordingStorageBackend: "object-storage",
+      recordingStorageType: "external",
+      storageAppConnectionId: "c1",
+      storageBucket: " pam-recordings ",
+      storageRegion: "eu-west-1",
+      recordingRetentionDays: 180
     });
-    expect(ok.recordingStorageBackend).toBe("s3");
-    expect(ok.recordingRetentionDays).toBe(180);
+    expect(ok).toMatchObject({
+      recordingStorageType: "external",
+      storageBucket: "pam-recordings",
+      storageRegion: "eu-west-1",
+      recordingRetentionDays: 180
+    });
+  });
+
+  it("clears the storage fields when recordings stay in the database", () => {
+    expect(
+      validatePamRecordingStorageInput({
+        recordingStorageBackend: "db",
+        recordingStorageType: "default",
+        storageBucket: "ignored"
+      })
+    ).toMatchObject({ recordingStorageType: null, storageBucket: null, storageAppConnectionId: null });
   });
 });

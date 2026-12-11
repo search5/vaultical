@@ -111,7 +111,7 @@ export type TCePamSessionRecording = {
   id: string;
   sessionId: string;
   format: "asciicast-v2" | "sql-log" | "web-log" | "rdp-frames";
-  storageBackend: "db" | "s3";
+  storageBackend: "db" | "object-storage";
   storageUri: string | null;
   sizeBytes: number;
   durationMs: number;
@@ -251,7 +251,7 @@ export const useCePamResources = () =>
     queryFn: async () => {
       const { data } = await apiRequest.get<{
         resources: TCePamResource[];
-        activeRecordingBackend: "db" | "s3";
+        activeRecordingBackend: "db" | "object-storage";
       }>("/api/v1/ce/pam/resources");
       return data;
     }
@@ -344,13 +344,7 @@ export const useCreateCePamAccount = () => {
 export const useRotateCePamAccount = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      id,
-      skipRemoteUpdate
-    }: {
-      id: string;
-      skipRemoteUpdate?: boolean;
-    }) => {
+    mutationFn: async ({ id, skipRemoteUpdate }: { id: string; skipRemoteUpdate?: boolean }) => {
       const { data } = await apiRequest.post<{ account: TCePamAccount; rotatedAt: string }>(
         `/api/v1/ce/pam/accounts/${id}/rotate`,
         { skipRemoteUpdate }
@@ -798,13 +792,23 @@ export const useUpdateCePamPosturePolicy = () => {
 };
 
 export type TCePamRecordingStorageSettings = {
-  recordingStorageBackend: "db" | "s3";
+  recordingStorageBackend: "db" | "object-storage";
   recordingRetentionDays: number;
-  s3Bucket: string | null;
-  s3Region: string | null;
-  s3Endpoint: string | null;
-  s3ForcePathStyle: boolean;
-  hasS3Credentials: boolean;
+  recordingStorageType: "default" | "external" | "s3-compatible" | "azure-blob" | null;
+  storageAppConnectionId: string | null;
+  storageBucket: string | null;
+  storageRegion: string | null;
+  storageKeyPrefix: string | null;
+};
+
+export type TCePamRecordingStorageBody = {
+  recordingStorageBackend: "db" | "object-storage";
+  recordingRetentionDays?: number;
+  recordingStorageType?: TCePamRecordingStorageSettings["recordingStorageType"];
+  storageAppConnectionId?: string | null;
+  storageBucket?: string | null;
+  storageRegion?: string | null;
+  storageKeyPrefix?: string | null;
 };
 
 export const useCePamRecordingStorageSettings = () =>
@@ -821,16 +825,7 @@ export const useCePamRecordingStorageSettings = () =>
 export const useUpsertCePamRecordingStorageSettings = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: {
-      recordingStorageBackend: "db" | "s3";
-      recordingRetentionDays?: number;
-      s3Bucket?: string | null;
-      s3Region?: string | null;
-      s3Endpoint?: string | null;
-      s3ForcePathStyle?: boolean;
-      s3AccessKeyId?: string;
-      s3SecretAccessKey?: string;
-    }) => {
+    mutationFn: async (body: TCePamRecordingStorageBody) => {
       const { data } = await apiRequest.put<{ settings: TCePamRecordingStorageSettings }>(
         "/api/v1/ce/pam/settings/recording-storage",
         body
@@ -843,12 +838,8 @@ export const useUpsertCePamRecordingStorageSettings = () => {
 
 export const useTestCePamRecordingStorageSettings = () =>
   useMutation({
-    mutationFn: async (body: {
-      s3Endpoint?: string | null;
-      s3Bucket?: string | null;
-      s3Region?: string | null;
-    }) => {
-      const { data } = await apiRequest.post<{ ok: boolean; status?: number; message: string }>(
+    mutationFn: async (body: TCePamRecordingStorageBody) => {
+      const { data } = await apiRequest.post<{ ok: boolean; message: string }>(
         "/api/v1/ce/pam/settings/recording-storage/test",
         body
       );

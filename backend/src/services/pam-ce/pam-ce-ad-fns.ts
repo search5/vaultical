@@ -7,31 +7,57 @@ export const encodeAdUnicodePwd = (password: string): Buffer => {
   return Buffer.from(`"${password}"`, "utf16le");
 };
 
-export const validatePamRecordingStorageInput = (input: {
-  recordingStorageBackend: "db" | "s3";
+export type TPamRecordingStorageInput = {
+  recordingStorageBackend: "db" | "object-storage";
+  recordingStorageType?: "default" | "external" | "s3-compatible" | "azure-blob" | null;
+  storageAppConnectionId?: string | null;
+  storageBucket?: string | null;
+  storageRegion?: string | null;
+  storageKeyPrefix?: string | null;
   recordingRetentionDays?: number;
-  s3Bucket?: string | null;
-  s3Region?: string | null;
-  s3Endpoint?: string | null;
-  s3ForcePathStyle?: boolean;
-}) => {
+};
+
+export const validatePamRecordingStorageInput = (input: TPamRecordingStorageInput) => {
   const retentionDays = input.recordingRetentionDays ?? 90;
   if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) {
     throw new BadRequestError({
       message: "recordingRetentionDays must be an integer between 1 and 3650."
     });
   }
-  if (input.recordingStorageBackend === "s3" && !input.s3Bucket?.trim()) {
-    throw new BadRequestError({
-      message: "s3Bucket is required when recordingStorageBackend is 's3'."
-    });
-  }
-  return {
+  const none = {
     recordingStorageBackend: input.recordingStorageBackend,
     recordingRetentionDays: retentionDays,
-    s3Bucket: input.s3Bucket?.trim() || null,
-    s3Region: input.s3Region?.trim() || "us-east-1",
-    s3Endpoint: input.s3Endpoint?.trim() || null,
-    s3ForcePathStyle: Boolean(input.s3ForcePathStyle)
+    recordingStorageType: null,
+    storageAppConnectionId: null,
+    storageBucket: null,
+    storageRegion: null,
+    storageKeyPrefix: null
+  };
+  if (input.recordingStorageBackend === "db") return none;
+
+  const type = input.recordingStorageType;
+  if (!type) throw new BadRequestError({ message: "Choose a storage type for object storage recordings." });
+  if (type === "default") return { ...none, recordingStorageType: type };
+
+  if (!input.storageAppConnectionId) {
+    throw new BadRequestError({ message: "An app connection is required for this storage type." });
+  }
+  const bucket = input.storageBucket?.trim();
+  if (!bucket) {
+    throw new BadRequestError({
+      message: type === "azure-blob" ? "A container name is required." : "A bucket name is required."
+    });
+  }
+  const region = input.storageRegion?.trim();
+  if (type === "external" && !region) {
+    throw new BadRequestError({ message: "A region is required for an AWS bucket." });
+  }
+  return {
+    ...none,
+    recordingStorageType: type,
+    storageAppConnectionId: input.storageAppConnectionId,
+    storageBucket: bucket,
+    storageRegion: type === "external" ? (region ?? null) : null,
+    storageKeyPrefix: input.storageKeyPrefix?.trim() || null
   };
 };

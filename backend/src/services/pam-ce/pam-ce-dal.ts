@@ -891,47 +891,21 @@ export const pamCeDALFactory = (db: TDbClient) => {
   const upsertRecordingSettings = async (
     orgId: string,
     data: {
-      recordingStorageBackend: "db" | "s3";
+      recordingStorageBackend: "db" | "object-storage";
       recordingRetentionDays: number;
-      s3Bucket?: string | null;
-      s3Region?: string | null;
-      s3Endpoint?: string | null;
-      s3ForcePathStyle?: boolean;
-      encryptedS3Credentials?: Buffer | null;
+      recordingStorageType: string | null;
+      storageAppConnectionId: string | null;
+      storageBucket: string | null;
+      storageRegion: string | null;
+      storageKeyPrefix: string | null;
     }
   ) => {
-    const existing = await db("ce_pam_settings").where({ orgId }).first();
-    if (existing) {
-      const [updated] = await db("ce_pam_settings")
-        .where({ orgId })
-        .update({
-          recordingStorageBackend: data.recordingStorageBackend,
-          recordingRetentionDays: data.recordingRetentionDays,
-          s3Bucket: data.s3Bucket ?? null,
-          s3Region: data.s3Region ?? null,
-          s3Endpoint: data.s3Endpoint ?? null,
-          s3ForcePathStyle: Boolean(data.s3ForcePathStyle),
-          ...(data.encryptedS3Credentials !== undefined
-            ? { encryptedS3Credentials: data.encryptedS3Credentials }
-            : {}),
-          updated_at: new Date()
-        })
-        .returning("*");
-      return updated;
-    }
-    const [inserted] = await db("ce_pam_settings")
-      .insert({
-        orgId,
-        recordingStorageBackend: data.recordingStorageBackend,
-        recordingRetentionDays: data.recordingRetentionDays,
-        s3Bucket: data.s3Bucket ?? null,
-        s3Region: data.s3Region ?? null,
-        s3Endpoint: data.s3Endpoint ?? null,
-        s3ForcePathStyle: Boolean(data.s3ForcePathStyle),
-        encryptedS3Credentials: data.encryptedS3Credentials ?? null
-      })
+    const [saved] = await db("ce_pam_settings")
+      .insert({ orgId, ...data })
+      .onConflict("orgId")
+      .merge({ ...data, updated_at: new Date() })
       .returning("*");
-    return inserted;
+    return saved;
   };
 
   const listApprovalPolicies = async (orgId: string) =>

@@ -16,7 +16,7 @@ export type TPamHealthStatus = "unknown" | "healthy" | "unhealthy";
 export type TPamAccessRequestStatus = "pending" | "approved" | "rejected" | "expired";
 export type TPamSessionStatus = "active" | "ended" | "terminated" | "expired";
 export type TPamRecordingFormat = "asciicast-v2" | "sql-log" | "web-log" | "rdp-frames";
-export type TPamRecordingStorageBackend = "db" | "s3";
+export type TPamRecordingStorageBackend = "db" | "object-storage";
 
 export type TPamFolderRow = {
   id: string;
@@ -222,10 +222,4 @@ export type TPamRecordingStorageSaveResult = {
   encryptedBlob: Buffer | null;
   storageUri: string | null;
   sizeBytes: number;
-};
-
-export type TPamRecordingStorage = {
-  backend: TPamRecordingStorageBackend;
-  save: (input: TPamRecordingStorageSaveInput) => Promise<TPamRecordingStorageSaveResult>;
-  load: (record: Pick<TPamSessionRecordingRow, "storageBackend" | "encryptedBlob" | "storageUri">) => Promise<Buffer>;
 };
