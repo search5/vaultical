@@ -22,7 +22,6 @@
 | 6 | **SCIM 2.0** | [06-scim.md](./06-scim.md) | 완료 (단위 테스트 12건 + Podman/Playwright E2E + 스크린샷 4장) | SCIM 2.0 토큰 관리 및 Users/Groups 자동 프로비저닝 API 구현 |
 | 7 | **PAM (Privileged Access Manager)** | [07-pam.md](./07-pam.md) | 완료 (v1.5: 11종 리소스 + 웹 SSH/WASM RDP + Data Explorer + Asciicast 플레이어 + Cron 3종 + 사이드바 전 페이지 + LDAP/Cloud Discovery + 통합 CLI, 단위 16건 + 11종 실전 컨테이너 E2E + 스크린샷 10장) | 특권 리소스·계정 볼팅, JIT 승인, 웹+네이티브 11종 DB/인프라 브로커링, DB/S3 녹화, 자동 탐색·Posture |
 | 8 | **Agent Vault** | [08-agent-vault.md](./08-agent-vault.md) | 완료 (v1.3: Phase 1-4 + OAuth 자동 주입·Webhook 훅·스킬 패스워드/변수 무노출 실행 + 전 페이지 + Cron 2종 + CLI `exec`/`serve`/`list`/`skill`, 단위 9건 + Mock LLM/OAuth/Webhook/Skill/CLI E2E + 스크린샷 6장) | AI 에이전트용 자격 증명 무노출 HTTP 브로커 프록시(SSRF 방어), 번들·위임·OAuth, 스킬/훅, LLM 사용량·쿼터 통제 |
-
 | 10 | **시크릿 변경 승인 CE 대체 구현** | [10-secret-change-ce.md](./10-secret-change-ce.md) | 명세 확정, P1(정책 조회) 완료 | `ee/` 승인 서비스를 쓰는 비-ee 소비자 약 10곳을 CE 소유 구현으로 교체 |
 
 ## 공통 기술 기준
