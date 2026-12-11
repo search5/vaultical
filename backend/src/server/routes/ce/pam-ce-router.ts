@@ -92,9 +92,16 @@ const registerPamRoutes = async (
       })
     },
     onRequest: auth,
-    handler: async (req) => ({
-      folder: await server.services.pamCe.createFolder(req.actor, req.body)
-    })
+    handler: async (req) => {
+      const folder = await server.services.pamCe.createFolder(req.actor, req.body);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_FOLDER_CREATE,
+          metadata: { folderId: folder.id, name: folder.name, description: folder.description }
+        }
+      });
+      return { folder };
+    }
   });
 
   server.route({
@@ -112,9 +119,16 @@ const registerPamRoutes = async (
       })
     },
     onRequest: auth,
-    handler: async (req) => ({
-      folder: await server.services.pamCe.updateFolder(req.actor, req.params.id, req.body)
-    })
+    handler: async (req) => {
+      const folder = await server.services.pamCe.updateFolder(req.actor, req.params.id, req.body);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_FOLDER_UPDATE,
+          metadata: { folderId: folder.id, name: folder.name, description: folder.description }
+        }
+      });
+      return { folder };
+    }
   });
 
   server.route({
@@ -127,7 +141,13 @@ const registerPamRoutes = async (
       params: z.object({ id: z.string().uuid() })
     },
     onRequest: auth,
-    handler: async (req) => server.services.pamCe.deleteFolder(req.actor, req.params.id)
+    handler: async (req) => {
+      const result = await server.services.pamCe.deleteFolder(req.actor, req.params.id);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: { type: EventType.PAM_FOLDER_DELETE, metadata: { folderId: req.params.id, folderName: result.name } }
+      });
+      return { deleted: result.deleted };
+    }
   });
 
   // Phase 1: Resources & Heartbeat
@@ -379,9 +399,16 @@ const registerPamRoutes = async (
       })
     },
     onRequest: auth,
-    handler: async (req) => ({
-      template: await server.services.pamCe.createTemplate(req.actor, req.body)
-    })
+    handler: async (req) => {
+      const template = await server.services.pamCe.createTemplate(req.actor, req.body);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_ACCOUNT_TEMPLATE_CREATE,
+          metadata: { templateId: template.id, name: template.name, accountType: template.resourceType }
+        }
+      });
+      return { template };
+    }
   });
 
   server.route({
@@ -398,9 +425,16 @@ const registerPamRoutes = async (
       })
     },
     onRequest: auth,
-    handler: async (req) => ({
-      template: await server.services.pamCe.updateTemplate(req.actor, req.params.id, req.body)
-    })
+    handler: async (req) => {
+      const template = await server.services.pamCe.updateTemplate(req.actor, req.params.id, req.body);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_ACCOUNT_TEMPLATE_UPDATE,
+          metadata: { templateId: template.id, name: template.name }
+        }
+      });
+      return { template };
+    }
   });
 
   server.route({
@@ -413,7 +447,16 @@ const registerPamRoutes = async (
       params: z.object({ id: z.string().uuid() })
     },
     onRequest: auth,
-    handler: async (req) => server.services.pamCe.deleteTemplate(req.actor, req.params.id)
+    handler: async (req) => {
+      const result = await server.services.pamCe.deleteTemplate(req.actor, req.params.id);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_ACCOUNT_TEMPLATE_DELETE,
+          metadata: { templateId: req.params.id, name: result.name }
+        }
+      });
+      return { deleted: result.deleted };
+    }
   });
 
   // Phase 2: Session Tickets, Active Sessions, Web SQL & Native TCP

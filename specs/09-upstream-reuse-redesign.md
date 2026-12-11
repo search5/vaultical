@@ -453,5 +453,5 @@ OQ-015: 처음에는 "현재 유지"를 "기존 S3 클라이언트 유지"로 �
 ### 7.12 PAM 감사 이벤트 Recorder 전환 현황 (2026-12-11)
 
 - `pam-ce-router.ts`의 레거시 `auditLog.createAuditLog` + `UPDATE_ORG` 우회 2건을 `auditLogRecorderService.record`로 교체했다. 업스트림에 없는 리소스 생성만 CE 전용 이벤트 `CE_PAM_RESOURCE_CREATE`(`ce-pam-resource-create`)로 추가했고, 로테이션(`PAM_ACCOUNT_ROTATE_CREDENTIALS`), 세션 시작(`PAM_SESSION_START`, 티켓 발급 시점), 세션 강제 종료(`PAM_SESSION_TERMINATE`)는 기존 매뉴얼 이벤트를 쓴다.
-- 미구현: 세션 종료(`PAM_SESSION_END`), 계정·폴더·템플릿·멤버십 CRUD, 접근 요청 생성·리뷰(공용 승인 모듈 이벤트와의 대응), 디바이스 포스처 검사, 탐색 소스 이벤트.
-
+- 미구현: 세션 종료(`PAM_SESSION_END`), 계정·멤버십 CRUD, 접근 요청 생성·리뷰(공용 승인 모듈 이벤트와의 대응), 디바이스 포스처 검사, 탐색 소스 이벤트.
+- 폴더 생성·수정·삭제(`PAM_FOLDER_*`)와 템플릿 생성·수정·삭제(`PAM_ACCOUNT_TEMPLATE_*`)도 Recorder로 기록한다. 삭제 응답에 삭제된 이름(`name`)을 추가했다(이벤트 페이로드용, 호환 가능한 추가 필드).

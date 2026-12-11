@@ -49,7 +49,13 @@ describe("pam-ce-router audit logging", () => {
       rotateAccount: vi.fn().mockResolvedValue({ account: { id: "acc-1", name: "root", resourceId: "res-1" } }),
       issueSessionTicket: vi.fn().mockResolvedValue({ session: { id: "sess-1", accountId: "acc-1" }, ticket: "t" }),
       terminateSession: vi.fn().mockResolvedValue({ id: "sess-1", accountId: "acc-1" }),
-      describeAccount: vi.fn().mockResolvedValue({ name: "root", resourceType: "postgres" })
+      describeAccount: vi.fn().mockResolvedValue({ name: "root", resourceType: "postgres" }),
+      createFolder: vi.fn().mockResolvedValue({ id: "fol-1", name: "prod", description: null }),
+      updateFolder: vi.fn().mockResolvedValue({ id: "fol-1", name: "prod2", description: "d" }),
+      deleteFolder: vi.fn().mockResolvedValue({ deleted: true, name: "prod2" }),
+      createTemplate: vi.fn().mockResolvedValue({ id: "tpl-1", name: "pg", resourceType: "postgres" }),
+      updateTemplate: vi.fn().mockResolvedValue({ id: "tpl-1", name: "pg2", resourceType: "postgres" }),
+      deleteTemplate: vi.fn().mockResolvedValue({ deleted: true, name: "pg2" })
     };
     const fakeServer = {
       route: vi.fn((opts: { method: string | string[]; url: string; handler: THandler }) => {
@@ -114,5 +120,29 @@ describe("pam-ce-router audit logging", () => {
         metadata: { sessionId: "sess-1", accountId: "acc-1", accountName: "root" }
       }
     });
+  });
+
+  it("records folder changes", async () => {
+    const { handlers, record } = await setup();
+    await handlers.get("POST /folders")!({ actor, body: {} });
+    await handlers.get("PATCH /folders/:id")!({ actor, params: { id: "fol-1" }, body: { name: "prod2" } });
+    await handlers.get("DELETE /folders/:id")!({ actor, params: { id: "fol-1" } });
+    expect(record.mock.calls.map(([, input]) => (input as { event: { type: string } }).event)).toEqual([
+      { type: "pam-folder-create", metadata: { folderId: "fol-1", name: "prod", description: null } },
+      { type: "pam-folder-update", metadata: { folderId: "fol-1", name: "prod2", description: "d" } },
+      { type: "pam-folder-delete", metadata: { folderId: "fol-1", folderName: "prod2" } }
+    ]);
+  });
+
+  it("records template changes", async () => {
+    const { handlers, record } = await setup();
+    await handlers.get("POST /templates")!({ actor, body: {} });
+    await handlers.get("PATCH /templates/:id")!({ actor, params: { id: "tpl-1" }, body: { name: "pg2" } });
+    await handlers.get("DELETE /templates/:id")!({ actor, params: { id: "tpl-1" } });
+    expect(record.mock.calls.map(([, input]) => (input as { event: { type: string } }).event)).toEqual([
+      { type: "pam-account-template-create", metadata: { templateId: "tpl-1", name: "pg", accountType: "postgres" } },
+      { type: "pam-account-template-update", metadata: { templateId: "tpl-1", name: "pg2" } },
+      { type: "pam-account-template-delete", metadata: { templateId: "tpl-1", name: "pg2" } }
+    ]);
   });
 });

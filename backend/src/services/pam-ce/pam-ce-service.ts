@@ -185,9 +185,10 @@ export const pamCeServiceFactory = ({
 
   const deleteFolder = async (actor: TActorContext, folderId: string) => {
     await assertOrgAdmin(actor);
+    const existing = (await pamCeDAL.listFolders(actor.org.id)).find((folder) => folder.id === folderId);
     const deleted = await pamCeDAL.deleteFolder(actor.org.id, folderId);
     if (!deleted) throw new NotFoundError({ message: `PAM folder '${folderId}' not found.` });
-    return { deleted: true };
+    return { deleted: true, name: existing?.name ?? folderId };
   };
 
   // Phase 1: Resources
@@ -456,9 +457,10 @@ export const pamCeServiceFactory = ({
 
   const deleteTemplate = async (actor: TActorContext, templateId: string) => {
     await assertOrgAdmin(actor);
+    const existing = (await pamCeDAL.listTemplates(actor.org.id)).find((template) => template.id === templateId);
     const deleted = await pamCeDAL.deleteTemplate(actor.org.id, templateId);
     if (!deleted) throw new NotFoundError({ message: `PAM template '${templateId}' not found.` });
-    return { deleted: true };
+    return { deleted: true, name: existing?.name ?? templateId };
   };
 
   // Phase 2 & 4: Session Ticket Issuance + Device Posture Enforcement
