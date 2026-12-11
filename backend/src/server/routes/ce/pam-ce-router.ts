@@ -792,8 +792,21 @@ const registerPamRoutes = async (
         .optional()
     },
     onRequest: auth,
-    handler: async (req) =>
-      server.services.pamCe.importDiscoveredAsset(req.actor, req.params.id, req.body)
+    handler: async (req) => {
+      const result = await server.services.pamCe.importDiscoveredAsset(req.actor, req.params.id, req.body);
+      await server.services.auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.PAM_DISCOVERED_ACCOUNT_IMPORT,
+          metadata: {
+            sourceId: result.asset.sourceId,
+            ...(result.resource.folderId ? { folderId: result.resource.folderId } : {}),
+            importedCount: 1,
+            importedAccounts: [{ discoveredAccountId: result.asset.id, name: result.resource.name }]
+          }
+        }
+      });
+      return result;
+    }
   });
 
   server.route({

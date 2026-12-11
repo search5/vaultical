@@ -315,7 +315,7 @@ export interface PamDiscoveredAccountImportEvent {
   type: EventType.PAM_DISCOVERED_ACCOUNT_IMPORT;
   metadata: {
     sourceId: string;
-    folderId: string;
+    folderId?: string;
     importedCount: number;
     importedAccounts: { discoveredAccountId: string; accountId?: string; name?: string }[];
   };

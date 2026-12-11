@@ -63,6 +63,10 @@ describe("pam-ce-router audit logging", () => {
       createTemplate: vi.fn().mockResolvedValue({ id: "tpl-1", name: "pg", resourceType: "postgres" }),
       updateTemplate: vi.fn().mockResolvedValue({ id: "tpl-1", name: "pg2", resourceType: "postgres" }),
       deleteTemplate: vi.fn().mockResolvedValue({ deleted: true, name: "pg2" }),
+      importDiscoveredAsset: vi.fn().mockResolvedValue({
+        resource: { id: "res-9", name: "db-1", folderId: null },
+        asset: { id: "asset-1", sourceId: "src-1" }
+      }),
       createDiscoverySource: vi.fn().mockResolvedValue({ id: "src-1", name: "aws-prod", provider: "aws" }),
       deleteDiscoverySource: vi.fn().mockResolvedValue({ deleted: true, provider: "aws" }),
       scanDiscoverySource: vi
@@ -192,6 +196,29 @@ describe("pam-ce-router audit logging", () => {
     });
     expect(record).toHaveBeenCalledWith(actor, {
       event: { type: "pam-discovery-source-delete", metadata: { sourceId: "src-1", discoveryType: "aws" } }
+    });
+  });
+  it("records the import of a discovered asset", async () => {
+    const { handlers, record } = await setup();
+    const result = await handlers.get("POST /discovery/assets/:id/import")!({
+      actor,
+      params: { id: "asset-1" },
+      body: undefined
+    });
+
+    expect(record).toHaveBeenCalledWith(actor, {
+      event: {
+        type: "pam-discovered-account-import",
+        metadata: {
+          sourceId: "src-1",
+          importedCount: 1,
+          importedAccounts: [{ discoveredAccountId: "asset-1", name: "db-1" }]
+        }
+      }
+    });
+    expect(result).toEqual({
+      resource: { id: "res-9", name: "db-1", folderId: null },
+      asset: { id: "asset-1", sourceId: "src-1" }
     });
   });
 });
