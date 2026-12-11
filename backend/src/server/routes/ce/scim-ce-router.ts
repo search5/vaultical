@@ -184,6 +184,26 @@ const registerManagementRoutes = async (
 
   server.route({
     method: "GET",
+    url: "/prerequisites",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide,
+      operationId: `ceGetScimPrerequisites${versionTag}`,
+      response: {
+        200: z.object({
+          ready: z.boolean(),
+          hasVerifiedEmailDomain: z.boolean(),
+          hasActiveSamlOrOidc: z.boolean(),
+          missing: z.array(z.string())
+        })
+      }
+    },
+    onRequest: auth,
+    handler: async (req) => server.services.scimCe.getPrerequisites(req.actor)
+  });
+
+  server.route({
+    method: "GET",
     url: "/events",
     config: { rateLimit: readLimit },
     schema: {

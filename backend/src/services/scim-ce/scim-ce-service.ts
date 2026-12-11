@@ -181,6 +181,18 @@ export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService, recordSc
     return { deleted: true };
   };
 
+  const getPrerequisites = async (actor: TActorContext) => {
+    await assertOrgScimPerm(actor, OrgPermissionActions.Read);
+    const state = await scimCeDAL.findScimPrerequisiteState(actor.org.id);
+    const missing = describeMissingScimPrerequisites(state);
+    return {
+      ready: missing.length === 0,
+      hasVerifiedEmailDomain: state.hasVerifiedEmailDomain,
+      hasActiveSamlOrOidc: state.hasActiveSaml || state.hasActiveOidc,
+      missing
+    };
+  };
+
   const listEvents = async (actor: TActorContext, limit = 50): Promise<TCeScimEventRow[]> => {
     await assertOrgScimPerm(actor, OrgPermissionActions.Read);
     const safeLimit = Math.min(Math.max(1, limit), 100);
@@ -769,6 +781,7 @@ export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService, recordSc
     listTokens,
     createToken,
     deleteToken,
+    getPrerequisites,
     listEvents,
     authenticateScimToken,
     listScimUsers,

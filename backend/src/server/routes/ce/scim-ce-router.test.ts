@@ -24,6 +24,7 @@ describe("scim-ce-router", () => {
       { method: "GET", url: "/tokens" },
       { method: "POST", url: "/tokens" },
       { method: "DELETE", url: "/tokens/:tokenId" },
+      { method: "GET", url: "/prerequisites" },
       { method: "GET", url: "/events" },
       { method: "GET", url: "/v2/ServiceProviderConfig" },
       { method: "GET", url: "/v2/ResourceTypes" },
@@ -49,6 +50,7 @@ describe("scim-ce-router", () => {
       { method: "GET", url: "/tokens" },
       { method: "POST", url: "/tokens" },
       { method: "DELETE", url: "/tokens/:tokenId" },
+      { method: "GET", url: "/prerequisites" },
       { method: "GET", url: "/events" }
     ]);
   });

@@ -104,6 +104,26 @@ describe("scim-ce-service", () => {
     expect(createToken).not.toHaveBeenCalled();
   });
 
+  it("reports which SCIM prerequisites are still missing", async () => {
+    const dal = makeBaseDal({
+      findScimPrerequisiteState: vi
+        .fn()
+        .mockResolvedValue({ hasVerifiedEmailDomain: true, hasActiveSaml: false, hasActiveOidc: false })
+    });
+    const service = scimCeServiceFactory({ scimCeDAL: dal, orgPermissionService: makePerm(true) });
+
+    const result = await service.getPrerequisites(makeActor());
+
+    expect(result.ready).toBe(false);
+    expect(result.hasVerifiedEmailDomain).toBe(true);
+    expect(result.missing).toEqual([expect.stringContaining("SAML or OIDC")]);
+  });
+
+  it("only lets people who can read SCIM see the prerequisites", async () => {
+    const service = scimCeServiceFactory({ scimCeDAL: makeBaseDal(), orgPermissionService: makePerm(false) });
+    await expect(service.getPrerequisites(makeActor())).rejects.toThrow("do not have permission");
+  });
+
   it("authenticates valid Bearer token and rejects expired or unknown tokens", async () => {
     const raw = "scim_ce_1234567890abcdef";
     const validRow: TCeScimTokenRow = {
