@@ -69,19 +69,35 @@ export type TCePamAccount = {
 
 export type TCePamAccessRequest = {
   id: string;
-  orgId: string;
   accountId: string;
-  requesterUserId: string;
-  status: "pending" | "approved" | "rejected" | "expired";
+  status: "pending" | "approved" | "rejected" | "expired" | "cancelled";
   justification: string;
   ttlMinutes: number;
   isBreakGlass: boolean;
-  approverUserId: string | null;
-  reviewComment: string | null;
-  reviewedAt: string | null;
-  expiresAt: string | null;
+  canReview: boolean;
   createdAt: string;
 };
+
+type TCePamApprovalRequestResponse = {
+  id: string;
+  status: TCePamAccessRequest["status"];
+  justification?: string | null;
+  canReview?: boolean;
+  createdAt: string;
+  isBreakGlass?: boolean;
+  requestData: { requestData: { accountId: string; ttlMinutes: number } };
+};
+
+const toCePamAccessRequest = (request: TCePamApprovalRequestResponse): TCePamAccessRequest => ({
+  id: request.id,
+  accountId: request.requestData.requestData.accountId,
+  status: request.status,
+  justification: request.justification ?? "",
+  ttlMinutes: request.requestData.requestData.ttlMinutes,
+  isBreakGlass: Boolean(request.isBreakGlass),
+  canReview: Boolean(request.canReview),
+  createdAt: request.createdAt
+});
 
 export type TCePamSession = {
   id: string;
@@ -359,10 +375,10 @@ export const useCePamAccessRequests = () =>
   useQuery({
     queryKey: cePamKeys.accessRequests(),
     queryFn: async () => {
-      const { data } = await apiRequest.get<{ accessRequests: TCePamAccessRequest[] }>(
-        "/api/v1/ce/pam/access-requests"
+      const { data } = await apiRequest.get<{ requests: TCePamApprovalRequestResponse[] }>(
+        "/api/v1/ce/pam-approval/requests"
       );
-      return data.accessRequests;
+      return data.requests.map(toCePamAccessRequest);
     }
   });
 
@@ -372,14 +388,13 @@ export const useCreateCePamAccessRequest = () => {
     mutationFn: async (payload: {
       accountId: string;
       justification: string;
-      ttlMinutes?: number;
-      isBreakGlass?: boolean;
+      ttlMinutes: number;
     }) => {
-      const { data } = await apiRequest.post<{ accessRequest: TCePamAccessRequest }>(
-        "/api/v1/ce/pam/access-requests",
+      const { data } = await apiRequest.post<{ request: TCePamApprovalRequestResponse }>(
+        "/api/v1/ce/pam-approval/requests",
         payload
       );
-      return data.accessRequest;
+      return toCePamAccessRequest(data.request);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: cePamKeys.accessRequests() })
   });
@@ -397,11 +412,11 @@ export const useReviewCePamAccessRequest = () => {
       decision: "approve" | "reject";
       comment?: string;
     }) => {
-      const { data } = await apiRequest.post<{ accessRequest: TCePamAccessRequest }>(
-        `/api/v1/ce/pam/access-requests/${id}/${decision}`,
+      const { data } = await apiRequest.post(
+        `/api/v1/approval-policies/ce-pam-access/requests/${id}/${decision}`,
         { comment }
       );
-      return data.accessRequest;
+      return data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: cePamKeys.accessRequests() })
   });
@@ -850,22 +865,37 @@ export const useTestCePamRecordingStorageSettings = () =>
 export type TCePamApprovalPolicy = {
   id: string;
   name: string;
-  targetType: string;
+  targetType: "account" | "resource";
   targetId: string;
+  maxTtlMinutes: number | null;
   approvalsRequired: number;
-  allowSelfApproval: boolean;
-  maxTtlMinutes: number;
-  isActive: boolean;
 };
+
+type TCePamApprovalPolicyResponse = {
+  id: string;
+  name: string;
+  conditions: { conditions: { targetType: "account" | "resource"; targetId: string } };
+  constraints: { constraints: { maxTtlMinutes: number | null } };
+  steps: { requiredApprovals: number }[];
+};
+
+const toCePamApprovalPolicy = (policy: TCePamApprovalPolicyResponse): TCePamApprovalPolicy => ({
+  id: policy.id,
+  name: policy.name,
+  targetType: policy.conditions.conditions.targetType,
+  targetId: policy.conditions.conditions.targetId,
+  maxTtlMinutes: policy.constraints.constraints.maxTtlMinutes,
+  approvalsRequired: policy.steps.reduce((total, step) => total + step.requiredApprovals, 0)
+});
 
 export const useCePamApprovalPolicies = () =>
   useQuery({
     queryKey: ["ce-pam", "approval-policies"],
     queryFn: async () => {
-      const { data } = await apiRequest.get<{ policies: TCePamApprovalPolicy[] }>(
-        "/api/v1/ce/pam/approval-policies"
+      const { data } = await apiRequest.get<{ policies: TCePamApprovalPolicyResponse[] }>(
+        "/api/v1/ce/pam-approval/policies"
       );
-      return data.policies;
+      return data.policies.map(toCePamApprovalPolicy);
     }
   });
 
@@ -874,17 +904,29 @@ export const useCreateCePamApprovalPolicy = () => {
   return useMutation({
     mutationFn: async (body: {
       name: string;
-      targetType?: "account" | "folder" | "resource";
+      targetType: "account" | "resource";
       targetId: string;
-      approvalsRequired?: number;
-      allowSelfApproval?: boolean;
-      maxTtlMinutes?: number;
+      approverUserIds: string[];
+      requiredApprovals: number;
+      maxTtlMinutes?: number | null;
+      allowedSelfApprovals?: boolean;
     }) => {
-      const { data } = await apiRequest.post<{ policy: TCePamApprovalPolicy }>(
-        "/api/v1/ce/pam/approval-policies",
-        body
-      );
-      return data.policy;
+      const { data } = await apiRequest.post("/api/v1/ce/pam-approval/policies", {
+        name: body.name,
+        targetType: body.targetType,
+        targetId: body.targetId,
+        steps: [
+          {
+            requiredApprovals: body.requiredApprovals,
+            approvers: body.approverUserIds.map((id) => ({ type: "user", id }))
+          }
+        ],
+        constraints: {
+          allowedSelfApprovals: body.allowedSelfApprovals ?? false,
+          maxTtlMinutes: body.maxTtlMinutes ?? null
+        }
+      });
+      return data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ce-pam", "approval-policies"] })
   });
@@ -894,7 +936,7 @@ export const useDeleteCePamApprovalPolicy = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (policyId: string) => {
-      await apiRequest.delete(`/api/v1/ce/pam/approval-policies/${policyId}`);
+      await apiRequest.delete(`/api/v1/ce/pam-approval/policies/${policyId}`);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ce-pam", "approval-policies"] })
   });

@@ -121,7 +121,6 @@ export const CePamWorkspace = () => {
   const [reqAccountId, setReqAccountId] = useState("");
   const [reqJustification, setReqJustification] = useState("");
   const [reqTtl, setReqTtl] = useState("30");
-  const [reqBreakGlass, setReqBreakGlass] = useState(false);
 
   // Phase 2-3 Active Session / SQL Console / Recording state
   const [selectedSessionId, setSelectedSessionId] = useState("");
@@ -247,14 +246,11 @@ export const CePamWorkspace = () => {
       await createRequest.mutateAsync({
         accountId: targetAccId,
         justification: reqJustification.trim(),
-        ttlMinutes: Number.parseInt(reqTtl, 10) || 30,
-        isBreakGlass: reqBreakGlass
+        ttlMinutes: Number.parseInt(reqTtl, 10) || 30
       });
       setReqJustification("");
       createNotification({
-        text: reqBreakGlass
-          ? t("ce.pam.breakGlassGranted", { defaultValue: "Break-glass access granted." })
-          : t("ce.pam.requestSubmitted", { defaultValue: "JIT access request submitted." }),
+        text: t("ce.pam.requestSubmitted", { defaultValue: "JIT access request submitted." }),
         type: "success"
       });
     } catch (err) {
@@ -729,15 +725,6 @@ export const CePamWorkspace = () => {
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="ce-pam-break-glass" className="flex items-center gap-2 text-xs">
-                  <input
-                    id="ce-pam-break-glass"
-                    type="checkbox"
-                    checked={reqBreakGlass}
-                    onChange={(e) => setReqBreakGlass(e.target.checked)}
-                  />
-                  Break-Glass Emergency Access (immediate approval + high-risk audit)
-                </label>
                 <Button
                   type="button"
                   size="sm"
@@ -761,11 +748,10 @@ export const CePamWorkspace = () => {
                     <Badge variant={req.status === "approved" ? "success" : "neutral"}>
                       {req.status}
                     </Badge>
-                    {req.isBreakGlass && <Badge variant="danger">Break-Glass</Badge>}
                     <span>{req.justification}</span>
                     <span className="text-muted">({req.ttlMinutes}m)</span>
                   </div>
-                  {req.status === "pending" && (
+                  {req.status === "pending" && req.canReview && (
                     <div className="flex items-center gap-1.5">
                       <Button
                         type="button"
@@ -1127,6 +1113,7 @@ const CePamSettingsAndPoliciesPanel = () => {
   };
   const [policyName, setPolicyName] = useState("");
   const [targetId, setTargetId] = useState("");
+  const [approverIds, setApproverIds] = useState("");
 
   return (
     <div
@@ -1192,20 +1179,31 @@ const CePamSettingsAndPoliciesPanel = () => {
             onChange={(e) => setTargetId(e.target.value)}
             className="w-56"
           />
+          <Input
+            placeholder="Approver user IDs (comma separated)"
+            value={approverIds}
+            onChange={(e) => setApproverIds(e.target.value)}
+            className="w-64"
+          />
           <Button
             type="button"
             size="xs"
             variant="project"
-            isDisabled={!policyName.trim() || !targetId.trim()}
+            isDisabled={!policyName.trim() || !targetId.trim() || !approverIds.trim()}
             onClick={async () => {
               await createPolicy.mutateAsync({
                 name: policyName.trim(),
                 targetType: "account",
                 targetId: targetId.trim(),
-                approvalsRequired: 1
+                approverUserIds: approverIds
+                  .split(",")
+                  .map((id) => id.trim())
+                  .filter(Boolean),
+                requiredApprovals: 1
               });
               setPolicyName("");
               setTargetId("");
+              setApproverIds("");
               createNotification({ text: "PAM approval policy created.", type: "success" });
             }}
           >
@@ -1219,7 +1217,7 @@ const CePamSettingsAndPoliciesPanel = () => {
               className="flex items-center justify-between rounded border border-border px-2 py-1"
             >
               <span>
-                {pol.name} ({pol.targetType}, req={pol.approvalsRequired}, maxTTL={pol.maxTtlMinutes}m)
+                {pol.name} ({pol.targetType}, req={pol.approvalsRequired}, maxTTL={pol.maxTtlMinutes ? `${pol.maxTtlMinutes}m` : "none"})
               </span>
               <Button
                 type="button"

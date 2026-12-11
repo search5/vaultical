@@ -266,7 +266,7 @@ export const CePamWorkspace = () => {
               <span>
                 [{req.status}] {req.justification}
               </span>
-              {req.status === "pending" && (
+              {req.status === "pending" && req.canReview && (
                 <Button
                   type="button"
                   size="sm"

@@ -1384,17 +1384,12 @@ export const pamDemo: PamAdapter = {
     isPending: false,
     mutateAsync: async (p) => ({
       id: crypto.randomUUID(),
-      orgId: V4_DEMO_ORG_ID,
       accountId: p.accountId,
-      requesterUserId: "demo-user",
-      status: p.isBreakGlass ? ("approved" as const) : ("pending" as const),
+      status: "pending" as const,
       justification: p.justification,
-      ttlMinutes: p.ttlMinutes ?? 60,
-      isBreakGlass: Boolean(p.isBreakGlass),
-      approverUserId: null,
-      reviewComment: null,
-      reviewedAt: null,
-      expiresAt: null,
+      ttlMinutes: p.ttlMinutes,
+      isBreakGlass: false,
+      canReview: false,
       createdAt: new Date().toISOString()
     })
   }),
