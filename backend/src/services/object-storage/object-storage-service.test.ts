@@ -60,6 +60,8 @@ vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
 }));
 
 const bucketClient = {
+  putObject: vi.fn<(args: { key: string; body: Buffer; tagging?: string }) => Promise<void>>(async () => {}),
+  getObject: vi.fn<(key: string) => Promise<Buffer>>(async () => Buffer.from("stored")),
   presignCreateOnlyPut: vi.fn(async ({ key }: { key: string }) => `https://signed/${key}`),
   presignGet: vi.fn(async (key: string) => `https://signed/${key}`),
   listPage: vi.fn(async () => ({ objects: [], isTruncated: false })),
@@ -530,5 +532,20 @@ describe("azure-blob storage", () => {
     await expect(service.at(config).forOrg(ORG_ID)).rejects.toMatchObject({
       reason: ObjectStorageErrorReason.ConnectionInvalid
     });
+  });
+});
+
+describe("server-side upload", () => {
+  test("writes under the folder, tags default storage with its retention, and reads back", async () => {
+    instance.storage = { bucket: "b", region: "us-east-1", prefix: null };
+    const { service } = build({});
+    const location = await service.at({ storageType: ObjectStorageType.Default }).forOrg(ORG_ID);
+    const folder = location.namespace(logs).folder({ sessionId: "sess-9" });
+
+    const { key } = await folder.put({ name: "rec.enc", body: Buffer.from("x"), retentionDays: 7 });
+    expect(key).toBe(`orgs/${ORG_ID}/agent-vault/sessions/sess-9/logs/rec.enc`);
+    expect(bucketClient.putObject).toHaveBeenCalledWith({ key, body: Buffer.from("x"), tagging: "retention=7d" });
+    expect((await folder.get(key)).toString()).toBe("stored");
+    await expect(folder.get("orgs/other/secret")).rejects.toThrow("outside the folder");
   });
 });

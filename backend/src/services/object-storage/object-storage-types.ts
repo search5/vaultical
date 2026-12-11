@@ -56,6 +56,9 @@ export type TObjectBucket = {
   }) => Promise<{ objects: { key: string; size: number }[]; isTruncated: boolean }>;
   checkListAccess: (prefix: string) => Promise<TObjectBucketCheck>;
   writeTestObject: (key: string, tagging?: string) => Promise<TObjectBucketCheck>;
+  // Fails when the key already holds an object, so a retry can't replace what an earlier write stored.
+  putObject: (args: { key: string; body: Buffer; tagging?: string }) => Promise<void>;
+  getObject: (key: string) => Promise<Buffer>;
 };
 
 export type TStorageNamespace = {

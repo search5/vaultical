@@ -451,6 +451,52 @@ export const objectStorageServiceFactory = ({
             return { key, url };
           };
 
+          // The server's own upload, for products that store what they produce (a recording) instead of handing a browser
+          // a link. It counts against the daily cap like a signed link does.
+          const put = async ({
+            name,
+            body,
+            retentionDays
+          }: {
+            name: string;
+            body: Buffer;
+            retentionDays?: number | null;
+          }) => {
+            const key = buildObjectKey(folderPrefix, name);
+            try {
+              if (isDefault && getConfig().isCloud) await $admitDailyBytes(orgId, body.byteLength);
+            } catch (error) {
+              if (error instanceof DailyQuotaExceededError) {
+                recordObjectStorageUploadMetric({
+                  storageType,
+                  outcome: ObjectStorageUploadOutcome.Capped,
+                  bytes: body.byteLength
+                });
+              }
+              throw error;
+            }
+            try {
+              await s3.putObject({ key, body, tagging: isDefault ? $retentionTag(retentionDays) : undefined });
+            } catch (error) {
+              throw wrap(error, "write");
+            }
+            recordObjectStorageUploadMetric({
+              storageType,
+              outcome: ObjectStorageUploadOutcome.Admitted,
+              bytes: body.byteLength
+            });
+            return { key };
+          };
+
+          const get = async (key: string) => {
+            if (!key.startsWith(folderPrefix)) throw new Error("Refusing to read outside the folder");
+            try {
+              return await s3.getObject(key);
+            } catch (error) {
+              throw wrap(error);
+            }
+          };
+
           const list = async ({ startAfter, maxKeys }: { startAfter?: string; maxKeys: number }) => {
             try {
               return await s3.listPage({ prefix: folderPrefix, startAfter, maxKeys });
@@ -468,7 +514,7 @@ export const objectStorageServiceFactory = ({
             }
           };
 
-          return { prefix: folderPrefix, presignPut, list, presignGet };
+          return { prefix: folderPrefix, presignPut, put, get, list, presignGet };
         };
 
         return { listAccess, check, presignCorsProbe, folder };

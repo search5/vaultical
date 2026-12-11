@@ -1,5 +1,5 @@
 import { RestError, StorageSharedKeyCredential } from "@azure/storage-blob";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createAzureBucket, toAzureObjectStorageError } from "./object-storage-azure-fns";
 import { ObjectStorageError } from "./object-storage-errors";
@@ -29,6 +29,29 @@ describe("createAzureBucket", () => {
   it("signs a read-only download link", async () => {
     const url = new URL(await build().presignGet("a/b.log", 60));
     expect(url.searchParams.get("sp")).toBe("r");
+  });
+});
+
+describe("createAzureBucket object access", () => {
+  it("uploads only when the blob does not exist yet and downloads it whole", async () => {
+    const upload = vi.fn(async () => ({}));
+    const downloadToBuffer = vi.fn(async () => Buffer.from("data"));
+    const bucket = createAzureBucket({
+      accountName: "acct",
+      container: "logs",
+      accountUrl: "https://acct.blob.core.windows.net",
+      sharedKeyCredential: new StorageSharedKeyCredential("acct", accountKey),
+      serviceClient: {
+        getContainerClient: () => ({
+          getBlockBlobClient: () => ({ upload }),
+          getBlobClient: () => ({ downloadToBuffer })
+        })
+      } as never
+    });
+
+    await bucket.putObject({ key: "k", body: Buffer.from("abc") });
+    expect(upload).toHaveBeenCalledWith(Buffer.from("abc"), 3, { conditions: { ifNoneMatch: "*" } });
+    expect((await bucket.getObject("k")).toString()).toBe("data");
   });
 });
 

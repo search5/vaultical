@@ -161,5 +161,27 @@ export const createS3Bucket = ({
     }
   };
 
-  return { presignCreateOnlyPut, presignGet, listPage, checkListAccess, writeTestObject };
+  // If-None-Match makes a second write to the same key fail instead of replacing the first.
+  const putObject = async ({ key, body, tagging }: { key: string; body: Buffer; tagging?: string }) => {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: body,
+        ContentLength: body.byteLength,
+        ContentType: "application/octet-stream",
+        IfNoneMatch: "*",
+        Tagging: tagging
+      }),
+      sendOptions()
+    );
+  };
+
+  const getObject = async (key: string) => {
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }), sendOptions());
+    if (!res.Body) throw new Error("The stored object has no body");
+    return Buffer.from(await res.Body.transformToByteArray());
+  };
+
+  return { presignCreateOnlyPut, presignGet, listPage, checkListAccess, writeTestObject, putObject, getObject };
 };

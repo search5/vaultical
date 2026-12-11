@@ -123,5 +123,13 @@ export const createAzureBucket = ({
     }
   };
 
-  return { presignCreateOnlyPut, presignGet, listPage, checkListAccess, writeTestObject };
+  const putObject: TObjectBucket["putObject"] = async ({ key, body }) => {
+    await containerClient
+      .getBlockBlobClient(key)
+      .upload(body, body.byteLength, { conditions: { ifNoneMatch: "*" } });
+  };
+
+  const getObject: TObjectBucket["getObject"] = (key) => containerClient.getBlobClient(key).downloadToBuffer();
+
+  return { presignCreateOnlyPut, presignGet, listPage, checkListAccess, writeTestObject, putObject, getObject };
 };

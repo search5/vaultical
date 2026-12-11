@@ -163,6 +163,17 @@ export const createS3Bucket = ({ bucket }: Parameters<typeof RealS3.createS3Buck
       }
       state.objects.set(objectId(bucket, key), Buffer.from("infisical-access-check"));
       return Promise.resolve({ ok: true });
+    },
+
+    putObject: ({ key, body }: { key: string; body: Buffer }): Promise<void> => {
+      if (state.objects.has(objectId(bucket, key))) return Promise.reject(new Error("PreconditionFailed"));
+      state.objects.set(objectId(bucket, key), body);
+      return Promise.resolve();
+    },
+
+    getObject: (key: string): Promise<Buffer<ArrayBuffer>> => {
+      const body = state.objects.get(objectId(bucket, key));
+      return body ? Promise.resolve(Buffer.from(body)) : Promise.reject(new Error("NoSuchKey"));
     }
   };
 };
@@ -176,5 +187,7 @@ export const assertFakeBucketShapeMatches: { [K in keyof RealS3.TS3Bucket]: unkn
   presignGet: null,
   listPage: null,
   checkListAccess: null,
-  writeTestObject: null
+  writeTestObject: null,
+  putObject: null,
+  getObject: null
 };
