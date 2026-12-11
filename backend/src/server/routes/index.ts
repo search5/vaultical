@@ -658,6 +658,7 @@ import { webhookServiceFactory } from "@app/services/webhook/webhook-service";
 import { workflowIntegrationDALFactory } from "@app/services/workflow-integration/workflow-integration-dal";
 import { workflowIntegrationServiceFactory } from "@app/services/workflow-integration/workflow-integration-service";
 
+import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
 import { ActorContextBuilder } from "../lib/actor-context-builder";
 import { AuditConfigSource } from "../lib/audit-config-source";
 import { findAccessedProjectAuditConfig } from "../lib/project-audit-context";
@@ -2988,7 +2989,13 @@ export const registerRoutes = async (
   });
   const scimCeService = scimCeServiceFactory({
     scimCeDAL,
-    orgPermissionService
+    orgPermissionService,
+    recordScimAudit: async ({ orgId, type, metadata }) => {
+      const actor = await actorContextService.system({ orgId });
+      await domains.auditLog.auditLogRecorderService.record(actor, {
+        event: { type, metadata } as TAuditLogEvent
+      });
+    }
   });
   const pamCeApprovalResource = pamCeApprovalResourceFactory({
     approvalPolicyDAL,

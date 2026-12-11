@@ -196,6 +196,68 @@ describe("scim-ce-service", () => {
     expect(dal.updateOrgUser).toHaveBeenCalledWith("org-1", "u-1", { isActive: false });
   });
 
+  describe("provisioning audit", () => {
+    const userRecord: TScimUserRecord = {
+      id: "u-1",
+      email: "a@corp.com",
+      firstName: "A",
+      lastName: "B",
+      isActive: true,
+      externalId: null,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    it("records a platform-actor audit event carrying the token id for each user change", async () => {
+      const recordScimAudit = vi.fn().mockResolvedValue(undefined);
+      const dal = makeBaseDal({
+        findOrgUserByEmail: vi.fn().mockResolvedValue(null),
+        createOrLinkOrgUser: vi.fn().mockResolvedValue(userRecord),
+        removeOrgUser: vi.fn().mockResolvedValue(true),
+        findOrgUserById: vi.fn().mockResolvedValue(userRecord)
+      });
+      const service = scimCeServiceFactory({
+        scimCeDAL: dal,
+        orgPermissionService: makePerm(true),
+        recordScimAudit
+      });
+      const base = { orgId: "org-1", tokenId: "tok-1", baseUrl: "http://x/api/v1/ce/scim/v2" };
+
+      await service.createScimUser({ ...base, payload: { userName: "a@corp.com" } });
+      await service.deleteScimUser({ ...base, userId: "u-1" });
+
+      expect(recordScimAudit).toHaveBeenNthCalledWith(1, {
+        orgId: "org-1",
+        type: "ce-scim-user-create",
+        metadata: { tokenId: "tok-1", resourceId: "u-1", summary: expect.stringContaining("a@corp.com") }
+      });
+      expect(recordScimAudit).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ orgId: "org-1", type: "ce-scim-user-delete" })
+      );
+    });
+
+    it("keeps provisioning working when recording the audit event fails", async () => {
+      const dal = makeBaseDal({
+        findOrgUserByEmail: vi.fn().mockResolvedValue(null),
+        createOrLinkOrgUser: vi.fn().mockResolvedValue(userRecord)
+      });
+      const service = scimCeServiceFactory({
+        scimCeDAL: dal,
+        orgPermissionService: makePerm(true),
+        recordScimAudit: vi.fn().mockRejectedValue(new Error("buffer down"))
+      });
+      await expect(
+        service.createScimUser({
+          orgId: "org-1",
+          tokenId: "tok-1",
+          baseUrl: "http://x/api/v1/ce/scim/v2",
+          payload: { userName: "a@corp.com" }
+        })
+      ).resolves.toMatchObject({ id: "u-1" });
+    });
+  });
+
   describe("email changes", () => {
     const current: TScimUserRecord = {
       id: "u-1",

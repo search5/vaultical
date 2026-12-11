@@ -106,6 +106,36 @@ export interface CePamAccountDeleteEvent {
   metadata: { accountId: string; name: string };
 }
 
+export interface CeScimUserCreateEvent {
+  type: EventType.CE_SCIM_USER_CREATE;
+  metadata: { tokenId: string; resourceId: string | null; summary: string };
+}
+
+export interface CeScimUserUpdateEvent {
+  type: EventType.CE_SCIM_USER_UPDATE;
+  metadata: { tokenId: string; resourceId: string | null; summary: string };
+}
+
+export interface CeScimUserDeleteEvent {
+  type: EventType.CE_SCIM_USER_DELETE;
+  metadata: { tokenId: string; resourceId: string | null; summary: string };
+}
+
+export interface CeScimGroupCreateEvent {
+  type: EventType.CE_SCIM_GROUP_CREATE;
+  metadata: { tokenId: string; resourceId: string | null; summary: string };
+}
+
+export interface CeScimGroupUpdateEvent {
+  type: EventType.CE_SCIM_GROUP_UPDATE;
+  metadata: { tokenId: string; resourceId: string | null; summary: string };
+}
+
+export interface CeScimGroupDeleteEvent {
+  type: EventType.CE_SCIM_GROUP_DELETE;
+  metadata: { tokenId: string; resourceId: string | null; summary: string };
+}
+
 export type TCeAuditLogEvent =
   | CeSsoConfigUpsertEvent
   | CeSsoConfigDeleteEvent
@@ -120,4 +150,10 @@ export type TCeAuditLogEvent =
   | CePamResourceCreateEvent
   | CePamAccountCreateEvent
   | CePamAccountUpdateEvent
-  | CePamAccountDeleteEvent;
+  | CePamAccountDeleteEvent
+  | CeScimUserCreateEvent
+  | CeScimUserUpdateEvent
+  | CeScimUserDeleteEvent
+  | CeScimGroupCreateEvent
+  | CeScimGroupUpdateEvent
+  | CeScimGroupDeleteEvent;

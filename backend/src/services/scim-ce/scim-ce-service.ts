@@ -34,6 +34,26 @@ import {
 type TScimCeServiceDeps = {
   scimCeDAL: TScimCeDALFactory;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
+  recordScimAudit?: (input: {
+    orgId: string;
+    type: TScimAuditEventType;
+    metadata: { tokenId: string; resourceId: string | null; summary: string };
+  }) => Promise<void>;
+};
+
+export type TScimAuditEventType =
+  | "ce-scim-user-create"
+  | "ce-scim-user-update"
+  | "ce-scim-user-delete"
+  | "ce-scim-group-create"
+  | "ce-scim-group-update"
+  | "ce-scim-group-delete";
+
+const AUDIT_ACTION_BY_METHOD: Record<string, "create" | "update" | "delete"> = {
+  POST: "create",
+  PUT: "update",
+  PATCH: "update",
+  DELETE: "delete"
 };
 
 export type TScimCeServiceFactory = ReturnType<typeof scimCeServiceFactory>;
@@ -73,7 +93,7 @@ const extractMemberValues = (value: unknown): string[] => {
   return [];
 };
 
-export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService }: TScimCeServiceDeps) => {
+export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService, recordScimAudit }: TScimCeServiceDeps) => {
   const guardEmailChange = async <T extends { email?: string }>(
     orgId: string,
     userId: string,
@@ -203,6 +223,18 @@ export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService }: TScimC
       await scimCeDAL.createEvent(input);
     } catch {
       // Do not fail SCIM provisioning response on telemetry insert failure
+    }
+
+    const action = AUDIT_ACTION_BY_METHOD[input.method];
+    if (!recordScimAudit || !action) return;
+    try {
+      await recordScimAudit({
+        orgId: input.orgId,
+        type: `ce-scim-${input.resourceType.toLowerCase()}-${action}` as TScimAuditEventType,
+        metadata: { tokenId: input.tokenId, resourceId: input.resourceId, summary: input.summary }
+      });
+    } catch {
+      // Recording is best effort: a failed audit write must not fail the IdP's provisioning request.
     }
   };
 
