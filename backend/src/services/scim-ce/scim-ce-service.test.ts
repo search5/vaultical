@@ -24,6 +24,11 @@ const makeBaseDal = (overrides: Partial<TScimCeDALFactory> = {}): TScimCeDALFact
     listTokensByOrg: vi.fn().mockResolvedValue([]),
     findTokenByHash: vi.fn().mockResolvedValue(null),
     createToken: vi.fn(),
+    findScimPrerequisiteState: vi.fn().mockResolvedValue({
+      hasVerifiedEmailDomain: true,
+      hasActiveSaml: true,
+      hasActiveOidc: false
+    }),
     deleteToken: vi.fn().mockResolvedValue(true),
     touchTokenLastUsed: vi.fn().mockResolvedValue(undefined),
     createEvent: vi.fn().mockResolvedValue({}),
@@ -78,6 +83,22 @@ describe("scim-ce-service", () => {
       orgPermissionService: makePerm(false)
     });
     await expect(deniedService.listTokens(makeActor())).rejects.toThrow("do not have permission");
+  });
+
+  it("refuses to create a token until the organization meets the SCIM prerequisites", async () => {
+    const createToken = vi.fn();
+    const dal = makeBaseDal({
+      createToken,
+      findScimPrerequisiteState: vi
+        .fn()
+        .mockResolvedValue({ hasVerifiedEmailDomain: false, hasActiveSaml: false, hasActiveOidc: false })
+    });
+    const service = scimCeServiceFactory({ scimCeDAL: dal, orgPermissionService: makePerm(true) });
+
+    await expect(service.createToken(makeActor(), { description: "Okta" })).rejects.toThrow(
+      /verified email domain.*SAML or OIDC/s
+    );
+    expect(createToken).not.toHaveBeenCalled();
   });
 
   it("authenticates valid Bearer token and rejects expired or unknown tokens", async () => {

@@ -8,6 +8,7 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 
 import { TScimCeDALFactory } from "./scim-ce-dal";
 import {
+  describeMissingScimPrerequisites,
   extractScimEmail,
   formatScimGroup,
   formatScimListResponse,
@@ -92,6 +93,12 @@ export const scimCeServiceFactory = ({ scimCeDAL, orgPermissionService }: TScimC
     input: { description?: string; ttlDays?: number | null }
   ): Promise<{ token: TCeScimTokenPublic; scimToken: string }> => {
     await assertOrgScimPerm(actor, OrgPermissionActions.Create);
+    const missing = describeMissingScimPrerequisites(await scimCeDAL.findScimPrerequisiteState(actor.org.id));
+    if (missing.length > 0) {
+      throw new BadRequestError({
+        message: `SCIM can be enabled only for organizations that have ${missing.join(" and ")}.`
+      });
+    }
     const description = (input.description ?? "").trim();
     const ttlDays = input.ttlDays ?? null;
     if (ttlDays !== null && (!Number.isInteger(ttlDays) || ttlDays < 1 || ttlDays > 3650)) {

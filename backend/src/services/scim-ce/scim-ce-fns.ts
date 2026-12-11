@@ -150,3 +150,21 @@ export const formatScimError = (statusCode: number, detail: string, scimType?: s
   ...(scimType ? { scimType } : {}),
   detail
 });
+
+export type TScimPrerequisiteState = {
+  hasVerifiedEmailDomain: boolean;
+  hasActiveSaml: boolean;
+  hasActiveOidc: boolean;
+};
+
+export const describeMissingScimPrerequisites = (state: TScimPrerequisiteState): string[] => {
+  const missing: string[] = [];
+  if (!state.hasVerifiedEmailDomain) {
+    missing.push("a verified email domain for the organization");
+  }
+  if (!state.hasActiveSaml && !state.hasActiveOidc) {
+    missing.push("an active SAML or OIDC configuration (LDAP and OAuth 2.0 alone do not qualify)");
+  }
+  return missing;
+};
+

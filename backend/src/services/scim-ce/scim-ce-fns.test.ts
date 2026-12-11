@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  describeMissingScimPrerequisites,
   extractScimEmail,
   formatScimError,
   formatScimGroup,
@@ -115,3 +116,26 @@ describe("scim-ce-fns", () => {
     });
   });
 });
+
+describe("describeMissingScimPrerequisites", () => {
+  it("is empty when a verified domain and an active SAML or OIDC login exist", () => {
+    expect(
+      describeMissingScimPrerequisites({ hasVerifiedEmailDomain: true, hasActiveSaml: true, hasActiveOidc: false })
+    ).toEqual([]);
+    expect(
+      describeMissingScimPrerequisites({ hasVerifiedEmailDomain: true, hasActiveSaml: false, hasActiveOidc: true })
+    ).toEqual([]);
+  });
+
+  it("names each missing prerequisite", () => {
+    const missing = describeMissingScimPrerequisites({
+      hasVerifiedEmailDomain: false,
+      hasActiveSaml: false,
+      hasActiveOidc: false
+    });
+    expect(missing).toHaveLength(2);
+    expect(missing[0]).toContain("email domain");
+    expect(missing[1]).toContain("SAML or OIDC");
+  });
+});
+

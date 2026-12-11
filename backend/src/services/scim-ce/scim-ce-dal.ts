@@ -2,10 +2,12 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName, TGroups, TUsers } from "@app/db/schemas";
+import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { DatabaseError } from "@app/lib/errors";
 import type { TEventEmitter } from "@app/lib/knex/event-emitter";
 
 import { buildAliasExistsClause, latestScimExternalIdSql, SCIM_USER_ALIAS_TYPE } from "./scim-ce-alias-fns";
+import { TScimPrerequisiteState } from "./scim-ce-fns";
 import { ScimUserDeactivatedEventV1 } from "./scim-ce-events";
 
 import {
@@ -65,6 +67,26 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
       return row ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "CeScimFindTokenByHash" });
+    }
+  };
+
+  const findScimPrerequisiteState = async (orgId: string): Promise<TScimPrerequisiteState> => {
+    try {
+      const conn = db.replicaNode();
+      const [domain, saml, oidc] = await Promise.all([
+        conn(TableName.EmailDomains).where({ orgId, status: EmailDomainStatus.Verified }).first<{ id: string }>("id"),
+        conn("ce_saml_configs").where({ orgId, isActive: true }).first<{ id: string }>("id"),
+        conn("ce_oauth2_configs")
+          .where({ orgId, isActive: true, protocolMode: "oidc" })
+          .first<{ id: string }>("id")
+      ]);
+      return {
+        hasVerifiedEmailDomain: Boolean(domain),
+        hasActiveSaml: Boolean(saml),
+        hasActiveOidc: Boolean(oidc)
+      };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CeScimFindPrerequisiteState" });
     }
   };
 
@@ -736,6 +758,7 @@ export const scimCeDALFactory = (db: TDbClient, eventEmitter: TEventEmitter) => 
     listTokensByOrg,
     findTokenByHash,
     createToken,
+    findScimPrerequisiteState,
     deleteToken,
     touchTokenLastUsed,
     createEvent,

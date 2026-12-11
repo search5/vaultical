@@ -289,7 +289,7 @@
 경로는 `backend/src/` 기준이며 모두 `ee/` 밖입니다. "존재 확인"은 `ls`로 확인한 것입니다.
 
 **코드**
-- [ ] `services/scim-ce/scim-ce-service.ts`, `scim-ce-dal.ts`, `scim-ce-fns.ts`, `scim-ce-types.ts` (존재 확인): 사용자 externalId를 `user_aliases`로 이전, 필터 alias `EXISTS`와 전순서 유지, 이메일 변경 규칙과 `409`, 역할 매핑 최초 1회, 활성화 전제 검증, 비활성화 이벤트 발행(같은 트랜잭션), Recorder 병행 기록, 토큰 삭제 시 `deleteAlertsForDeletedResource`, 레거시 `auditLogService`(`CE_SCIM_*`) 호출 제거 — **부분 완료(2026-12-11): 사용자 externalId를 `user_aliases`(saml)로 이전, `userName` 필터는 정확 이메일 조회 실패 후 alias 해석, `externalId` 필터는 alias 대소문자 구분 일치, 목록 전순서(`createdAt`, `id`) 적용. 이메일 변경 규칙과 `409`, 역할 매핑 최초 1회, 활성화 전제 검증은 미완료**
+- [ ] `services/scim-ce/scim-ce-service.ts`, `scim-ce-dal.ts`, `scim-ce-fns.ts`, `scim-ce-types.ts` (존재 확인): 사용자 externalId를 `user_aliases`로 이전, 필터 alias `EXISTS`와 전순서 유지, 이메일 변경 규칙과 `409`, 역할 매핑 최초 1회, 활성화 전제 검증, 비활성화 이벤트 발행(같은 트랜잭션), Recorder 병행 기록, 토큰 삭제 시 `deleteAlertsForDeletedResource`, 레거시 `auditLogService`(`CE_SCIM_*`) 호출 제거 — **부분 완료(2026-12-11): 사용자 externalId를 `user_aliases`(saml)로 이전, `userName` 필터는 정확 이메일 조회 실패 후 alias 해석, `externalId` 필터는 alias 대소문자 구분 일치, 목록 전순서(`createdAt`, `id`) 적용. 이메일 변경 규칙과 `409`, 역할 매핑 최초 1회, 활성화 전제 검증(인증된 이메일 도메인 + 활성 SAML 또는 `protocolMode: "oidc"` OIDC가 없으면 토큰 발급을 400으로 거절, `findScimPrerequisiteState`)은 2026-12-11 완료. 이메일 변경 규칙과 `409`, 역할 매핑 최초 1회는 미완료**
 - [ ] 참고: `services/org/org-dal.ts`(존재 확인)에 업스트림의 `$buildScimMembershipQuery`가 있다. CE `scim-ce-dal.ts`가 재사용 가능한지 구현 시 확인(미확인).
 - [ ] `server/routes/ce/scim-ce-router.ts` (존재 확인): SCIM·관리 라우트 요청 한도
 - [ ] `lib/cron/cron-job.ts` (존재 확인): 현재 `CeScimRetentionSweep`(`ce-scim-retention-sweep`)만 있음. `ce-scim-token-expiry-sweep`과 `ce-scim-events-retention-sweep` 이름은 코드에 **없음**(8장 미결). 핸들러 내부 락·자체 경고 메일 코드가 있다면 삭제
