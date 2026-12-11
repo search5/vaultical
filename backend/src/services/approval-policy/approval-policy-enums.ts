@@ -28,7 +28,8 @@ export enum ApprovalPolicyType {
   CertCodeSigning = "cert-code-signing",
   SecretChange = "secret-change",
   SecretAccess = "secret-access",
-  CeSecretChange = "ce-secret-change"
+  CeSecretChange = "ce-secret-change",
+  CePamAccess = "ce-pam-access"
 }
 
 export enum ApprovalPolicyScope {

@@ -10,6 +10,11 @@ import { TSecretChangeRequestData } from "@app/ee/services/secret-change-request
 import { OrgServiceActor } from "@app/lib/types";
 import { TNotification } from "@app/lib/workflow-integrations/types";
 import {
+  TPamCeAccessConditions,
+  TPamCeAccessPolicyConstraints,
+  TPamCeAccessRequestData
+} from "@app/services/pam-ce-approval/pam-ce-approval-types";
+import {
   TSecretChangeCePolicyConstraints,
   TSecretChangeCeRequestData
 } from "@app/services/secret-change-ce/secret-change-ce-types";
@@ -101,14 +106,16 @@ export type TApprovalPolicyConditions =
   | TCertRequestPolicyConditions
   | TCertificateActionPolicyConditions
   | TCodeSigningPolicyConditions
-  | TSecretAccessPolicyConditions;
+  | TSecretAccessPolicyConditions
+  | TPamCeAccessConditions;
 export type TApprovalPolicyConstraints =
   | TPamAccessPolicyConstraints
   | TCertRequestPolicyConstraints
   | TCertificateActionPolicyConstraints
   | TCodeSigningPolicyConstraints
   | TSecretAccessPolicyConstraints
-  | TSecretChangeCePolicyConstraints;
+  | TSecretChangeCePolicyConstraints
+  | TPamCeAccessPolicyConstraints;
 
 export type TApprovalRequest =
   | TPamAccessRequest
@@ -125,6 +132,7 @@ export type TApprovalRequestData =
   | TCodeSigningRequestData
   | TSecretChangeRequestData
   | TSecretChangeCeRequestData
+  | TPamCeAccessRequestData
   | TSecretAccessRequestData;
 
 // Bypass-affordance fields the service stamps onto every request response.
@@ -198,7 +206,10 @@ export interface TCreateRequestDTO {
   scope: ApprovalPolicyScope;
   scopeId: string;
   // Secret access and secret change requests are created in their bridges, not through this DTO.
-  requestData: Exclude<TApprovalRequestData, TSecretAccessRequestData | TSecretChangeRequestData>;
+  requestData: Exclude<
+    TApprovalRequestData,
+    TSecretAccessRequestData | TSecretChangeRequestData | TPamCeAccessRequestData
+  >;
   justification?: TApprovalRequest["justification"];
   requestDuration?: string | null;
   // Set by a caller that decides the request in the same breath (break-glass), so approvers are not
